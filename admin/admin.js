@@ -50,6 +50,20 @@ const Server = {
     }
     return data;
   },
+
+  async upload(action, formData) {
+    const headers = {};
+    if (this.csrf) headers['X-CSRF'] = this.csrf;
+    const r = await fetch(API_URL + '?action=' + encodeURIComponent(action), {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', headers, body: formData,
+    });
+    const text = await r.text();
+    let data;
+    try { data = JSON.parse(text); }
+    catch (e) { throw new Error('O servidor respondeu algo que não é JSON.'); }
+    if (!data.ok) throw new Error(data.error || 'Não foi possível enviar a foto.');
+    return data;
+  },
 };
 
 /* -------------------------------- Storage --------------------------------- */
@@ -2012,6 +2026,69 @@ function renderTable() {
   }).join('');
 }
 
+function showProductPhotoPreview(src = '') {
+  const box = $('#photoPreview');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!src) { box.classList.remove('has-photo'); return; }
+  const img = document.createElement('img');
+  img.src = /^(https?:|data:|blob:|\/)/i.test(src) ? src : '../' + src;
+  img.alt = 'Prévia da foto do produto';
+  box.appendChild(img);
+  box.classList.add('has-photo');
+}
+async function handleProductPhoto(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const status = $('#photoUploadStatus');
+  const path = $('#f_image');
+  if (!file.type.startsWith('image/')) { alert('Escolha uma imagem.'); event.target.value = ''; return; }
+  if (file.size > 8 * 1024 * 1024) { alert('A foto deve ter no máximo 8 MB.'); event.target.value = ''; return; }
+  if (!Server.online) {
+    alert('Para guardar a foto, abra o painel publicado no site com o banco conectado.');
+    event.target.value = '';
+    return;
+  }
+  status.textContent = 'Enviando foto…';
+  status.className = 'photo-upload-status uploading';
+  try {
+    const form = new FormData();
+    form.append('image', file, file.name);
+    const data = await Server.upload('product_image_upload', form);
+    path.value = data.image;
+    showProductPhotoPreview(data.image);
+    status.textContent = 'Foto enviada e pronta para salvar o produto.';
+    status.className = 'photo-upload-status success';
+  } catch (err) {
+    status.textContent = err.message;
+    status.className = 'photo-upload-status error';
+    event.target.value = '';
+  }
+}
+window.handleProductPhoto = handleProductPhoto;
+window.previewProductPhotoPath = () => showProductPhotoPreview($('#f_image')?.value.trim() || '');
+
+function setProductSizeOptions(options = []) {
+  const byName = new Map((options || []).map(o => [o.size, o]));
+  document.querySelectorAll('.size-option-row').forEach(row => {
+    const checkbox = row.querySelector('input[type=checkbox]');
+    const size = checkbox?.dataset.size;
+    const priceInput = row.querySelector('[data-size-price]');
+    const found = byName.get(size);
+    if (checkbox) checkbox.checked = !!found;
+    if (priceInput) priceInput.value = found ? Number(found.price || 0) : '';
+  });
+}
+function getProductSizeOptions() {
+  return [...document.querySelectorAll('.size-option-row')].flatMap(row => {
+    const checkbox = row.querySelector('input[type=checkbox]');
+    if (!checkbox?.checked) return [];
+    const size = checkbox.dataset.size;
+    const price = num(row.querySelector('[data-size-price]')?.value);
+    return [{ size, price }];
+  });
+}
+
 function renderProductFilamentOptions(selected = []) {
   const wrap = $('#productFilamentOptions');
   if (!wrap) return;
@@ -2040,6 +2117,9 @@ function newProduct() {
   editingId = null;
   $('#formTitle').textContent = 'Novo produto';
   $('#productForm').reset();
+  if ($('#photoUploadStatus')) { $('#photoUploadStatus').textContent = ''; $('#photoUploadStatus').className = 'photo-upload-status'; }
+  showProductPhotoPreview('');
+  setProductSizeOptions([]);
   if ($('#f_colorOptionsEnabled')) { $('#f_colorOptionsEnabled').checked = false; toggleProductFilamentOptions(); renderProductFilamentOptions(); }
   renderCategoryOptions((categories[0] || DEFAULT_CATEGORIES[0]).id);
   $('#f_id').value = '';
@@ -2072,6 +2152,9 @@ function editProduct(id) {
   $('#f_priceLabel').value = p.priceLabel || '';
   $('#f_desc').value = p.description || '';
   $('#f_image').value = p.image || '';
+  showProductPhotoPreview(p.image || '');
+  if ($('#photoUploadStatus')) { $('#photoUploadStatus').textContent = ''; $('#photoUploadStatus').className = 'photo-upload-status'; }
+  setProductSizeOptions(p.sizeOptions || []);
   if ($('#f_colorOptionsEnabled')) { $('#f_colorOptionsEnabled').checked = !!(p.filamentOptions || []).length; renderProductFilamentOptions(p.filamentOptions || []); toggleProductFilamentOptions(); }
   $('#f_featured').checked = !!p.featured;
   if ($('#f_active')) $('#f_active').checked = p.active !== false;
@@ -2159,6 +2242,8 @@ $('#productForm')?.addEventListener('submit', async (e) => {
     const v = inputs[1].value.trim();
     if (k) specs[k] = v;
   });
+  const sizeOptions = getProductSizeOptions();
+  if (sizeOptions.some(o => o.price <= 0)) { alert('Informe um preço maior que zero para cada tamanho marcado.'); return; }
   const data = {
     id: editingId || 'p' + Date.now(),
     name: $('#f_name').value.trim(),
@@ -2172,6 +2257,7 @@ $('#productForm')?.addEventListener('submit', async (e) => {
     description: $('#f_desc').value.trim(),
     image: $('#f_image').value.trim(),
     filamentOptions: $('#f_colorOptionsEnabled')?.checked ? [...document.querySelectorAll('#productFilamentOptions input[type=checkbox]:checked')].map(el => Number(el.value)) : [],
+    sizeOptions,
     featured: $('#f_featured').checked,
     active: $('#f_active') ? $('#f_active').checked : true,
     specs,

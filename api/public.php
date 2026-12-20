@@ -30,7 +30,7 @@ try {
             ? 'stock_qty, stock_min, track_stock'
             : '0 AS stock_qty, 0 AS stock_min, 0 AS track_stock';
         $rows = db()->query(
-            "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, $cols
+            "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, size_options, $cols
              FROM products WHERE active = 1 ORDER BY sort_order ASC, created_at DESC"
         )->fetchAll();
     } else {
@@ -39,7 +39,7 @@ try {
             ? 'stock_qty, stock_min, track_stock'
             : '0 AS stock_qty, 0 AS stock_min, 0 AS track_stock';
         $rows = db()->query(
-            "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, $cols
+            "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, size_options, $cols
              FROM products ORDER BY sort_order ASC, created_at DESC"
         )->fetchAll();
     }
@@ -68,6 +68,7 @@ try {
             'trackStock'  => (bool)($r['track_stock'] ?? 0),
             'stockQty'    => (int)($r['stock_qty'] ?? 0),
             'stockMin'    => (int)($r['stock_min'] ?? 0),
+            'sizeOptions' => json_decode((string)($r['size_options'] ?? '[]'), true) ?: [],
             'filamentOptions' => array_values(array_reduce(
                 json_decode((string)($r['filament_options'] ?? '[]'), true) ?: [],
                 function ($out, $id) use ($rollsById) {

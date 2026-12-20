@@ -313,7 +313,11 @@ migração para rodar.
 
 Ao editar um produto no painel, marque **“Cliente pode escolher a cor da impressão”** e selecione os rolos cadastrados em **Estoque de filamento** que você aceita usar naquela peça. O site oferece no seletor apenas as combinações cor/material marcadas que ainda tenham saldo no rolo. A escolha acompanha o pedido de orçamento no carrinho e na mensagem de WhatsApp. Se o saldo daquele rolo zerar, a opção deixa de aparecer no catálogo público; quando cadastrar outro rolo dessa cor/material, marque-o no produto.
 
-A atualização de estrutura do banco é a versão 5 e é aplicada automaticamente ao abrir o painel/site atualizado; não apaga seus produtos nem movimentos existentes.
+Também é possível marcar **Pequeno, Médio e/ou Grande** por produto, definindo um preço para cada tamanho. O cliente escolhe tamanho e cor no detalhe da peça, vê o valor correspondente e ambos acompanham o pedido de orçamento. O catálogo mostra o preço inicial como “A partir de”. As cores são apresentadas como amostras visuais, não como um menu suspenso.
+
+No formulário do produto, use **Enviar foto do produto** para carregar uma imagem. Em celulares, o seletor solicita câmera traseira ou galeria. São aceitos JPG, PNG e WebP de até 8 MB; o painel precisa estar publicado e conectado para gravar a imagem no servidor.
+
+A atualização de estrutura do banco é a versão 6 e é aplicada automaticamente ao abrir o painel/site atualizado; não apaga seus produtos nem movimentos existentes.
 
 ### Estoque de filamento
 

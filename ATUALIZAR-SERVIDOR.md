@@ -1,4 +1,4 @@
-# Atualização do Maker Mineiro — identidade visual e escolha de filamento
+# Atualização do Maker Mineiro — identidade visual, cores e tamanhos
 
 O pacote `Maker-Mineiro-atualizacao.zip` contém o site, painel, API, identidade visual e documentação atualizados. Extraia-o e envie os arquivos mantendo a estrutura de pastas.
 
@@ -14,9 +14,13 @@ O pacote `Maker-Mineiro-atualizacao.zip` contém o site, painel, API, identidade
 - Identidade visual Serra em Camadas e aplicações no site/painel.
 - No cadastro/edição de produto, a opção **“Cliente pode escolher a cor da impressão”**.
 - Seleção dos rolos/cor-material permitidos usando os filamentos cadastrados em Estoque de filamento.
-- No site, seletor para o cliente; cor escolhida aparece no carrinho e na mensagem de orçamento do WhatsApp.
-- Opções públicas ficam disponíveis enquanto o rolo marcado tiver saldo.
-- Migração automática do banco para a versão 5, sem apagar os produtos e movimentos existentes.
+- No site, seletor para o cliente; a cor escolhida aparece no carrinho e na mensagem de orçamento do WhatsApp.
+- Opções de tamanho **Pequeno, Médio e Grande** marcadas individualmente por produto, cada uma com seu preço.
+- Seletor de cores redesenhado com amostras visuais em botões, em vez do menu suspenso padrão.
+- Envio de foto pelo formulário do produto; em celular, o seletor solicita câmera traseira ou galeria. Fotos aceitas: JPG, PNG e WebP, até 8 MB. O painel precisa estar publicado e conectado para salvar a imagem no servidor.
+- O visitante escolhe o tamanho e vê o preço correspondente; o catálogo informa o menor preço como “A partir de”.
+- Opções de cor públicas ficam disponíveis enquanto o rolo marcado tiver saldo.
+- Migração automática do banco para a versão 6, sem apagar os produtos e movimentos existentes.
 
 ## Envio para a Hostinger
 

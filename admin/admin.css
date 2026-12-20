@@ -734,6 +734,23 @@ tr.inactive .strong { text-decoration: line-through; text-decoration-color: rgba
 .sh-delta.out { color: var(--terra); }
 .sh-after { text-align: right; }
 
+.product-photo-upload { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(110px, 190px); gap: 10px; align-items: center; padding: 12px; border: 1px dashed var(--line); background: var(--paper-2); }
+.photo-pick { display: flex; align-items: center; gap: 11px; cursor: pointer; min-height: 54px; }
+.photo-pick-icon { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--terra); border-radius: 50%; color: var(--terra); font-size: 1.5rem; }
+.photo-pick b, .photo-pick small { display: block; }
+.photo-pick small { margin-top: 3px; color: var(--muted); font-size: .76rem; }
+.photo-preview { display: none; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; background: var(--paper); border: 1px solid var(--line); }
+.photo-preview.has-photo { display: block; }
+.photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+.photo-upload-status { grid-column: 1 / -1; min-height: 1em; color: var(--muted); font-size: .76rem; }
+.photo-upload-status.uploading { color: #8b681f; }
+.photo-upload-status.success { color: var(--verde); }
+.photo-upload-status.error { color: var(--terra); }
+@media (max-width: 600px) { .product-photo-upload { grid-template-columns: 1fr; } .photo-preview { max-width: 250px; } }
+
+.size-option-editor { display: grid; gap: 7px; margin: 10px 0; }
+.size-option-row { display: grid; grid-template-columns: 20px 1fr minmax(120px, 180px); gap: 9px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); background: var(--paper-2); font-size: .86rem; }
+.size-option-row input[type=number] { min-width: 0; padding: 7px; border: 1px solid var(--line); background: #fff; }
 .filament-option-checks { display: grid; gap: 7px; margin: 10px 0; }
 .fil-option { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line); background: var(--paper-2); font-size: .86rem; }
 .fil-option span { flex: 1; }

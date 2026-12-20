@@ -26,6 +26,17 @@ const state = {
 const $ = (sel, ctx = document) => ctx.querySelector(sel);
 const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
 const fmt = (n) => STORE_CONFIG.currency + ' ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+const safeText = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function filamentSwatch(color) {
+  const name = String(color || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const swatches = [
+    ['branco','#f7f3ea'],['preto','#292a27'],['cinza','#858783'],['prata','#b8b9b5'],
+    ['vermelho','#b94b3c'],['laranja','#dc7742'],['amarelo','#e3bd58'],['verde','#698264'],
+    ['azul','#587b9a'],['roxo','#85719b'],['rosa','#d58c9c'],['marrom','#795744'],
+    ['natural','#d6c4a2'],['transparente','#e7eee8'],['dourado','#c09a51'],['gold','#c09a51'],
+  ];
+  return swatches.find(([key]) => name.includes(key))?.[1] || '#a65a40';
+}
 
 function toast(msg) {
   const t = $('#toast');
@@ -76,7 +87,11 @@ function renderProducts() {
     return;
   }
   empty.style.display = 'none';
-  grid.innerHTML = list.map(p => `
+  grid.innerHTML = list.map(p => {
+    const sizeOptions = p.sizeOptions || [];
+    const hasChoices = sizeOptions.length || (p.filamentOptions || []).length;
+    const cardPrice = sizeOptions.length ? Math.min(...sizeOptions.map(o => Number(o.price))) : Number(p.price);
+    return `
     <article class="product-card" data-id="${p.id}">
       <div class="product-img">
         ${p.image ? `<img src="${p.image}" alt="${p.name}" loading="lazy">` : `<div class="placeholder">sem foto<br>sob encomenda</div>`}
@@ -88,17 +103,18 @@ function renderProducts() {
         <p class="product-desc">${p.description}</p>
         <div class="product-meta">
           <div class="product-price">
-            ${p.priceLabel ? `<span class="from">${p.priceLabel}</span>` : ''}
-            ${fmt(p.price)}
+            ${p.priceLabel || (sizeOptions.length ? 'A partir de' : '') ? `<span class="from">${p.priceLabel || 'A partir de'}</span>` : ''}
+            ${fmt(cardPrice)}
           </div>
         </div>
         <div class="product-actions">
           <button class="btn btn-ghost btn-sm" onclick="openProduct('${p.id}')">Detalhes</button>
-          <button class="btn btn-primary btn-sm" onclick="${(p.filamentOptions || []).length ? `openProduct('${p.id}')` : `addToCart('${p.id}')`}">${(p.filamentOptions || []).length ? 'Escolher cor' : 'Encomendar'}</button>
+          <button class="btn btn-primary btn-sm" onclick="${hasChoices ? `openProduct('${p.id}')` : `addToCart('${p.id}')`}">${hasChoices ? 'Escolher opções' : 'Encomendar'}</button>
         </div>
       </div>
     </article>
-  `).join('');
+  `;
+  }).join('');
 }
 
 function categoryLabel(id) {
@@ -142,17 +158,36 @@ function openProduct(id) {
     `<div class="modal-spec"><div class="k">${k}</div><div class="v">${v}</div></div>`
   ).join('');
   const opts = p.filamentOptions || [];
-  const choice = $('#modalFilamentChoice');
-  choice.style.display = opts.length ? 'block' : 'none';
-  $('#modalFilamentSelect').innerHTML = opts.map((o, i) => `<option value="${i}">${o.color} · ${o.material}</option>`).join('');
+  const sizes = p.sizeOptions || [];
+  $('#modalFilamentChoice').style.display = opts.length ? 'block' : 'none';
+  let selectedFilamentIndex = opts.length ? 0 : -1;
+  const filamentChoices = $('#modalFilamentOptions');
+  filamentChoices.innerHTML = opts.map((o, i) => `<button type="button" class="color-choice ${i === 0 ? 'selected' : ''}" data-filament-index="${i}" aria-pressed="${i === 0}"><span class="color-dot" style="--swatch:${filamentSwatch(o.color)}"></span><span class="color-choice-text"><b>${safeText(o.color)}</b><small>${safeText(o.material)}</small></span></button>`).join('');
+  filamentChoices.querySelectorAll('.color-choice').forEach(btn => btn.addEventListener('click', () => {
+    selectedFilamentIndex = Number(btn.dataset.filamentIndex);
+    filamentChoices.querySelectorAll('.color-choice').forEach(item => {
+      const active = item === btn;
+      item.classList.toggle('selected', active);
+      item.setAttribute('aria-pressed', String(active));
+    });
+  }));
+  const selectedFilament = () => selectedFilamentIndex >= 0 ? opts[selectedFilamentIndex] : null;
+  $('#modalSizeChoice').style.display = sizes.length ? 'block' : 'none';
+  $('#modalSizeSelect').innerHTML = sizes.map((o, i) => `<option value="${i}">${o.size} · ${fmt(o.price)}</option>`).join('');
+  if (sizes.length) $('#modalPrice').textContent = fmt(Number(sizes[0].price));
+  $('#modalSizeSelect').onchange = () => {
+    const selected = sizes[Number($('#modalSizeSelect').value)];
+    if (selected) $('#modalPrice').textContent = fmt(Number(selected.price));
+  };
   $('#modalWhats').onclick = () => {
-    const opt = opts.length ? opts[Number($('#modalFilamentSelect').value)] : null;
-    whatsProduct(p, opt);
+    const filament = selectedFilament();
+    const size = sizes.length ? sizes[Number($('#modalSizeSelect').value)] : null;
+    whatsProduct(p, { filament, size });
   };
   $('#modalCart').onclick = () => {
-    const opt = opts.length ? opts[Number($('#modalFilamentSelect').value)] : null;
-    if (opts.length && !opt) return toast('Escolha uma cor para continuar.');
-    addToCart(p.id, opt); closeModal();
+    const filament = selectedFilament();
+    const size = sizes.length ? sizes[Number($('#modalSizeSelect').value)] : null;
+    addToCart(p.id, { filament, size, price: size ? Number(size.price) : Number(p.price) }); closeModal();
   };
   modal.classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -168,11 +203,17 @@ window.closeModal = closeModal;
 function addToCart(id, filament = null) {
   const p = PRODUCTS.find(x => x.id === id);
   if (!p) return;
-  if ((p.filamentOptions || []).length && !filament) return openProduct(id);
-  const variant = filament ? `${filament.color} · ${filament.material}` : '';
+  const hasChoices = (p.filamentOptions || []).length || (p.sizeOptions || []).length;
+  if (hasChoices && !filament) return openProduct(id);
+  const picked = filament || {};
+  const variantParts = [];
+  if (picked.size) variantParts.push(picked.size.size);
+  if (picked.filament) variantParts.push(`${picked.filament.color} · ${picked.filament.material}`);
+  const variant = variantParts.join(' / ');
+  const price = Number(picked.price ?? p.price);
   const existing = state.cart.find(i => i.id === id && (i.variant || '') === variant);
   if (existing) existing.qty += 1;
-  else state.cart.push({ id, name: p.name, price: p.price, image: p.image, qty: 1, variant });
+  else state.cart.push({ id, name: p.name, price, image: p.image, qty: 1, variant });
   saveCart();
   updateCartUI();
   toast('Adicionado ao orçamento: ' + p.name);
@@ -213,7 +254,7 @@ function updateCartUI() {
       ${i.image ? `<img src="${i.image}" alt="">` : `<div class="ph">—</div>`}
       <div class="info">
         <div class="name">${i.name}</div>
-        ${i.variant ? `<div class="meta">Cor: ${i.variant}</div>` : ''}
+        ${i.variant ? `<div class="meta">Opções: ${i.variant}</div>` : ''}
         <div class="meta">${fmt(i.price)} × ${i.qty} = ${fmt(i.price * i.qty)}</div>
         <div class="qty">
           <button onclick="changeQty(${index},-1)">−</button>
@@ -263,9 +304,12 @@ function sendCartEmail() {
 window.sendCartWhats = sendCartWhats;
 window.sendCartEmail = sendCartEmail;
 
-function whatsProduct(p, filament = null) {
-  const escolha = filament ? ` Quero na cor ${filament.color} (${filament.material}).` : '';
-  const msg = encodeURIComponent(`Olá! Tenho interesse no produto: ${p.name} (${fmt(p.price)}).${escolha} Poderia me dar mais informações?`);
+function whatsProduct(p, choices = {}) {
+  const filament = choices.filament;
+  const size = choices.size;
+  const details = [size ? `tamanho ${size.size}` : '', filament ? `cor ${filament.color} (${filament.material})` : ''].filter(Boolean).join(', ');
+  const price = size ? Number(size.price) : Number(p.price);
+  const msg = encodeURIComponent(`Olá! Tenho interesse no produto: ${p.name} (${fmt(price)}).${details ? ` Quero ${details}.` : ''} Poderia me dar mais informações?`);
   window.open(`https://wa.me/${STORE_CONFIG.whatsapp}?text=${msg}`, '_blank');
 }
 window.whatsProduct = whatsProduct;

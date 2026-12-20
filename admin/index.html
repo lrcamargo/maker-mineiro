@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/styles.css?v=20261020-4">
-  <link rel="stylesheet" href="admin.css?v=20261020-4">
+  <link rel="stylesheet" href="../css/styles.css?v=20261020-6">
+  <link rel="stylesheet" href="admin.css?v=20261020-6">
 </head>
 <body class="admin-body">
 
@@ -464,7 +464,13 @@
             </div>
             <div class="row">
               <label class="fld"><span>Etiqueta de preço</span><input type="text" id="f_priceLabel" placeholder="a partir de (opcional)"></label>
-              <label class="fld"><span>Caminho da foto</span><input type="text" id="f_image" placeholder="images/meu-produto.jpg"></label>
+              <label class="fld"><span>Caminho da foto (opcional)</span><input type="text" id="f_image" oninput="previewProductPhotoPath()" placeholder="Será preenchido ao enviar uma foto"></label>
+            </div>
+            <div class="product-photo-upload">
+              <label class="photo-pick" for="f_photoFile"><span class="photo-pick-icon">＋</span><span><b>Enviar foto do produto</b><small>No celular, toque para tirar uma foto ou escolher da galeria.</small></span></label>
+              <input type="file" id="f_photoFile" accept="image/*" capture="environment" onchange="handleProductPhoto(event)" hidden>
+              <div id="photoPreview" class="photo-preview" aria-live="polite"></div>
+              <small id="photoUploadStatus" class="photo-upload-status"></small>
             </div>
             <label class="fld full"><span>Descrição</span><textarea id="f_desc" placeholder="O que é, para que serve, materiais..."></textarea></label>
 
@@ -472,6 +478,16 @@
               <span class="fld"><span style="margin-bottom:8px;display:block;">Especificações</span></span>
               <div class="specs-editor" id="specsEditor"></div>
               <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;" onclick="addSpec()">+ Especificação</button>
+            </div>
+
+            <div class="stock-fieldset">
+              <strong>Opções de tamanho</strong>
+              <small class="hint">Marque os tamanhos que esta peça oferece e defina o preço de cada um.</small>
+              <div class="size-option-editor">
+                <label class="size-option-row"><input type="checkbox" data-size="Pequeno"><span>Pequeno</span><input type="number" data-size-price="Pequeno" min="0" step="0.01" placeholder="Preço (R$)"></label>
+                <label class="size-option-row"><input type="checkbox" data-size="Médio"><span>Médio</span><input type="number" data-size-price="Médio" min="0" step="0.01" placeholder="Preço (R$)"></label>
+                <label class="size-option-row"><input type="checkbox" data-size="Grande"><span>Grande</span><input type="number" data-size-price="Grande" min="0" step="0.01" placeholder="Preço (R$)"></label>
+              </div>
             </div>
 
             <div class="stock-fieldset">
@@ -804,7 +820,7 @@
     </div>
   </div>
 
-  <script src="../js/products.js?v=20261020-4"></script>
-  <script src="admin.js?v=20261020-4"></script>
+  <script src="../js/products.js?v=20261020-6"></script>
+  <script src="admin.js?v=20261020-6"></script>
 </body>
 </html>

@@ -153,6 +153,7 @@ function fetch_products(): array
             'stockMin'    => (int)($r['stock_min'] ?? 0),
             'specs'       => json_decode((string)$r['specs'], true) ?: new stdClass(),
             'filamentOptions' => array_values(array_map('intval', json_decode((string)($r['filament_options'] ?? '[]'), true) ?: [])),
+            'sizeOptions' => json_decode((string)($r['size_options'] ?? '[]'), true) ?: [],
         ];
     }, $rows);
 }
@@ -337,6 +338,33 @@ function mm_stats(): array
 // ---------------------------------------------------------------------------
 switch ($action) {
 
+    // ------------------------------ foto produto ---------------------------
+    case 'product_image_upload':
+        if ($method !== 'POST') mm_fail('Use POST.', 405);
+        if (empty($_FILES['image']) || !is_uploaded_file($_FILES['image']['tmp_name'])) {
+            mm_fail('Selecione uma foto para enviar.');
+        }
+        $upload = $_FILES['image'];
+        if (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) mm_fail('O envio da foto falhou.');
+        if ((int)$upload['size'] > 8 * 1024 * 1024) mm_fail('A foto deve ter no máximo 8 MB.');
+        $info = @getimagesize($upload['tmp_name']);
+        if (!$info || empty($info['mime'])) mm_fail('O arquivo enviado não parece ser uma imagem válida.');
+        $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+        $mime = (string)$info['mime'];
+        if (!isset($extensions[$mime])) mm_fail('Use uma foto JPG, PNG ou WebP.');
+        if ((int)$info[0] > 10000 || (int)$info[1] > 10000) mm_fail('A foto tem dimensões muito grandes.');
+
+        $folder = dirname(__DIR__) . '/uploads/products';
+        if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) {
+            mm_fail('Não foi possível preparar a pasta de fotos no servidor.', 500);
+        }
+        $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
+        if (!move_uploaded_file($upload['tmp_name'], $folder . '/' . $filename)) {
+            mm_fail('Não foi possível gravar a foto no servidor.', 500);
+        }
+        mm_json(['ok' => true, 'image' => 'uploads/products/' . $filename]);
+        break;
+
     // ------------------------------- leitura -------------------------------
     case 'bootstrap':
         mm_json([
@@ -367,15 +395,15 @@ switch ($action) {
 
         $st = db()->prepare(
             'INSERT INTO products (id, name, category, type, price, price_label, description, image, featured, active, specs,
-                                   track_stock, stock_qty, stock_min, filament_options)
+                                   track_stock, stock_qty, stock_min, filament_options, size_options)
              VALUES (:id, :name, :category, :type, :price, :price_label, :description, :image, :featured, :active, :specs,
-                     :track, :qty, :min, :filament_options)
+                     :track, :qty, :min, :filament_options, :size_options)
              ON DUPLICATE KEY UPDATE
                name=VALUES(name), category=VALUES(category), type=VALUES(type), price=VALUES(price),
                price_label=VALUES(price_label), description=VALUES(description), image=VALUES(image),
                featured=VALUES(featured), active=VALUES(active), specs=VALUES(specs),
                track_stock=VALUES(track_stock), stock_min=VALUES(stock_min),
-               filament_options=VALUES(filament_options)'
+               filament_options=VALUES(filament_options), size_options=VALUES(size_options)'
         );
         $st->execute([
             ':id' => $p['id'], ':name' => $p['name'], ':category' => $p['category'],
@@ -387,6 +415,7 @@ switch ($action) {
             ':qty' => (int)($anterior['stock_qty'] ?? 0),
             ':min' => max(0, (int)$p['stockMin']),
             ':filament_options' => json_encode($p['filamentOptions'], JSON_UNESCAPED_UNICODE),
+            ':size_options' => json_encode($p['sizeOptions'], JSON_UNESCAPED_UNICODE),
         ]);
 
         // quantidade inicial (produto novo ou estoque recém-ligado).
