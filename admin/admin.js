@@ -1,0 +1,2510 @@
+/* ============================================================================
+   PAINEL — MAKER MINEIRO
+   Produtos · Pedidos · Gastos · Calculadora · Balanço
+
+   Funciona de dois jeitos:
+     • SERVIDOR (recomendado) — PHP + MySQL em /api/. Os dados ficam no banco,
+       acessíveis de qualquer aparelho.
+     • LOCAL — se o PHP não estiver disponível (arquivo aberto direto, prévia),
+       usa o localStorage do navegador e avisa.
+   ============================================================================ */
+
+const API_URL = '../api/api.php';
+
+const KEYS = {
+  products: 'pf_products',
+  config: 'pf_config',
+  orders: 'mm_orders',
+  expenses: 'mm_expenses',
+  filaments: 'mm_filaments',
+  settings: 'mm_costs',
+};
+
+/* ------------------------------- Conexão ---------------------------------- */
+const Server = {
+  online: false,
+  csrf: null,
+  user: null,
+  lastError: '',
+  url() { return API_URL; },
+
+  async call(action, payload = null) {
+    const url = API_URL + '?action=' + encodeURIComponent(action);
+    const opts = { credentials: 'same-origin', cache: 'no-store', headers: {} };
+    if (payload !== null) {
+      opts.method = 'POST';
+      opts.headers['Content-Type'] = 'application/json';
+      if (this.csrf) opts.headers['X-CSRF'] = this.csrf;
+      opts.body = JSON.stringify(payload);
+    }
+    const r = await fetch(url, opts);
+    const text = await r.text();
+    let data;
+    try { data = JSON.parse(text); }
+    catch (e) { throw new Error('O servidor respondeu algo que não é JSON. O PHP está ativo?'); }
+    if (!data.ok) {
+      const err = new Error(data.error || 'Erro no servidor');
+      err.status = r.status;
+      err.dica = data.dica;
+      throw err;
+    }
+    return data;
+  },
+};
+
+/* -------------------------------- Storage --------------------------------- */
+const memory = { local: {}, session: {} };
+let storageBlocked = false;
+
+function makeStore(kind) {
+  const real = () => (kind === 'local' ? localStorage : sessionStorage);
+  const mem = memory[kind];
+  return {
+    get(key, fallback) {
+      try {
+        const v = real().getItem(key);
+        return v === null ? (key in mem ? mem[key] : fallback) : v;
+      } catch (e) { storageBlocked = true; return key in mem ? mem[key] : fallback; }
+    },
+    set(key, value) {
+      try { real().setItem(key, value); } catch (e) { storageBlocked = true; mem[key] = value; }
+    },
+    remove(key) {
+      try { real().removeItem(key); } catch (e) { delete mem[key]; }
+    },
+  };
+}
+const store = makeStore('local');
+const sess = makeStore('session');
+
+/* -------------------------------- Estado ---------------------------------- */
+let products = [];
+let orders = [];
+let expenses = [];
+let filaments = [];
+let settings = {};
+let stats = null;
+let editingId = null;
+let editingOrderId = null;
+let editingExpenseId = null;
+let booted = false;
+let categories = [];
+
+// Categorias que já vêm de fábrica; o usuário pode criar outras pelo painel
+const DEFAULT_CATEGORIES = [
+  { id: 'personalizado', label: 'Personalizados' },
+  { id: 'generico',      label: 'Genéricos' },
+  { id: 'prototipo',     label: 'Protótipos' },
+  { id: 'maquete',       label: 'Maquetes / Plantas' },
+  { id: 'maker',         label: 'Maker / Utilidades' },
+];
+
+const DEFAULT_SETTINGS = {
+  pla: 120, petg: 140, other: 150,
+  tariff: 0.95, watts: 120, dep: 0.40,
+  labor: 40, pack: 2.50, fail: 10, mult: 3,
+};
+
+const EXPENSE_CATEGORIES = [
+  'Filamento', 'Equipamento', 'Peças e manutenção', 'Embalagem',
+  'Energia', 'Marketing', 'Taxas e frete', 'Outros',
+];
+
+const STATUS_LABEL = {
+  novo: 'Novo', producao: 'Em produção', pronto: 'Pronto',
+  entregue: 'Entregue', cancelado: 'Cancelado',
+};
+
+/* --------------------------------- Helpers -------------------------------- */
+const $ = (sel) => document.querySelector(sel);
+const num = (v) => {
+  const n = parseFloat(String(v ?? '').replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
+};
+const money = (n) => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const fmtDate = (iso) => {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso || '—';
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+};
+
+/* ---------------------------------- Login --------------------------------- */
+function showLogin(msg) {
+  $('#loginView').style.display = 'grid';
+  $('#adminView').style.display = 'none';
+  const box = $('#loginError');
+  if (box) {
+    box.textContent = msg || '';
+    box.style.display = msg ? 'block' : 'none';
+  }
+}
+
+async function doLogin() {
+  const user = ($('#loginUser')?.value || 'admin').trim();
+  const pass = $('#loginPass').value;
+
+  if (Server.online) {
+    try {
+      const r = await Server.call('login', { user, password: pass });
+      Server.csrf = r.csrf;
+      Server.user = r.user;
+      showLogin('');
+      await startPanel();
+    } catch (e) {
+      showLogin(e.message || 'Não foi possível entrar.');
+    }
+    return;
+  }
+
+  // modo local
+  if (pass === 'admin123') {
+    sess.set('pf_admin', '1');
+    showLogin('');
+    await startPanel();
+  } else {
+    showLogin('Senha incorreta (modo local: admin123).');
+  }
+}
+window.doLogin = doLogin;
+
+async function doLogout() {
+  if (Server.online) {
+    try { await Server.call('logout', {}); } catch (e) { /* segue o baile */ }
+    Server.csrf = null;
+    Server.user = null;
+  }
+  sess.remove('pf_admin');
+  showLogin('');
+  $('#loginPass').value = '';
+}
+window.doLogout = doLogout;
+
+/* ------------------------------- Inicialização ---------------------------- */
+async function detectMode() {
+  // arquivo aberto direto (file://) nunca fala com PHP
+  if (location.protocol === 'file:') return false;
+  try {
+    const info = await Server.call('session');
+    Server.online = true;
+    Server.csrf = info.csrf;
+    Server.user = info.user;
+    if (!info.installed) {
+      showLogin('Banco de dados ainda não instalado. Acesse /api/install.php.');
+      return true;
+    }
+    return info.authenticated;
+  } catch (e) {
+    Server.online = false;
+    Server.lastError = e.message || '';
+    return false;
+  }
+}
+
+async function startPanel() {
+  $('#loginView').style.display = 'none';
+  $('#adminView').style.display = 'flex';
+  fillSelects();
+  updateModeBadge();
+  try {
+    await loadAll();
+    hideBootError();
+  } catch (err) {
+    // nunca deixar a tela em branco sem explicação
+    showBootError(err);
+  }
+  renderAll();
+}
+
+function showBootError(err) {
+  const host = $('#adminView');
+  if (!host) return;
+  let box = $('#bootError');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'bootError';
+    box.className = 'boot-error';
+    host.insertBefore(box, host.firstChild);
+  }
+  const msg = (err && err.message) ? err.message : 'Erro desconhecido';
+  box.innerHTML = `
+    <div>
+      <strong>Não foi possível carregar os dados do banco.</strong>
+      <span>${escapeHtml(msg)}</span>
+    </div>
+    <div class="boot-error-hint">
+      Na maioria dos casos falta uma tabela ou coluna no MySQL.
+      Abra <a href="../api/install.php" target="_blank" rel="noopener">api/install.php</a>
+      uma vez (com a chave de instalação) e recarregue esta página.
+    </div>
+    <button type="button" onclick="location.reload()">Recarregar</button>`;
+}
+
+function hideBootError() {
+  const box = $('#bootError');
+  if (box) box.remove();
+}
+window.showBootError = showBootError;
+
+async function loadAll() {
+  if (Server.online) {
+    const d = await Server.call('bootstrap');
+    products = d.products || [];
+    orders = d.orders || [];
+    expenses = d.expenses || [];
+    filaments = d.filaments || [];
+    settings = { ...DEFAULT_SETTINGS, ...(d.settings?.costs || {}) };
+    categories = (Array.isArray(d.categories) && d.categories.length)
+      ? d.categories
+      : deriveCategories(products);
+    stats = normalizeServerStats(d.stats);
+  } else {
+    loadLocal();
+    categories = loadLocalCategories();
+    stats = computeLocalStats();
+  }
+  booted = true;
+}
+
+function loadLocal() {
+  try {
+    const saved = store.get(KEYS.products, '');
+    products = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(PRODUCTS));
+  } catch (e) { products = JSON.parse(JSON.stringify(PRODUCTS)); }
+  try {
+    const raw = store.get(KEYS.orders, '[]');
+    const parsed = JSON.parse(raw);
+    orders = Array.isArray(parsed) ? parsed : [];
+  } catch (e) { orders = []; }
+  try {
+    const raw = store.get(KEYS.expenses, '[]');
+    const parsed = JSON.parse(raw);
+    expenses = Array.isArray(parsed) ? parsed : [];
+  } catch (e) { expenses = []; }
+  try {
+    const raw = store.get(KEYS.filaments, '[]');
+    const parsed = JSON.parse(raw);
+    filaments = Array.isArray(parsed) ? parsed : [];
+  } catch (e) { filaments = []; }
+  try {
+    const raw = store.get(KEYS.settings, '');
+    settings = raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+  } catch (e) { settings = { ...DEFAULT_SETTINGS }; }
+}
+
+function saveLocalOrders() { store.set(KEYS.orders, JSON.stringify(orders)); }
+function saveLocalExpenses() { store.set(KEYS.expenses, JSON.stringify(expenses)); }
+function saveLocalSettings() { store.set(KEYS.settings, JSON.stringify(settings)); }
+function saveLocalFilaments() { store.set(KEYS.filaments, JSON.stringify(filaments)); }
+
+function updateModeBadge() {
+  const el = $('#modeBadge');
+  if (!el) return;
+  if (Server.online) {
+    el.className = 'mode-badge online';
+    el.textContent = 'MySQL conectado';
+    el.title = 'Os dados estão salvos no banco de dados do servidor.';
+  } else {
+    el.className = 'mode-badge offline';
+    el.textContent = 'Modo local';
+    el.title = 'Sem conexão com a API PHP. Os dados ficam neste navegador.';
+  }
+}
+
+/* ------------------------------ Normalização ------------------------------ */
+function normalizeServerStats(s) {
+  return {
+    revenue: s.revenue || 0,
+    receivable: s.receivable || 0,
+    openCount: s.openCount || 0,
+    paidCount: s.paidCount || 0,
+    investment: s.investment || 0,
+    opExpenses: s.opExpenses || 0,
+    result: s.result || 0,
+    netProfit: s.netProfit || 0,
+    paybackPct: s.payback || 0,
+    missing: s.missing || 0,
+    margin: s.margin || 0,
+    monthRevenue: s.monthRevenue || 0,
+    monthExpenses: s.monthExpenses || 0,
+    monthProfit: s.monthProfit || 0,
+    series: s.series || [],
+    recentOrders: s.recentOrders || [],
+    recentExpenses: s.recentExpenses || [],
+  };
+}
+
+/* -------------------------- Cálculos (modo local) -------------------------- */
+function orderTotal(o) {
+  const items = (o.items || []).reduce((s, i) => s + num(i.qty) * num(i.price), 0);
+  return items + num(o.shipping) - num(o.discount);
+}
+const isCancelled = (o) => o.status === 'cancelado';
+
+function computeLocalStats() {
+  const valid = orders.filter(o => !isCancelled(o));
+  const paidOrders = valid.filter(o => o.paid);
+  const openOrders = valid.filter(o => !o.paid);
+
+  const revenue = paidOrders.reduce((s, o) => s + orderTotal(o), 0);
+  const receivable = openOrders.reduce((s, o) => s + orderTotal(o), 0);
+  const investment = expenses.filter(e => e.investment).reduce((s, e) => s + num(e.amount), 0);
+  const opExpenses = expenses.filter(e => !e.investment).reduce((s, e) => s + num(e.amount), 0);
+  const result = revenue - opExpenses;
+  const netProfit = result - investment;
+  const paybackPct = investment > 0 ? Math.max(0, Math.min(100, (result / investment) * 100)) : 0;
+  const mk = todayISO().slice(0, 7);
+
+  const monthRevenue = paidOrders.filter(o => (o.date || '').slice(0, 7) === mk).reduce((s, o) => s + orderTotal(o), 0);
+  const monthExpenses = expenses.filter(e => (e.date || '').slice(0, 7) === mk && !e.investment).reduce((s, e) => s + num(e.amount), 0);
+
+  const months = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({ key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, revenue: 0, expenses: 0 });
+  }
+  paidOrders.forEach(o => {
+    const m = months.find(x => x.key === (o.date || '').slice(0, 7));
+    if (m) m.revenue += orderTotal(o);
+  });
+  expenses.filter(e => !e.investment).forEach(e => {
+    const m = months.find(x => x.key === (e.date || '').slice(0, 7));
+    if (m) m.expenses += num(e.amount);
+  });
+
+  return {
+    revenue, receivable, openCount: openOrders.length, paidCount: paidOrders.length,
+    investment, opExpenses, result, netProfit, paybackPct,
+    missing: Math.max(0, investment - result),
+    margin: revenue > 0 ? (result / revenue) * 100 : 0,
+    monthRevenue, monthExpenses, monthProfit: monthRevenue - monthExpenses,
+    series: months,
+    recentOrders: [...orders].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5).map(o => ({
+      id: o.id, date: o.date, customer: o.customer, status: o.status, paid: o.paid, total: orderTotal(o),
+    })),
+    recentExpenses: [...expenses].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5).map(e => ({
+      date: e.date, description: e.description, category: e.category, amount: e.amount, investment: e.investment,
+    })),
+  };
+}
+
+/* ------------------------------- Navegação -------------------------------- */
+const VIEW_META = {
+  painel: ['Painel', 'visão geral do negócio'],
+  pedidos: ['Pedidos', 'registre o que chega pelo WhatsApp'],
+  gastos: ['Gastos', 'filamento, equipamento, energia, embalagem'],
+  estoque: ['Estoque de filamento', 'o que você tem na prateleira'],
+  'estoque-produtos': ['Estoque de produtos', 'peças prontas para sair na hora'],
+  calculadora: ['Calculadora de preço', 'custo real da peça + preço de venda'],
+  produtos: ['Produtos', 'catálogo que aparece no site'],
+  ajustes: ['Ajustes', 'dados da loja, custos padrão e backup'],
+};
+
+function showView(name) {
+  document.querySelectorAll('.side-nav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + name));
+  const [title, sub] = VIEW_META[name] || ['Painel', ''];
+  $('#viewTitle').textContent = title;
+  $('#viewSub').textContent = sub;
+  window.scrollTo?.({ top: 0, behavior: 'smooth' });
+  if (name === 'painel') renderDashboard();
+  if (name === 'pedidos') renderOrders();
+  if (name === 'gastos') renderExpenses();
+  if (name === 'estoque') renderFilaments();
+  if (name === 'estoque-produtos') renderStockProducts();
+  if (name === 'calculadora') recalc();
+  if (name === 'produtos') renderTable();
+}
+window.showView = showView;
+
+/* -------------------------------- Dashboard ------------------------------- */
+function refreshStats() {
+  stats = Server.online ? stats : computeLocalStats();
+}
+
+function renderDashboard() {
+  if (!stats) return;
+  const s = stats;
+
+  $('#kpiRevenue').textContent = money(s.revenue);
+  $('#kpiReceivable').textContent = s.receivable > 0
+    ? `A receber: ${money(s.receivable)} (${s.openCount} pedido${s.openCount > 1 ? 's' : ''})`
+    : 'Nenhum valor a receber';
+
+  $('#kpiExpenses').textContent = money(s.opExpenses);
+  $('#kpiInvest').textContent = `Investimento: ${money(s.investment)}`;
+
+  $('#kpiResult').textContent = money(s.result);
+  $('#kpiResultCard').classList.toggle('neg', s.result < 0);
+  $('#kpiMargin').textContent = s.revenue > 0
+    ? `Margem de ${Number(s.margin).toFixed(0)}% sobre a receita`
+    : 'Sem receita registrada ainda';
+
+  $('#kpiMonth').textContent = money(s.monthProfit);
+  $('#kpiMonthCard').classList.toggle('neg', s.monthProfit < 0);
+  $('#kpiMonthSub').textContent = `Receita ${money(s.monthRevenue)} − despesas ${money(s.monthExpenses)}`;
+
+  renderPayback(s);
+  renderChart(s);
+  renderRecents(s);
+  renderStockAlert();
+}
+
+/** aviso no topo do painel quando alguma peça pronta está acabando */
+function renderStockAlert() {
+  const box = $('#stockAlert');
+  if (!box) return;
+  const controlados = products.filter(p => p.trackStock);
+  const zerados = controlados.filter(p => Number(p.stockQty || 0) <= 0);
+  const baixos = controlados.filter(p => {
+    const q = Number(p.stockQty || 0);
+    return q > 0 && q <= Number(p.stockMin || 0);
+  });
+  if (!zerados.length && !baixos.length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const nomes = (arr, lim) => arr.slice(0, lim).map(p => escapeHtml(p.name)).join(', ')
+    + (arr.length > lim ? ` e mais ${arr.length - lim}` : '');
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div class="stock-alert-title">Estoque de peças prontas</div>
+    <div class="stock-alert-body">
+      ${zerados.length ? `<span class="sa-line zero">${zerados.length} esgotado(s): ${nomes(zerados, 4)}</span>` : ''}
+      ${baixos.length ? `<span class="sa-line low">${baixos.length} no limite: ${nomes(baixos, 4)}</span>` : ''}
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="showView('estoque-produtos')">Ver estoque</button>`;
+}
+
+function renderPayback(s) {
+  const box = $('#paybackBox');
+  if (!s.investment) {
+    box.innerHTML = `<p class="payback-msg">Você ainda não registrou nenhum <b>investimento</b>. Cadastre a compra da impressora e das ferramentas na aba <b>Gastos</b> marcando a caixa “É investimento” — aí o painel passa a mostrar quanto falta para você recuperar o dinheiro.</p>`;
+    return;
+  }
+  const pct = Number(s.paybackPct) || 0;
+  const paidOff = s.result >= s.investment;
+  box.innerHTML = `
+    <div class="payback-top">
+      <span class="big">${money(s.result)}</span>
+      <span class="pct">${pct.toFixed(0)}% do investimento</span>
+    </div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <p class="payback-msg ${paidOff ? 'ok' : ''}">
+      ${paidOff
+        ? `Investimento de <b>${money(s.investment)}</b> recuperado. A partir daqui é lucro: <b>${money(s.netProfit)}</b> no acumulado.`
+        : `Faltam <b>${money(s.missing)}</b> de lucro para pagar o investimento de ${money(s.investment)}.`}
+      ${s.result < 0 ? '<br>O resultado está negativo — as despesas de custeio passaram da receita recebida.' : ''}
+    </p>
+    <p class="payback-msg">Lucro final (já descontando o investimento): <b>${money(s.netProfit)}</b></p>
+  `;
+}
+
+function renderChart(s) {
+  const el = $('#chart');
+  const months = (s.series || []).map(m => ({
+    label: new Date(m.key + '-02T12:00:00').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
+    rev: m.revenue || 0,
+    exp: m.expenses || 0,
+  }));
+  const max = Math.max(1, ...months.map(m => Math.max(m.rev, m.exp)));
+  el.innerHTML = months.map(m => `
+    <div class="col" title="${m.label}: receita ${money(m.rev)} · despesas ${money(m.exp)}">
+      <div class="bars">
+        <i class="rev" style="height:${(m.rev / max) * 100}%"></i>
+        <i class="exp" style="height:${(m.exp / max) * 100}%"></i>
+      </div>
+      <span class="m">${m.label}</span>
+    </div>
+  `).join('');
+}
+
+function renderRecents(s) {
+  const rOrders = $('#recentOrders');
+  rOrders.innerHTML = (s.recentOrders || []).length ? s.recentOrders.map(o => `
+    <div class="mini-row">
+      <div class="l">
+        <div class="n">${escapeHtml(o.customer || 'Sem nome')}</div>
+        <div class="d">${fmtDate(o.date)} · ${STATUS_LABEL[o.status] || o.status}${o.paid ? ' · pago' : ' · a receber'}</div>
+      </div>
+      <div class="v">${money(o.total)}</div>
+    </div>
+  `).join('') : '<p class="empty">Nenhum pedido registrado ainda.</p>';
+
+  const rExp = $('#recentExpenses');
+  rExp.innerHTML = (s.recentExpenses || []).length ? s.recentExpenses.map(e => `
+    <div class="mini-row">
+      <div class="l">
+        <div class="n">${escapeHtml(e.description || e.category)}</div>
+        <div class="d">${fmtDate(e.date)} · ${escapeHtml(e.category)}${e.investment ? ' · investimento' : ''}</div>
+      </div>
+      <div class="v">${money(e.amount)}</div>
+    </div>
+  `).join('') : '<p class="empty">Nenhum gasto registrado ainda.</p>';
+}
+
+/* --------------------------------- PEDIDOS -------------------------------- */
+function renderOrders() {
+  const tbody = $('#ordersTable');
+  const filter = $('#orderFilter').value;
+  const payFilter = $('#orderPayFilter').value;
+
+  let list = [...orders].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  if (filter !== 'todos') list = list.filter(o => o.status === filter);
+  if (payFilter === 'pago') list = list.filter(o => o.paid);
+  if (payFilter === 'aberto') list = list.filter(o => !o.paid);
+
+  const validList = list.filter(o => !isCancelled(o));
+  const total = validList.reduce((s, o) => s + (o.total != null ? o.total : orderTotal(o)), 0);
+  const open = validList.filter(o => !o.paid).reduce((s, o) => s + (o.total != null ? o.total : orderTotal(o)), 0);
+  $('#ordersTotals').innerHTML = `<span>${list.length} pedido(s) · ${money(total)}</span><span>a receber ${money(open)}</span>`;
+
+  const openCount = orders.filter(o => !o.paid && !isCancelled(o)).length;
+  const pill = $('#navOrders');
+  pill.textContent = openCount;
+  pill.classList.toggle('zero', openCount === 0);
+
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:26px;">Nenhum pedido com esse filtro.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(o => {
+    const items = (o.items || []).map(i => `${i.qty}× ${escapeHtml(i.name)}`).join(', ');
+    const totalVal = o.total != null ? o.total : orderTotal(o);
+    return `
+    <tr>
+      <td>
+        <div class="num strong">${escapeHtml(o.id || '—')}</div>
+        <div class="muted">${fmtDate(o.date)}</div>
+      </td>
+      <td>
+        <div class="strong">${escapeHtml(o.customer || '—')}</div>
+        <div class="muted">${escapeHtml(o.channel || '')}${o.phone ? ' · ' + escapeHtml(o.phone) : ''}</div>
+      </td>
+      <td class="muted" style="max-width:240px;">${items || '—'}</td>
+      <td>
+        <select onchange="setOrderStatus(${JSON.stringify(o.dbId ?? o.id)}, this.value)" style="border:1px solid var(--line);background:#FFFDF7;padding:4px 6px;font-size:.78rem;font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.08em;">
+          ${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v}</option>`).join('')}
+        </select>
+      </td>
+      <td>
+        <button class="st ${o.paid ? 'pago' : 'aberto'}" style="border-width:1px;cursor:pointer;" onclick="toggleOrderPaid(${JSON.stringify(o.dbId ?? o.id)})" title="Clique para alternar">
+          ${o.paid ? 'Pago' : 'A receber'}
+        </button>
+        <div class="muted" style="margin-top:4px;">${escapeHtml(o.payment || '')}</div>
+      </td>
+      <td class="right num strong">${money(totalVal)}</td>
+      <td>
+        <div class="row-actions">
+          <button onclick="openOrderForm(${JSON.stringify(o.dbId ?? o.id)})">Editar</button>
+          <button class="del" onclick="deleteOrder(${JSON.stringify(o.dbId ?? o.id)})">Excluir</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function openOrderForm(id = null, preset = null) {
+  editingOrderId = id || null;
+  const form = $('#orderForm');
+  form.reset();
+  $('#itemsEditor').innerHTML = '';
+  $('#orderModalTitle').textContent = id ? 'Editar pedido' : 'Novo pedido';
+  $('#o_date').value = todayISO();
+
+  if (id !== null && id !== undefined) {
+    const o = orders.find(x => String(x.dbId ?? x.id) === String(id));
+    if (!o) return;
+    $('#o_id').value = o.id;
+    $('#o_date').value = o.date || todayISO();
+    $('#o_customer').value = o.customer || '';
+    $('#o_phone').value = o.phone || '';
+    $('#o_channel').value = o.channel || 'WhatsApp';
+    $('#o_status').value = o.status || 'novo';
+    $('#o_payment').value = o.payment || 'Pix';
+    $('#o_shipping').value = o.shipping || 0;
+    $('#o_discount').value = o.discount || 0;
+    $('#o_paid').checked = !!o.paid;
+    $('#o_notes').value = o.notes || '';
+    (o.items || []).forEach(i => addItemRow(i));
+    if (!(o.items || []).length) addItemRow();
+  } else {
+    $('#o_id').value = '';
+    if (preset) {
+      $('#o_customer').value = preset.customer || '';
+      addItemRow(preset.item || { name: '', qty: 1, price: 0 });
+      if (preset.notes) $('#o_notes').value = preset.notes;
+    } else {
+      addItemRow();
+    }
+  }
+  fillCatalogPick();
+  updateOrderPreview();
+  $('#orderModal').classList.add('open');
+  setTimeout(() => $('#o_customer')?.focus(), 120);
+}
+window.openOrderForm = openOrderForm;
+
+function closeOrderModal() {
+  $('#orderModal').classList.remove('open');
+  editingOrderId = null;
+}
+window.closeOrderModal = closeOrderModal;
+
+function fillCatalogPick() {
+  const sel = $('#catalogPick');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">Adicionar do catálogo…</option>' +
+    products.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — ${money(p.price)}</option>`).join('');
+}
+
+function pickCatalogItem() {
+  const sel = $('#catalogPick');
+  const p = products.find(x => x.id === sel.value);
+  if (!p) { showStatus('Escolha um produto na lista para incluir no pedido.', 'warn'); return; }
+  useFirstEmptyRow({ name: p.name, qty: 1, price: num(p.price) });
+  sel.value = '';
+  updateOrderPreview();
+}
+window.pickCatalogItem = pickCatalogItem;
+
+function useFirstEmptyRow(item) {
+  const rows = [...document.querySelectorAll('#itemsEditor .item-row')];
+  const empty = rows.find(r => !r.querySelector('.i-name').value.trim());
+  if (empty) {
+    empty.querySelector('.i-name').value = item.name || '';
+    empty.querySelector('.i-qty').value = num(item.qty) || 1;
+    empty.querySelector('.i-price').value = num(item.price) || 0;
+    return;
+  }
+  addItemRow(item);
+}
+
+function addItemRow(item = {}) {
+  const row = document.createElement('div');
+  row.className = 'item-row';
+  row.innerHTML = `
+    <input type="text" class="i-name" placeholder="Produto ou serviço" value="${escapeHtml(item.name || '')}">
+    <input type="number" class="i-qty" min="1" step="1" value="${num(item.qty) || 1}" title="Quantidade">
+    <input type="number" class="i-price" min="0" step="0.01" value="${num(item.price) || 0}" title="Preço unitário">
+    <button type="button" class="rm" onclick="this.parentElement.remove(); updateOrderPreview();" aria-label="Remover item">✕</button>
+  `;
+  $('#itemsEditor').appendChild(row);
+  row.querySelectorAll('input').forEach(inp => inp.addEventListener('input', updateOrderPreview));
+  updateOrderPreview();
+}
+window.addItemRow = addItemRow;
+
+function readOrderItems() {
+  return [...document.querySelectorAll('#itemsEditor .item-row')].map(row => ({
+    name: row.querySelector('.i-name').value.trim(),
+    qty: Math.max(1, Math.round(num(row.querySelector('.i-qty').value) || 1)),
+    price: num(row.querySelector('.i-price').value),
+  })).filter(i => i.name);
+}
+
+function updateOrderPreview() {
+  const items = readOrderItems().reduce((s, i) => s + i.qty * i.price, 0);
+  const total = items + num($('#o_shipping')?.value) - num($('#o_discount')?.value);
+  const el = $('#orderTotalPreview');
+  if (el) el.textContent = money(total);
+}
+window.updateOrderPreview = updateOrderPreview;
+
+async function saveOrder(e) {
+  e.preventDefault();
+  const items = readOrderItems();
+  if (!items.length) { alert('Adicione pelo menos um item com nome.'); return; }
+
+  const current = editingOrderId !== null
+    ? orders.find(x => String(x.dbId ?? x.id) === String(editingOrderId))
+    : null;
+
+  const data = {
+    dbId: current?.dbId,
+    id: current?.id,
+    date: $('#o_date').value || todayISO(),
+    customer: $('#o_customer').value.trim(),
+    phone: $('#o_phone').value.trim(),
+    channel: $('#o_channel').value,
+    status: $('#o_status').value,
+    payment: $('#o_payment').value,
+    paid: $('#o_paid').checked,
+    shipping: num($('#o_shipping').value),
+    discount: num($('#o_discount').value),
+    notes: $('#o_notes').value.trim(),
+    items,
+  };
+
+  try {
+    if (Server.online) {
+      const r = await Server.call('order_save', { order: data });
+      orders = r.orders;
+      stats = normalizeServerStats(r.stats);
+    } else {
+      data.id = current?.id || nextLocalOrderId();
+      if (current) {
+        const idx = orders.findIndex(x => x.id === current.id);
+        orders[idx] = { ...orders[idx], ...data };
+      } else {
+        orders.unshift(data);
+      }
+      saveLocalOrders();
+      stats = computeLocalStats();
+    }
+    closeOrderModal();
+    renderOrders();
+    renderDashboard();
+    showStatus('Pedido salvo.', 'ok');
+  } catch (err) {
+    alert('Não foi possível salvar: ' + err.message);
+  }
+}
+window.saveOrder = saveOrder;
+
+function nextLocalOrderId() {
+  const nums = orders.map(o => parseInt(String(o.id || '').replace(/\D/g, ''), 10)).filter(Number.isFinite);
+  return 'PED-' + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0');
+}
+
+async function deleteOrder(key) {
+  if (!confirm('Excluir este pedido?')) return;
+  try {
+    if (Server.online) {
+      const r = await Server.call('order_delete', { dbId: Number(key) });
+      orders = r.orders;
+      stats = normalizeServerStats(r.stats);
+    } else {
+      orders = orders.filter(o => String(o.id) !== String(key) && String(o.dbId ?? '') !== String(key));
+      saveLocalOrders();
+      stats = computeLocalStats();
+    }
+    renderOrders();
+    renderDashboard();
+  } catch (err) { alert(err.message); }
+}
+window.deleteOrder = deleteOrder;
+
+async function toggleOrderPaid(key) {
+  try {
+    if (Server.online) {
+      const cur = orders.find(o => String(o.dbId) === String(key));
+      const r = await Server.call('order_paid', { dbId: Number(key), paid: !(cur && cur.paid) });
+      orders = r.orders;
+      stats = normalizeServerStats(r.stats);
+    } else {
+      const o = orders.find(x => String(x.id) === String(key));
+      if (!o) return;
+      o.paid = !o.paid;
+      if (o.paid && o.payment === 'Pendente') o.payment = 'Pix';
+      saveLocalOrders();
+      stats = computeLocalStats();
+    }
+    renderOrders();
+    renderDashboard();
+  } catch (err) { alert(err.message); }
+}
+window.toggleOrderPaid = toggleOrderPaid;
+
+async function setOrderStatus(key, status) {
+  try {
+    if (Server.online) {
+      const r = await Server.call('order_status', { dbId: Number(key), status });
+      orders = r.orders;
+      stats = normalizeServerStats(r.stats);
+    } else {
+      const o = orders.find(x => String(x.id) === String(key));
+      if (!o) return;
+      o.status = status;
+      saveLocalOrders();
+      stats = computeLocalStats();
+    }
+    renderDashboard();
+    if (status === 'entregue') {
+      const o = orders.find(x => String(x.dbId ?? x.id) === String(key));
+      if (o && !o.paid) showStatus('Pedido marcado como entregue — confirme o pagamento.', 'warn');
+    }
+  } catch (err) { alert(err.message); }
+}
+window.setOrderStatus = setOrderStatus;
+
+/* --------------------------------- GASTOS --------------------------------- */
+function renderExpenses() {
+  const tbody = $('#expensesTable');
+  const cat = $('#expenseFilter').value;
+  const kind = $('#expenseKind').value;
+
+  let list = [...expenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  if (cat !== 'todos') list = list.filter(e => e.category === cat);
+  if (kind === 'operacional') list = list.filter(e => !e.investment);
+  if (kind === 'investimento') list = list.filter(e => e.investment);
+
+  const total = list.reduce((s, e) => s + num(e.amount), 0);
+  const invest = list.filter(e => e.investment).reduce((s, e) => s + num(e.amount), 0);
+  $('#expensesTotals').innerHTML = `<span>${list.length} lançamento(s) · ${money(total)}</span><span>investimento ${money(invest)}</span>`;
+
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:26px;">Nenhum gasto registrado.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(e => `
+    <tr>
+      <td class="num">${fmtDate(e.date)}</td>
+      <td>${escapeHtml(e.category)}</td>
+      <td>
+        <div class="strong">${escapeHtml(e.description || '—')}</div>
+        ${e.supplier ? `<div class="muted">${escapeHtml(e.supplier)}</div>` : ''}
+      </td>
+      <td><span class="st ${e.investment ? 'invest' : 'aberto'}">${e.investment ? 'Investimento' : 'Custeio'}</span></td>
+      <td class="right num strong">${money(e.amount)}</td>
+      <td>
+        <div class="row-actions">
+          <button onclick="openExpenseForm(${JSON.stringify(e.dbId ?? e.id)})">Editar</button>
+          <button class="del" onclick="deleteExpense(${JSON.stringify(e.dbId ?? e.id)})">Excluir</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function openExpenseForm(id = null) {
+  editingExpenseId = id || null;
+  $('#expenseForm').reset();
+  $('#expenseModalTitle').textContent = id ? 'Editar gasto' : 'Novo gasto';
+  $('#e_date').value = todayISO();
+  if (id !== null && id !== undefined) {
+    const e = expenses.find(x => String(x.dbId ?? x.id) === String(id));
+    if (!e) return;
+    $('#e_id').value = e.id;
+    $('#e_date').value = e.date || todayISO();
+    $('#e_amount').value = e.amount;
+    $('#e_category').value = e.category;
+    $('#e_supplier').value = e.supplier || '';
+    $('#e_description').value = e.description || '';
+    $('#e_investment').checked = !!e.investment;
+    $('#e_notes').value = e.notes || '';
+
+    // dados do rolo ligado a este gasto
+    const fil = filaments.find(x => String(x.expenseId) === String(e.dbId));
+    if (fil) {
+      $('#e_mat').value = fil.material || 'PLA';
+      $('#e_color').value = fil.color || '';
+      $('#e_weight').value = num(fil.weightTotalG) || '';
+    } else {
+      $('#e_mat').value = 'PLA';
+      $('#e_color').value = '';
+      $('#e_weight').value = '';
+    }
+  } else {
+    $('#e_id').value = '';
+    $('#e_category').selectedIndex = EXPENSE_CATEGORIES.indexOf('Outros');   // neutro por padrão
+    $('#e_mat').value = 'PLA';
+    $('#e_color').value = '';
+    $('#e_weight').value = '';
+  }
+  syncFilamentFields();
+  updateFilamentFieldsCalc();
+  $('#expenseModal').classList.add('open');
+  // garante o estado correto mesmo se a categoria não for Filamento
+  const catNow = $('#e_category').value;
+  if ($('#filamentFields')) {
+    $('#filamentFields').style.display = catNow === 'Filamento' ? 'block' : 'none';
+  }
+  setTimeout(() => $('#e_amount')?.focus(), 120);
+}
+window.openExpenseForm = openExpenseForm;
+
+function closeExpenseModal() {
+  $('#expenseModal').classList.remove('open');
+  editingExpenseId = null;
+}
+window.closeExpenseModal = closeExpenseModal;
+
+async function saveExpense(e) {
+  e.preventDefault();
+  const amount = num($('#e_amount').value);
+  if (!amount || amount <= 0) { alert('Informe um valor maior que zero.'); return; }
+
+  const current = editingExpenseId !== null
+    ? expenses.find(x => String(x.dbId ?? x.id) === String(editingExpenseId))
+    : null;
+
+  const data = {
+    dbId: current?.dbId,
+    date: $('#e_date').value || todayISO(),
+    amount,
+    category: $('#e_category').value,
+    supplier: $('#e_supplier').value.trim(),
+    description: $('#e_description').value.trim(),
+    investment: $('#e_investment').checked,
+    notes: $('#e_notes').value.trim(),
+    filament: $('#e_category').value === 'Filamento' ? {
+      material: $('#e_mat').value,
+      color: $('#e_color').value.trim(),
+      weightTotalG: num($('#e_weight').value),
+      weightUsedG: 0,
+      priceTotal: amount,
+    } : null,
+  };
+
+  try {
+    if (Server.online) {
+      const r = await Server.call('expense_save', { expense: data });
+      expenses = r.expenses;
+      filaments = r.filaments || filaments;
+      stats = normalizeServerStats(r.stats);
+    } else {
+      data.id = current?.id || nextLocalExpenseId();
+      if (current) {
+        const idx = expenses.findIndex(x => x.id === current.id);
+        expenses[idx] = { ...expenses[idx], ...data };
+      } else {
+        expenses.unshift(data);
+      }
+      saveLocalExpenses();
+      syncLocalFilament(data, current);
+      stats = computeLocalStats();
+    }
+    closeExpenseModal();
+    renderExpenses();
+    renderFilaments();
+    fillFilamentPick();
+    renderDashboard();
+    showStatus('Gasto salvo.', 'ok');
+  } catch (err) {
+    alert('Não foi possível salvar: ' + err.message);
+  }
+}
+window.saveExpense = saveExpense;
+
+/* No modo local, mantém o rolo ligado ao gasto (espelha o que o PHP faz) */
+function syncLocalFilament(expense, previous) {
+  if (!expense || expense.category !== 'Filamento') {
+    if (expense && expense.filament === null) return;
+    return;
+  }
+  const f = expense.filament;
+  if (!f || (!f.color && !num(f.weightTotalG))) return;
+
+  const expenseId = expense.dbId ?? expense.id;
+  const existing = filaments.find(x => String(x.expenseId) === String(expenseId));
+  const maxId = filaments.reduce((m, x) => Math.max(m, Number(x.dbId ?? x.id) || 0), 0);
+
+  if (existing) {
+    existing.material = f.material;
+    existing.color = f.color;
+    existing.weightTotalG = num(f.weightTotalG);
+    existing.priceTotal = num(f.priceTotal);
+    existing.weightUsedG = Math.min(num(existing.weightUsedG), num(f.weightTotalG));
+  } else if (num(f.weightTotalG) > 0) {
+    filaments.push({
+      dbId: maxId + 1,
+      material: f.material || 'PLA',
+      color: f.color || '',
+      brand: '',
+      weightTotalG: num(f.weightTotalG),
+      weightUsedG: 0,
+      priceTotal: num(f.priceTotal),
+      expenseId: expenseId,
+      notes: '',
+    });
+  }
+  saveLocalFilaments();
+}
+
+function nextLocalExpenseId() {
+  const nums = expenses.map(e => parseInt(String(e.id || '').replace(/\D/g, ''), 10)).filter(Number.isFinite);
+  return 'G-' + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0');
+}
+
+async function deleteExpense(key) {
+  if (!confirm('Excluir este gasto?')) return;
+  try {
+    if (Server.online) {
+      const r = await Server.call('expense_delete', { dbId: Number(key) });
+      expenses = r.expenses;
+      stats = normalizeServerStats(r.stats);
+    } else {
+      const victim = expenses.find(e => String(e.id) === String(key) || String(e.dbId ?? '') === String(key));
+      expenses = expenses.filter(e => String(e.id) !== String(key) && String(e.dbId ?? '') !== String(key));
+      saveLocalExpenses();
+      if (victim) {
+        filaments = filaments.filter(f => String(f.expenseId) !== String(victim.dbId ?? victim.id));
+        saveLocalFilaments();
+      }
+      stats = computeLocalStats();
+    }
+    renderExpenses();
+    renderFilaments();
+    fillFilamentPick();
+    renderDashboard();
+  } catch (err) { alert(err.message); }
+}
+window.deleteExpense = deleteExpense;
+
+
+/* ============================ ESTOQUE DE FILAMENTO ======================== */
+
+const COLOR_HEX = {
+  preto: '#1A1613', branco: '#F6F1E4', cinza: '#8A8378', prata: '#B9BCC0',
+  vermelho: '#B3241B', laranja: '#D9631F', amarelo: '#E0B325', dourado: '#C79A2E',
+  verde: '#2A6B4A', azul: '#245A8D', roxo: '#5B3E7A', rosa: '#C86A8A',
+  transparente: '#DCE3E1', natural: '#E8DFC9', bege: '#D8C6A5', marrom: '#6B4A2F',
+};
+
+function colorHex(name) {
+  const key = String(name || '').toLowerCase().trim();
+  if (COLOR_HEX[key]) return COLOR_HEX[key];
+  const parts = key.split(/[\s/+-]+/).map(p => COLOR_HEX[p]).filter(Boolean);
+  if (parts.length >= 2) {
+    return `linear-gradient(135deg, ${parts[0]} 0 50%, ${parts[1]} 50% 100%)`;
+  }
+  return '#C9BFA9';
+}
+
+const pricePerKg = (f) => {
+  const kg = num(f.weightTotalG) / 1000;
+  return kg > 0 ? num(f.priceTotal) / kg : 0;
+};
+const weightLeft = (f) => Math.max(0, num(f.weightTotalG) - num(f.weightUsedG));
+// 750 g -> "0,75 kg"
+const kg = (grams) => (num(grams) / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kg';
+
+function availableFilaments() {
+  return filaments
+    .filter(f => weightLeft(f) > 0)
+    .sort((a, b) => (a.material + a.color).localeCompare(b.material + b.color));
+}
+
+function renderFilaments() {
+  const grid = $('#filamentGrid');
+  if (!grid) return;
+
+  const mat = $('#filamentFilter').value;
+  const stock = $('#filamentStock').value;
+
+  let list = [...filaments].sort((a, b) => (a.material + a.color).localeCompare(b.material + b.color));
+  if (mat !== 'todos') list = list.filter(f => f.material === mat);
+  if (stock === 'disponivel') list = list.filter(f => weightLeft(f) > 0);
+  if (stock === 'vazio') list = list.filter(f => weightLeft(f) <= 0);
+
+  const totalLeft = filaments.reduce((s, f) => s + weightLeft(f), 0);
+  const totalKg = filaments.reduce((s, f) => s + num(f.weightTotalG), 0);
+  const inventoryValue = filaments.reduce((s, f) => s + (weightLeft(f) / 1000) * pricePerKg(f), 0);
+  if ($('#filamentTotals')) {
+    $('#filamentTotals').innerHTML =
+      `<span>${list.length} rolo(s) · ${kg(totalLeft)} de ${kg(totalKg)}</span>`
+      + `<span class="sep"> · </span>`
+      + `<span>em estoque ${money(inventoryValue)}</span>`;
+  }
+
+  if (!list.length) {
+    const semRolo = (expenses || []).filter(x =>
+      String(x.category || '').toLowerCase() === 'filamento' && !x.filamentId).length;
+    const extra = semRolo
+      ? `<p class="empty-hint" style="margin:10px 0 0;">Encontrei <b>${semRolo}</b> compra(s) de filamento lançada(s) em <b>Gastos</b> sem rolo correspondente (provavelmente de antes do estoque existir). Abra a compra e salve de novo — o rolo é criado na hora.</p>`
+      : '';
+    grid.innerHTML = `<div class="panel" style="grid-column:1/-1;"><p class="empty" style="margin:0;">Nenhum rolo aqui ainda. Registre uma compra na aba <b>Gastos</b> com a categoria <b>Filamento</b> — o rolo aparece automaticamente — ou clique em “+ Rolo de filamento”.</p>${extra}</div>`;
+    return;
+  }
+
+  grid.innerHTML = list.map(f => {
+    const left = weightLeft(f);
+    const pct = num(f.weightTotalG) > 0 ? (left / num(f.weightTotalG)) * 100 : 0;
+    const cls = left <= 0 ? 'empty' : pct < 20 ? 'low' : '';
+    const bg = colorHex(f.color);
+    return `
+      <div class="roll-card" data-id="${f.dbId ?? ''}">
+        <div class="roll-top">
+          <div class="roll-swatch" style="background:${bg};"></div>
+          <div class="roll-name">
+            <b>${escapeHtml(f.color || 'Sem cor')}</b>
+            <small>${escapeHtml(f.material)}${f.brand ? ' · ' + escapeHtml(f.brand) : ''}</small>
+          </div>
+        </div>
+        <div class="roll-bar"><i class="${cls}" style="width:${pct}%"></i></div>
+        <div class="roll-data">
+          <span>saldo <b>${left.toFixed(0)} g</b></span>
+          <span>de <b>${num(f.weightTotalG).toFixed(0)} g</b></span>
+        </div>
+        <div class="roll-price">${money(pricePerKg(f))}<small> /kg</small></div>
+        <div class="roll-actions">
+          <button onclick="openFilamentUse(${JSON.stringify(f.dbId ?? f.id)})">Dar baixa</button>
+          <button onclick="openFilamentForm(${JSON.stringify(f.dbId ?? f.id)})">Editar</button>
+          <button class="del" onclick="deleteFilament(${JSON.stringify(f.dbId ?? f.id)})">Excluir</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+window.renderFilaments = renderFilaments;
+
+function openFilamentForm(id = null) {
+  const form = $('#filamentForm');
+  form.reset();
+  $('#filamentModalTitle').textContent = id ? 'Editar rolo' : 'Novo rolo';
+  $('#f_fil_id').value = '';
+  $('#f_fil_used').value = 0;
+
+  if (id !== null && id !== undefined) {
+    const f = filaments.find(x => String(x.dbId ?? x.id) === String(id));
+    if (!f) return;
+    $('#f_fil_id').value = f.dbId ?? f.id;
+    $('#f_fil_mat').value = f.material || 'PLA';
+    $('#f_fil_color').value = f.color || '';
+    $('#f_fil_weight').value = num(f.weightTotalG);
+    $('#f_fil_price').value = num(f.priceTotal);
+    $('#f_fil_brand').value = f.brand || '';
+    $('#f_fil_used').value = num(f.weightUsedG);
+    $('#f_fil_notes').value = f.notes || '';
+  }
+  updateFilamentModalCalc();
+  $('#filamentModal').classList.add('open');
+  setTimeout(() => $('#f_fil_color')?.focus(), 120);
+}
+window.openFilamentForm = openFilamentForm;
+
+function closeFilamentModal() {
+  $('#filamentModal').classList.remove('open');
+}
+window.closeFilamentModal = closeFilamentModal;
+
+function updateFilamentModalCalc() {
+  const el = $('#filamentModalCalc');
+  if (!el) return;
+  const w = num($('#f_fil_weight').value);
+  const p = num($('#f_fil_price').value);
+  if (w <= 0 || p <= 0) {
+    el.textContent = 'Informe peso e valor para ver o preço por quilo.';
+    return;
+  }
+  el.innerHTML = `Preço por quilo: <b>${money((p / w) * 1000)}/kg</b> · saldo inicial: ${w.toFixed(0)} g`;
+}
+
+async function saveFilament(e) {
+  e.preventDefault();
+  const id = $('#f_fil_id').value;
+  const payload = {
+    dbId: id ? Number(id) : undefined,
+    material: $('#f_fil_mat').value,
+    color: $('#f_fil_color').value.trim(),
+    brand: $('#f_fil_brand').value.trim(),
+    weightTotalG: num($('#f_fil_weight').value),
+    weightUsedG: num($('#f_fil_used').value),
+    priceTotal: num($('#f_fil_price').value),
+    notes: $('#f_fil_notes').value.trim(),
+  };
+  if (!payload.color) { alert('Informe a cor do filamento.'); return; }
+  if (payload.weightTotalG <= 0) { alert('Informe o peso do rolo em gramas.'); return; }
+
+  try {
+    if (Server.online) {
+      const r = await Server.call('filament_save', { filament: payload });
+      filaments = r.filaments;
+    } else {
+      if (id) {
+        const idx = filaments.findIndex(f => String(f.dbId ?? f.id) === String(id));
+        if (idx >= 0) filaments[idx] = { ...filaments[idx], ...payload, dbId: filaments[idx].dbId ?? filaments[idx].id };
+      } else {
+        const maxId = filaments.reduce((m, f) => Math.max(m, Number(f.dbId ?? f.id) || 0), 0);
+        filaments.push({ ...payload, dbId: maxId + 1 });
+      }
+      saveLocalFilaments();
+    }
+    closeFilamentModal();
+    renderFilaments();
+    fillFilamentPick();
+    showStatus('Rolo salvo.', 'ok');
+  } catch (err) {
+    alert('Não foi possível salvar: ' + err.message);
+  }
+}
+window.saveFilament = saveFilament;
+
+async function openFilamentUse(key) {
+  const f = filaments.find(x => String(x.dbId ?? x.id) === String(key));
+  if (!f) return;
+  const left = weightLeft(f);
+  const answer = prompt(`Baixa de filamento — ${f.color} (${f.material})\nSaldo atual: ${left.toFixed(0)} g\n\nQuantos gramas foram usados?`, '20');
+  if (answer === null) return;
+  const grams = num(answer);
+  if (grams <= 0) { alert('Informe um valor maior que zero.'); return; }
+
+  try {
+    if (Server.online) {
+      const r = await Server.call('filament_use', { dbId: Number(f.dbId), grams });
+      filaments = r.filaments;
+    } else {
+      f.weightUsedG = Math.min(num(f.weightTotalG), num(f.weightUsedG) + grams);
+      saveLocalFilaments();
+    }
+    renderFilaments();
+    fillFilamentPick();
+    recalc();
+    showStatus(`Baixa de ${grams} g registrada.`, 'ok');
+  } catch (err) { alert(err.message); }
+}
+window.openFilamentUse = openFilamentUse;
+
+async function deleteFilament(key) {
+  const f = filaments.find(x => String(x.dbId ?? x.id) === String(key));
+  if (!f) return;
+  if (!confirm(`Excluir o rolo ${f.color} (${f.material})? O gasto que o originou continua lançado.`)) return;
+  try {
+    if (Server.online) {
+      const r = await Server.call('filament_delete', { dbId: Number(key) });
+      filaments = r.filaments;
+    } else {
+      filaments = filaments.filter(x => String(x.dbId ?? x.id) !== String(key));
+      saveLocalFilaments();
+    }
+    renderFilaments();
+    fillFilamentPick();
+    recalc();
+    showStatus('Rolo excluído.', 'ok');
+  } catch (err) { alert(err.message); }
+}
+window.deleteFilament = deleteFilament;
+
+/* ---- campos de filamento dentro do modal de gasto ---- */
+function syncFilamentFields() {
+  const box = $('#filamentFields');
+  const cat = $('#e_category')?.value;
+  const isFil = cat === 'Filamento';
+  if (box) box.style.display = isFil ? 'block' : 'none';
+  if (isFil) updateFilamentFieldsCalc();
+}
+
+function updateFilamentFieldsCalc() {
+  const el = $('#filamentCalc');
+  if (!el) return;
+  const w = num($('#e_weight').value);
+  const amount = num($('#e_amount').value);
+  if (w <= 0) {
+    el.textContent = 'Informe o peso para calcular o preço por quilo.';
+    return;
+  }
+  if (amount <= 0) {
+    el.textContent = `Rolo de ${w.toFixed(0)} g — informe o valor pago acima.`;
+    return;
+  }
+  el.innerHTML = `Rolo de ${w.toFixed(0)} g · <b>${money((amount / w) * 1000)}/kg</b>`;
+}
+window.syncFilamentFields = syncFilamentFields;
+
+/* ---- calculadora: puxar do estoque ---- */
+function fillFilamentPick() {
+  const sel = $('#calcFilamentPick');
+  if (!sel) return;
+  const current = sel.value;
+  const list = availableFilaments();
+  sel.innerHTML = '<option value="">Usar o preço digitado abaixo</option>' + list.map(f => {
+    const left = weightLeft(f);
+    return `<option value="${f.dbId ?? f.id}">${escapeHtml(f.color)} · ${escapeHtml(f.material)} — ${left.toFixed(0)} g — ${money(pricePerKg(f))}/kg</option>`;
+  }).join('');
+  if (current && list.some(f => String(f.dbId ?? f.id) === current)) {
+    sel.value = current;
+  } else {
+    sel.value = '';
+  }
+}
+
+function applyFilamentFromStock() {
+  const sel = $('#calcFilamentPick');
+  const info = $('#calcStockInfo');
+  const key = sel?.value;
+  if (!key) {
+    if (info) info.textContent = 'Escolha um rolo para puxar o preço por quilo.';
+    recalc();
+    return;
+  }
+  const f = filaments.find(x => String(x.dbId ?? x.id) === String(key));
+  if (!f) return;
+
+  const perKg = pricePerKg(f);
+  const mat = (f.material || 'PLA').toLowerCase();
+  $('#calcMat').value = ['pla', 'petg'].includes(mat) ? mat : 'outro';
+  $('#calcFilament').value = perKg.toFixed(2);
+  if (info) {
+    info.textContent = `${f.color} (${f.material}) · ${weightLeft(f).toFixed(0)} g em estoque · ${money(perKg)}/kg`;
+  }
+  recalc();
+}
+window.applyFilamentFromStock = applyFilamentFromStock;
+
+/* ------------------------------- CALCULADORA ------------------------------ */
+function fillCalcFromSettings() {
+  const map = {
+    calcWatts: settings.watts, calcTariff: settings.tariff, calcDep: settings.dep,
+    calcLaborRate: settings.labor, calcPack: settings.pack, calcFail: settings.fail,
+    calcMult: settings.mult,
+  };
+  Object.entries(map).forEach(([id, v]) => { if ($('#' + id)) $('#' + id).value = v; });
+  applyFilamentPrice();
+}
+
+function applyFilamentPrice() {
+  const mat = $('#calcMat')?.value;
+  const price = mat === 'petg' ? settings.petg : mat === 'pla' ? settings.pla : settings.other;
+  if ($('#calcFilament')) $('#calcFilament').value = price;
+}
+
+function calcValues() {
+  const qty = Math.max(1, Math.round(num($('#calcQty').value) || 1));
+  const weight = num($('#calcWeight').value);
+  const time = num($('#calcTime').value);
+  const filament = num($('#calcFilament').value);
+  const failPct = num($('#calcFail').value);
+  const watts = num($('#calcWatts').value);
+  const tariff = num($('#calcTariff').value);
+  const dep = num($('#calcDep').value);
+  const laborMin = num($('#calcLaborMin').value);
+  const laborRate = num($('#calcLaborRate').value);
+  const pack = num($('#calcPack').value);
+  const model = num($('#calcModel').value);
+  const other = num($('#calcOther').value);
+  const mult = Math.max(1, num($('#calcMult').value) || 1);
+  const round = num($('#calcRound').value);
+
+  const materialUnit = (weight / 1000) * filament;
+  const energyUnit = (watts / 1000) * tariff * time;
+  const depUnit = dep * time;
+  const failUnit = (materialUnit + energyUnit + depUnit) * (failPct / 100);
+  const laborUnit = (laborMin / 60) * laborRate;
+  const packUnit = pack;
+
+  const unitSubtotal = materialUnit + energyUnit + depUnit + failUnit + laborUnit + packUnit;
+  const cost = unitSubtotal * qty + model + other;
+  const costUnit = cost / qty;
+
+  let priceUnit = costUnit * mult;
+  if (round > 0) priceUnit = Math.ceil(priceUnit / round) * round;
+  const priceTotal = priceUnit * qty;
+  const profit = priceTotal - cost;
+  const margin = priceTotal > 0 ? (profit / priceTotal) * 100 : 0;
+
+  return {
+    qty, materialUnit, energyUnit, depUnit, failUnit, laborUnit, packUnit,
+    model, other, unitSubtotal, cost, costUnit, priceUnit, priceTotal,
+    profit, margin, mult, weight, time,
+  };
+}
+
+function recalc() {
+  if (!$('#calcPriceUnit')) return;
+  const v = calcValues();
+
+  $('#calcPriceUnit').textContent = money(v.priceUnit);
+  $('#calcPriceTotal').textContent = money(v.priceTotal);
+  $('#calcProfit').textContent = money(v.profit);
+
+  const rows = [
+    ['Filamento', v.materialUnit * v.qty],
+    ['Energia', v.energyUnit * v.qty],
+    ['Desgaste da máquina', v.depUnit * v.qty],
+    ['Falhas / reimpressão', v.failUnit * v.qty],
+    ['Acabamento', v.laborUnit * v.qty],
+    ['Embalagem', v.packUnit * v.qty],
+  ];
+  if (v.model) rows.push(['Modelagem 3D', v.model]);
+  if (v.other) rows.push(['Outros', v.other]);
+  rows.push(['Custo total', v.cost]);
+  rows.push(['Custo por peça', v.costUnit]);
+
+  // sobra do rolo escolhido no estoque
+  const stockBox = $('#calcStockLeft');
+  if (stockBox) {
+    const picked = $('#calcFilamentPick')?.value;
+    const f = picked ? filaments.find(x => String(x.dbId ?? x.id) === String(picked)) : null;
+    if (f) {
+      const left = weightLeft(f);
+      const needed = v.weight * v.qty;
+      const after = left - needed;
+      stockBox.style.display = 'block';
+      stockBox.classList.toggle('warn', after < 0);
+      stockBox.innerHTML = after < 0
+        ? `⚠ Este pedido usa ${needed.toFixed(0)} g e o rolo ${escapeHtml(f.color)} tem só ${left.toFixed(0)} g. Faltam ${Math.abs(after).toFixed(0)} g.`
+        : `Rolo ${escapeHtml(f.color)}: ${left.toFixed(0)} g em estoque → sobram <b>${after.toFixed(0)} g</b> depois desta peça.`;
+    } else {
+      stockBox.style.display = 'none';
+    }
+  }
+
+  $('#calcBreak').innerHTML = rows.map(([k, val]) => {
+    const isTotal = k === 'Custo total' || k === 'Custo por peça';
+    return `<div style="${isTotal ? 'border-top:1px solid rgba(242,233,216,.2);padding-top:7px;margin-top:3px;' : ''}">
+      <span>${k}</span><span>${money(val)}</span></div>`;
+  }).join('');
+
+  const warn = $('#calcWarn');
+  let msg = '';
+  if (v.mult < 2) {
+    msg = 'Multiplicador abaixo de 2×: a margem cobre só o custo e sobra pouco. Para venda ao público, 3× a 5× é o comum.';
+  } else if (v.weight > 250) {
+    msg = 'Peça pesada: confira o preço do filamento e considere dividir em partes para reduzir falhas de impressão.';
+  }
+  warn.textContent = msg;
+  warn.classList.toggle('show', !!msg);
+
+  return v;
+}
+window.recalc = recalc;
+
+async function saveCalcDefaults() {
+  settings = {
+    ...settings,
+    tariff: num($('#calcTariff').value),
+    watts: num($('#calcWatts').value),
+    dep: num($('#calcDep').value),
+    labor: num($('#calcLaborRate').value),
+    pack: num($('#calcPack').value),
+    fail: num($('#calcFail').value),
+    mult: num($('#calcMult').value),
+  };
+  const mat = $('#calcMat').value;
+  if (mat === 'pla') settings.pla = num($('#calcFilament').value);
+  if (mat === 'petg') settings.petg = num($('#calcFilament').value);
+  if (mat === 'outro') settings.other = num($('#calcFilament').value);
+
+  await persistSettings('Custos padrão salvos. A calculadora já abre com esses valores.');
+  loadSettingsForm();
+}
+window.saveCalcDefaults = saveCalcDefaults;
+
+async function persistSettings(msg) {
+  try {
+    if (Server.online) {
+      await Server.call('settings_save', { costs: settings });
+    } else {
+      saveLocalSettings();
+    }
+    showStatus(msg, 'ok');
+  } catch (err) {
+    showStatus('Não foi possível salvar: ' + err.message, 'warn');
+  }
+}
+
+function orderFromCalc() {
+  const v = calcValues();
+  const name = ($('#c_name_piece').value || '').trim() || 'Peça personalizada';
+  const mat = $('#calcMat').options[$('#calcMat').selectedIndex].text;
+  const notes = `Calculado no painel — ${v.weight} g, ${v.time} h, ${mat}. Custo ${money(v.cost)} · preço ${money(v.priceTotal)} · margem ${v.margin.toFixed(0)}%.`;
+  closeOrderModal();
+  openOrderForm(null, { item: { name, qty: v.qty, price: v.priceUnit }, notes });
+  showStatus('Pedido aberto com o preço calculado. Preencha o cliente e salve.', 'ok');
+}
+window.orderFromCalc = orderFromCalc;
+
+function bindCalc() {
+  const ids = ['calcMat', 'calcFilament', 'calcWeight', 'calcTime', 'calcQty', 'calcFail',
+    'calcWatts', 'calcTariff', 'calcDep', 'calcLaborMin', 'calcLaborRate', 'calcPack',
+    'calcModel', 'calcOther', 'calcMult', 'calcRound'];
+  ids.forEach(id => {
+    const el = $('#' + id);
+    if (!el) return;
+    el.addEventListener('input', recalc);
+    el.addEventListener('change', recalc);
+  });
+  $('#calcMat')?.addEventListener('change', () => { applyFilamentPrice(); recalc(); });
+  ['#calcWatts', '#calcTariff', '#calcDep', '#calcLaborRate', '#calcPack', '#calcFail', '#calcMult']
+    .forEach(sel => $(sel)?.addEventListener('input', syncSettingsFromCalc));
+}
+
+function syncSettingsFromCalc() {
+  const pairs = [
+    ['#calcWatts', '#s_watts'], ['#calcTariff', '#s_tariff'], ['#calcDep', '#s_dep'],
+    ['#calcLaborRate', '#s_labor'], ['#calcPack', '#s_pack'],
+    ['#calcFail', '#s_fail'], ['#calcMult', '#s_mult'],
+  ];
+  pairs.forEach(([a, b]) => { if ($(a) && $(b)) $(b).value = $(a).value; });
+}
+
+/* -------------------------------- PRODUTOS -------------------------------- */
+/* ------------------------------ Categorias -------------------------------- */
+function deriveCategories(list) {
+  const out = DEFAULT_CATEGORIES.map(c => ({ ...c }));
+  const ids = new Set(out.map(c => c.id));
+  (list || []).forEach(p => {
+    const id = String(p.category || '');
+    if (id && !ids.has(id)) {
+      ids.add(id);
+      out.push({ id, label: id.charAt(0).toUpperCase() + id.slice(1) });
+    }
+  });
+  return out;
+}
+
+function loadLocalCategories() {
+  try {
+    const raw = store.get('pf_categories', '');
+    const arr = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(arr) && arr.length) return arr;
+  } catch (e) { /* ignora */ }
+  return deriveCategories(products);
+}
+
+function categoryLabel(id) {
+  const c = categories.find(x => x.id === id) || DEFAULT_CATEGORIES.find(x => x.id === id);
+  if (c) return c.label;
+  return id ? String(id) : '—';
+}
+
+function slugify(txt) {
+  return String(txt)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function renderCategoryOptions(selected) {
+  const sel = $('#f_category');
+  if (!sel) return;
+  const keep = selected !== undefined ? selected : sel.value;
+  const list = categories.length ? categories : DEFAULT_CATEGORIES;
+  sel.innerHTML = list.map(c =>
+    `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`
+  ).join('');
+  if (keep && list.some(c => c.id === keep)) sel.value = keep;
+}
+
+function openCategories() {
+  renderCategoryList();
+  $('#catModal').classList.add('open');
+  setTimeout(() => $('#catNew')?.focus(), 80);
+}
+
+function closeCategories() {
+  $('#catModal').classList.remove('open');
+}
+
+function renderCategoryList() {
+  const box = $('#catList');
+  if (!box) return;
+  if (!categories.length) {
+    box.innerHTML = '<p class="hint">Nenhuma categoria. Adicione a primeira acima.</p>';
+    return;
+  }
+  box.innerHTML = categories.map(c => {
+    const n = products.filter(p => p.category === c.id).length;
+    return `
+      <div class="cat-row">
+        <div class="cat-name">${escapeHtml(c.label)}<code>${escapeHtml(c.id)}</code></div>
+        <div class="cat-count">${n} ${n === 1 ? 'produto' : 'produtos'}</div>
+        <div class="cat-actions">
+          <button type="button" onclick="renameCategory('${escapeHtml(c.id)}')">Renomear</button>
+          <button type="button" class="del" onclick="deleteCategory('${escapeHtml(c.id)}')">Excluir</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function afterCategoriesChange(msg) {
+  renderCategoryList();
+  renderCategoryOptions();
+  renderTable();
+  renderStockProducts();
+  if (msg) showStatus(msg, 'ok');
+}
+
+async function addCategory() {
+  const input = $('#catNew');
+  if (!input) return;
+  const label = (input.value || '').trim();
+  if (!label) { input.focus(); return; }
+  const ok = await persistCategory({ label });
+  if (ok) input.value = '';
+}
+
+async function renameCategory(id) {
+  const c = categories.find(x => x.id === id);
+  const novo = prompt('Novo nome da categoria:', c ? c.label : '');
+  if (novo === null) return;
+  const label = novo.trim();
+  if (!label) return;
+  await persistCategory({ id, label });
+}
+
+async function deleteCategory(id) {
+  const usando = products.filter(p => p.category === id).length;
+  if (usando) {
+    alert(`Esta categoria está em ${usando} produto(s). Mude a categoria deles antes de excluir.`);
+    return;
+  }
+  if (categories.length <= 1) {
+    alert('O catálogo precisa de pelo menos uma categoria.');
+    return;
+  }
+  if (!confirm('Excluir esta categoria?')) return;
+
+  if (Server.online) {
+    try {
+      const r = await Server.call('category_delete', { id });
+      categories = r.categories;
+    } catch (e) { alert(e.message); return; }
+  } else {
+    categories = categories.filter(c => c.id !== id);
+    store.set('pf_categories', JSON.stringify(categories));
+  }
+  afterCategoriesChange('Categoria excluída.');
+}
+
+async function persistCategory(payload) {
+  try {
+    if (Server.online) {
+      const r = await Server.call('category_save', payload);
+      categories = r.categories;
+    } else {
+      if (payload.id) {
+        const c = categories.find(x => x.id === payload.id);
+        if (!c) return false;
+        const repetido = categories.some(x => x.id !== payload.id && slugify(x.label) === slugify(payload.label));
+        if (repetido) { alert('Já existe uma categoria com esse nome.'); return false; }
+        c.label = payload.label;
+      } else {
+        const slug = slugify(payload.label) || 'cat';
+        const repetido = categories.some(c => c.id === slug || slugify(c.label) === slugify(payload.label));
+        if (repetido) { alert('Já existe uma categoria com esse nome.'); return false; }
+        categories.push({ id: slug, label: payload.label });
+      }
+      store.set('pf_categories', JSON.stringify(categories));
+    }
+    afterCategoriesChange('Categoria salva.');
+    return true;
+  } catch (e) {
+    alert(e.message);
+    return false;
+  }
+}
+
+window.openCategories = openCategories;
+window.closeCategories = closeCategories;
+window.addCategory = addCategory;
+window.renameCategory = renameCategory;
+window.deleteCategory = deleteCategory;
+window.renderCategoryList = renderCategoryList;
+
+
+/* ------------------------- Estoque de produtos prontos -------------------- */
+function stockStatus(p) {
+  const qty = Number(p.stockQty || 0);
+  const min = Number(p.stockMin || 0);
+  if (qty <= 0) return { cls: 'zero', label: 'Esgotado' };
+  if (qty <= min) return { cls: 'low', label: 'No limite' };
+  return { cls: 'ok', label: 'Disponível' };
+}
+
+function toggleStockFields() {
+  const on = $('#f_trackStock')?.checked;
+  const box = $('#stockFields');
+  if (box) box.style.display = on ? '' : 'none';
+}
+
+function renderStockProducts() {
+  const grid = $('#productStockGrid');
+  if (!grid) return;
+
+  const busca = ($('#stockSearch')?.value || '').trim().toLowerCase();
+  const filtro = $('#stockFilter')?.value || 'todos';
+  const todos = products.filter(p => p.trackStock);
+
+  let list = todos.slice();
+  if (busca) list = list.filter(p => (p.name || '').toLowerCase().includes(busca));
+  if (filtro === 'disponivel') list = list.filter(p => Number(p.stockQty || 0) > 0);
+  if (filtro === 'baixo') list = list.filter(p => { const q = Number(p.stockQty || 0); return q > 0 && q <= Number(p.stockMin || 0); });
+  if (filtro === 'zerado') list = list.filter(p => Number(p.stockQty || 0) <= 0);
+
+  const totalPecas = todos.reduce((s, p) => s + Number(p.stockQty || 0), 0);
+  const valor = todos.reduce((s, p) => s + Number(p.stockQty || 0) * Number(p.price || 0), 0);
+  const zerados = todos.filter(p => Number(p.stockQty || 0) <= 0).length;
+  if ($('#stockTotals')) {
+    $('#stockTotals').innerHTML =
+      `<span>${list.length} de ${todos.length} produto(s) · ${totalPecas} peça(s)</span>`
+      + `<span class="sep"> · </span>`
+      + `<span>${zerados} esgotado(s) · ${money(valor)} parado</span>`;
+  }
+
+  if (!todos.length) {
+    grid.innerHTML = `<div class="panel" style="grid-column:1/-1;">
+      <p class="empty" style="margin:0;">Nenhum produto com estoque controlado ainda.</p>
+      <p class="empty-hint" style="margin:10px 0 0;">
+        Abra <b>Produtos</b> → edite a peça → marque <b>Controlar estoque desta peça</b>.
+        Serve para o que você imprime e deixa pronto: chaveiros, suportes, organizadores.
+      </p></div>`;
+    return;
+  }
+  if (!list.length) {
+    grid.innerHTML = '<div class="panel" style="grid-column:1/-1;"><p class="empty" style="margin:0;">Nenhum produto com esse filtro.</p></div>';
+    return;
+  }
+
+  grid.innerHTML = list.map(p => {
+    const qty = Number(p.stockQty || 0);
+    const min = Number(p.stockMin || 0);
+    const st = stockStatus(p);
+    const img = p.image ? `<img src="${escapeHtml(p.image)}" alt="">` : `<span class="ph">sem foto</span>`;
+    return `
+      <div class="ps-card ${st.cls}">
+        <div class="ps-thumb">${img}</div>
+        <div class="ps-info">
+          <div class="ps-cat">${escapeHtml(categoryLabel(p.category))}</div>
+          <b>${escapeHtml(p.name)}</b>
+          <div class="ps-qty"><strong>${qty}</strong> <span>peça(s)</span></div>
+          <div class="ps-meta">
+            <span class="ps-badge ${st.cls}">${st.label}</span>
+            ${min > 0 ? `<span class="ps-min">mín. ${min}</span>` : ''}
+          </div>
+          <div class="ps-actions">
+            <button onclick="adjustStock('${escapeHtml(p.id)}', 1)">+1</button>
+            <button onclick="adjustStock('${escapeHtml(p.id)}', -1)">−1</button>
+            <button onclick="openStockAdjust('${escapeHtml(p.id)}')">Ajustar</button>
+            <button onclick="openStockHistory('${escapeHtml(p.id)}')">Histórico</button>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+window.renderStockProducts = renderStockProducts;
+
+async function adjustStock(id, delta) {
+  const p = products.find(x => String(x.id) === String(id));
+  if (!p) return;
+  if (delta < 0 && Number(p.stockQty || 0) <= 0) {
+    showStatus('Esse produto já está zerado.', 'warn');
+    return;
+  }
+  try {
+    if (Server.online) {
+      const r = await Server.call('product_stock_adjust', {
+        id, delta,
+        reason: delta > 0 ? 'Produção' : 'Venda',
+      });
+      products = r.products;
+    } else {
+      p.stockQty = Math.max(0, Number(p.stockQty || 0) + delta);
+      p.trackStock = true;
+      store.set(KEYS.products, JSON.stringify(products, null, 2));
+    }
+    renderStockProducts();
+    renderTable();
+    showStatus(`${delta > 0 ? 'Entrada' : 'Saída'} de ${Math.abs(delta)} peça(s) registrada.`, 'ok');
+  } catch (err) { alert(err.message); }
+}
+window.adjustStock = adjustStock;
+
+function openStockAdjust(id) {
+  const p = products.find(x => String(x.id) === String(id));
+  if (!p) return;
+  $('#s_id').value = p.id;
+  $('#stockModalTitle').textContent = 'Estoque — ' + p.name;
+  $('#stockNow').innerHTML = `Quantidade atual: <b>${Number(p.stockQty || 0)}</b> peça(s)`;
+  $('#s_op').value = 'in';
+  $('#s_qty').value = 1;
+  $('#s_reason').value = 'Produção';
+  $('#s_note').value = '';
+  syncStockOpFields();
+  $('#stockModal').classList.add('open');
+  setTimeout(() => $('#s_qty')?.focus(), 120);
+}
+window.openStockAdjust = openStockAdjust;
+
+function closeStockModal() {
+  $('#stockModal').classList.remove('open');
+}
+window.closeStockModal = closeStockModal;
+
+function syncStockOpFields() {
+  const op = $('#s_op')?.value;
+  const lbl = $('#s_qtyLabel');
+  if (lbl) lbl.textContent = op === 'set' ? 'Nova quantidade' : (op === 'out' ? 'Quantas saíram' : 'Quantas entraram');
+  // ajuste direto de saldo não é produção nem venda: vira correção
+  if (op === 'set' && $('#s_reason')) $('#s_reason').value = 'Correção';
+  if (op === 'in' && $('#s_reason')?.value === 'Correção') $('#s_reason').value = 'Produção';
+  if (op === 'out' && $('#s_reason')?.value === 'Produção') $('#s_reason').value = 'Venda';
+}
+
+async function openStockHistory(id) {
+  const p = products.find(x => String(x.id) === String(id));
+  if (!p) return;
+  $('#stockHistoryTitle').textContent = 'Histórico — ' + p.name;
+  $('#stockHistoryList').innerHTML = '<p class="empty">Carregando...</p>';
+  $('#stockHistoryModal').classList.add('open');
+
+  let moves = [];
+  if (Server.online) {
+    try {
+      const r = await Server.call('product_stock_history', { id });
+      moves = r.moves || [];
+    } catch (err) {
+      $('#stockHistoryList').innerHTML = `<p class="empty">${escapeHtml(err.message)}</p>`;
+      return;
+    }
+  } else {
+    moves = [];
+  }
+
+  if (!moves.length) {
+    $('#stockHistoryList').innerHTML = '<p class="empty">Nenhuma movimentação registrada ainda.</p>';
+    return;
+  }
+  $('#stockHistoryList').innerHTML = moves.map(m => `
+    <div class="sh-row">
+      <span class="sh-when">${fmtDate((m.date || '').slice(0, 10))}</span>
+      <span class="sh-reason">${escapeHtml(m.reason || 'Ajuste')}${m.note ? ' · ' + escapeHtml(m.note) : ''}</span>
+      <span class="sh-delta ${m.delta >= 0 ? 'in' : 'out'}">${m.delta >= 0 ? '+' : ''}${m.delta}</span>
+      <span class="sh-after">${m.qtyAfter} em estoque</span>
+    </div>`).join('');
+}
+window.openStockHistory = openStockHistory;
+
+function closeStockHistory() {
+  $('#stockHistoryModal').classList.remove('open');
+}
+window.closeStockHistory = closeStockHistory;
+
+/* ------------------- Compras de filamento sem rolo ------------------------ */
+function pendingFilamentExpenses() {
+  return (expenses || [])
+    .filter(e => String(e.category || '').toLowerCase() === 'filamento' && !e.filamentId)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+}
+
+function openPendingFilaments() {
+  const list = pendingFilamentExpenses();
+  const box = $('#pendingList');
+  if (!box) return;
+
+  if (!list.length) {
+    box.innerHTML = `<p class="empty" style="margin:0;">Tudo certo — todas as compras de filamento já têm rolo no estoque.</p>`;
+  } else {
+    box.innerHTML = list.map(e => {
+      const id = e.dbId ?? e.id;
+      const peso = palpitePeso(e.description || '');
+      return `
+        <div class="pending-row" data-id="${escapeHtml(String(id))}">
+          <div class="pending-info">
+            <b>${escapeHtml(e.description || 'Compra de filamento')}</b>
+            <small>${fmtDate(e.date)} · ${escapeHtml(e.supplier || 'sem fornecedor')} · ${money(e.amount)}</small>
+          </div>
+          <div class="pending-fields">
+            <input type="text" class="p-color" placeholder="Cor" maxlength="40">
+            <select class="p-mat"><option>PLA</option><option>PETG</option><option>Outro</option></select>
+            <input type="number" class="p-weight" min="1" step="10" placeholder="Peso (g)" value="${peso || ''}">
+            <button type="button" class="btn btn-primary btn-sm" onclick="createFilamentFromExpense(${JSON.stringify(id)})">Criar rolo</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+  $('#pendingModal').classList.add('open');
+}
+window.openPendingFilaments = openPendingFilaments;
+
+function closePendingFilaments() {
+  $('#pendingModal').classList.remove('open');
+}
+window.closePendingFilaments = closePendingFilaments;
+
+/** tenta adivinhar o peso pelo texto: "1kg", "1000 g", "500g" */
+function palpitePeso(txt) {
+  const t = String(txt).toLowerCase().replace(',', '.');
+  const kg = t.match(/(\d+(?:\.\d+)?)\s*kg/);
+  if (kg) return Math.round(parseFloat(kg[1]) * 1000);
+  const g = t.match(/(\d{3,4})\s*g(?:r|ramas)?\b/);
+  if (g) return parseInt(g[1], 10);
+  return '';
+}
+
+async function createFilamentFromExpense(dbId) {
+  const row = document.querySelector(`.pending-row[data-id="${dbId}"]`);
+  if (!row) return;
+  const color = row.querySelector('.p-color').value.trim();
+  const material = row.querySelector('.p-mat').value;
+  const weight = num(row.querySelector('.p-weight').value);
+  if (!color) { alert('Informe a cor do filamento.'); row.querySelector('.p-color').focus(); return; }
+  if (weight <= 0) { alert('Informe o peso do rolo em gramas.'); row.querySelector('.p-weight').focus(); return; }
+
+  try {
+    if (Server.online) {
+      const r = await Server.call('filament_from_expense', { dbId, color, material, weightTotalG: weight });
+      filaments = r.filaments;
+      if (Array.isArray(r.expenses)) expenses = r.expenses;
+    } else {
+      alert('Sem servidor: registre o rolo pelo estoque.');
+      return;
+    }
+    renderFilaments();
+    fillFilamentPick();
+    renderExpenses();
+    openPendingFilaments();      // atualiza a lista
+    showStatus('Rolo criado a partir da compra.', 'ok');
+  } catch (err) { alert(err.message); }
+}
+window.createFilamentFromExpense = createFilamentFromExpense;
+window.toggleStockFields = toggleStockFields;
+window.syncStockOpFields = syncStockOpFields;
+
+/* ------------------------- fim do estoque de produtos -------------------- */
+
+function renderTable() {
+  const tbody = $('#productTable');
+  const filterEl = $('#productFilter');
+  const filter = filterEl ? filterEl.value : 'todos';
+
+  const ativos = products.filter(p => p.active !== false).length;
+  const total = products.length;
+  $('#count').textContent = filter === 'todos'
+    ? `${total} (${ativos} ativos)`
+    : `${total} no total`;
+
+  let list = products;
+  if (filter === 'ativos') list = products.filter(p => p.active !== false);
+  if (filter === 'inativos') list = products.filter(p => p.active === false);
+
+  if (!products.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px;">Nenhum produto. Clique em “+ Novo produto”.</td></tr>';
+    return;
+  }
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px;">Nenhum produto com esse filtro.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(p => {
+    const ativo = p.active !== false;
+    return `
+    <tr class="${ativo ? '' : 'inactive'}">
+      <td>
+        <div class="strong">${escapeHtml(p.name)}</div>
+        <div class="muted">${escapeHtml((p.description || '').slice(0, 64))}${(p.description || '').length > 64 ? '…' : ''}</div>
+      </td>
+      <td>${escapeHtml(categoryLabel(p.category))}</td>
+      <td>${p.type === 'stock' ? 'Em estoque' : p.type === 'custom' ? 'Personalizado' : 'Sob encomenda'}</td>
+      <td class="right num">${money(p.price)}</td>
+      <td class="right num">${p.trackStock
+        ? `<span class="stock-tag ${stockStatus(p).cls}" title="Estoque controlado">${Number(p.stockQty || 0)}</span>`
+        : '—'}</td>
+      <td>${p.featured ? '★' : '—'}</td>
+      <td>
+        <button class="switch ${ativo ? 'on' : ''}"
+                onclick="toggleProductActive('${escapeHtml(p.id)}')"
+                title="${ativo ? 'Desativar — sai do site, mas fica cadastrado' : 'Ativar — volta a aparecer no site'}">
+          <span class="track"></span>${ativo ? 'Ativo' : 'Inativo'}
+        </button>
+      </td>
+      <td>
+        <div class="row-actions">
+          <button onclick="editProduct('${escapeHtml(p.id)}')">Editar</button>
+          <button class="del" onclick="deleteProduct('${escapeHtml(p.id)}')">Excluir</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderProductFilamentOptions(selected = []) {
+  const wrap = $('#productFilamentOptions');
+  if (!wrap) return;
+  const selectedSet = new Set((selected || []).map(Number));
+  if (!filaments.length) {
+    wrap.innerHTML = '<p class="hint">Ainda não há rolos cadastrados. Cadastre os filamentos primeiro em Estoque de filamento.</p>';
+    return;
+  }
+  wrap.innerHTML = filaments.map(f => {
+    const id = Number(f.dbId ?? f.id);
+    const left = Number(f.weightLeftG ?? (Number(f.weightTotalG || 0) - Number(f.weightUsedG || 0)));
+    const label = `${f.color || 'Sem cor'} · ${f.material || 'Outro'}${f.brand ? ' · ' + f.brand : ''}`;
+    return `<label class="fil-option"><input type="checkbox" value="${id}" ${selectedSet.has(id) ? 'checked' : ''} ${left <= 0 && !selectedSet.has(id) ? 'disabled' : ''}><span>${escapeHtml(label)}</span><small>${left > 0 ? `${left} g disponíveis` : 'sem saldo'}</small></label>`;
+  }).join('');
+}
+function toggleProductFilamentOptions() {
+  const enabled = $('#f_colorOptionsEnabled')?.checked;
+  const wrap = $('#productFilamentOptions');
+  if (!wrap) return;
+  wrap.style.display = enabled ? 'grid' : 'none';
+  if (enabled && !wrap.children.length) renderProductFilamentOptions();
+}
+window.toggleProductFilamentOptions = toggleProductFilamentOptions;
+
+function newProduct() {
+  editingId = null;
+  $('#formTitle').textContent = 'Novo produto';
+  $('#productForm').reset();
+  if ($('#f_colorOptionsEnabled')) { $('#f_colorOptionsEnabled').checked = false; toggleProductFilamentOptions(); renderProductFilamentOptions(); }
+  renderCategoryOptions((categories[0] || DEFAULT_CATEGORIES[0]).id);
+  $('#f_id').value = '';
+  $('#specsEditor').innerHTML = '';
+  if ($('#f_active')) $('#f_active').checked = true;
+  if ($('#f_trackStock')) {
+    $('#f_trackStock').checked = false;
+    $('#f_stockQty').value = 0;
+    $('#f_stockMin').value = 0;
+    $('#f_stockQty').disabled = false;
+    toggleStockFields();
+  }
+  addSpec();
+  $('#formCard').style.display = 'block';
+  $('#formCard')?.scrollIntoView?.({ behavior: 'smooth' });
+}
+function editProduct(id) {
+  const p = products.find(x => String(x.id) === String(id));
+  if (!p) return;
+  editingId = id;
+  $('#formTitle').textContent = 'Editar produto';
+  $('#f_id').value = p.id;
+  $('#f_name').value = p.name || '';
+  if (p.category && !categories.some(c => c.id === p.category)) {
+    categories.push({ id: p.category, label: String(p.category) });
+  }
+  renderCategoryOptions(p.category || (categories[0] || DEFAULT_CATEGORIES[0]).id);
+  $('#f_type').value = p.type || 'order';
+  $('#f_price').value = p.price || 0;
+  $('#f_priceLabel').value = p.priceLabel || '';
+  $('#f_desc').value = p.description || '';
+  $('#f_image').value = p.image || '';
+  if ($('#f_colorOptionsEnabled')) { $('#f_colorOptionsEnabled').checked = !!(p.filamentOptions || []).length; renderProductFilamentOptions(p.filamentOptions || []); toggleProductFilamentOptions(); }
+  $('#f_featured').checked = !!p.featured;
+  if ($('#f_active')) $('#f_active').checked = p.active !== false;
+  if ($('#f_trackStock')) {
+    $('#f_trackStock').checked = !!p.trackStock;
+    $('#f_stockQty').value = Number(p.stockQty || 0);
+    $('#f_stockMin').value = Number(p.stockMin || 0);
+    // editar não mexe na quantidade (só o ajuste mexe, para ficar no histórico)
+    $('#f_stockQty').disabled = true;
+    toggleStockFields();
+  }
+  const ed = $('#specsEditor');
+  ed.innerHTML = '';
+  Object.entries(p.specs || {}).forEach(([k, v]) => addSpec(k, v));
+  if (!Object.keys(p.specs || {}).length) addSpec();
+  $('#formCard').style.display = 'block';
+  $('#formCard')?.scrollIntoView?.({ behavior: 'smooth' });
+}
+function cancelForm() {
+  $('#formCard').style.display = 'none';
+  editingId = null;
+}
+window.newProduct = newProduct;
+window.editProduct = editProduct;
+window.cancelForm = cancelForm;
+
+function addSpec(key = '', val = '') {
+  const row = document.createElement('div');
+  row.className = 'item-row';
+  row.style.gridTemplateColumns = '1fr 1fr 34px';
+  row.innerHTML = `
+    <input type="text" placeholder="Chave (ex: Material)" value="${escapeHtml(key)}">
+    <input type="text" placeholder="Valor (ex: PLA)" value="${escapeHtml(val)}">
+    <button type="button" class="rm" onclick="this.parentElement.remove()">✕</button>
+  `;
+  $('#specsEditor').appendChild(row);
+}
+window.addSpec = addSpec;
+
+async function toggleProductActive(id) {
+  const p = products.find(x => String(x.id) === String(id));
+  if (!p) return;
+  const novoEstado = p.active === false;   // estava inativo? vira ativo
+
+  try {
+    if (Server.online) {
+      const r = await Server.call('product_toggle', { id, active: novoEstado });
+      products = r.products;
+    } else {
+      p.active = novoEstado;
+      store.set(KEYS.products, JSON.stringify(products, null, 2));
+    }
+    renderTable();
+    showStatus(novoEstado
+      ? 'Produto ativado — já aparece no site.'
+      : 'Produto desativado — continua cadastrado, mas some do site.', 'ok');
+  } catch (err) {
+    alert('Não foi possível mudar: ' + err.message);
+  }
+}
+window.toggleProductActive = toggleProductActive;
+
+async function deleteProduct(id) {
+  if (!confirm('Excluir este produto?')) return;
+  try {
+    if (Server.online) {
+      const r = await Server.call('product_delete', { id });
+      products = r.products;
+    } else {
+      products = products.filter(x => String(x.id) !== String(id));
+      store.set(KEYS.products, JSON.stringify(products, null, 2));
+    }
+    renderTable();
+    showStatus('Produto excluído.', 'ok');
+  } catch (err) { alert(err.message); }
+}
+window.deleteProduct = deleteProduct;
+
+$('#productForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const specs = {};
+  document.querySelectorAll('#specsEditor .item-row').forEach(row => {
+    const inputs = row.querySelectorAll('input');
+    const k = inputs[0].value.trim();
+    const v = inputs[1].value.trim();
+    if (k) specs[k] = v;
+  });
+  const data = {
+    id: editingId || 'p' + Date.now(),
+    name: $('#f_name').value.trim(),
+    category: $('#f_category').value,
+    trackStock: $('#f_trackStock') ? $('#f_trackStock').checked : false,
+    stockMin: $('#f_stockMin') ? num($('#f_stockMin').value) : 0,
+    stockQty: ($('#f_stockQty') && !$('#f_stockQty').disabled) ? num($('#f_stockQty').value) : null,
+    type: $('#f_type').value,
+    price: num($('#f_price').value),
+    priceLabel: $('#f_priceLabel').value.trim(),
+    description: $('#f_desc').value.trim(),
+    image: $('#f_image').value.trim(),
+    filamentOptions: $('#f_colorOptionsEnabled')?.checked ? [...document.querySelectorAll('#productFilamentOptions input[type=checkbox]:checked')].map(el => Number(el.value)) : [],
+    featured: $('#f_featured').checked,
+    active: $('#f_active') ? $('#f_active').checked : true,
+    specs,
+  };
+
+  try {
+    if (Server.online) {
+      const r = await Server.call('product_save', { product: data });
+      products = r.products;
+    } else {
+      if (editingId) {
+        const idx = products.findIndex(x => x.id === editingId);
+        if (idx >= 0) products[idx] = data;
+      } else {
+        products.unshift(data);
+      }
+      store.set(KEYS.products, JSON.stringify(products, null, 2));
+    }
+    renderTable();
+    cancelForm();
+    showStatus('Produto salvo.', 'ok');
+  } catch (err) {
+    alert('Não foi possível salvar: ' + err.message);
+  }
+});
+
+/* --------------------------- CONFIG / BACKUP ------------------------------ */
+let currentConfig = {};
+
+function loadConfigForm() {
+  const localCfg = JSON.parse(store.get(KEYS.config, '{}'));
+  const base = (typeof STORE_CONFIG !== 'undefined') ? STORE_CONFIG : {};
+  currentConfig = Object.assign({}, base, localCfg, Server.online ? (window.__serverConfig || {}) : {});
+  $('#c_name').value = currentConfig.name || '';
+  $('#c_tagline').value = currentConfig.tagline || '';
+  $('#c_whatsapp').value = currentConfig.whatsapp || '';
+  $('#c_email').value = currentConfig.email || '';
+  $('#c_instagram').value = currentConfig.instagram || '';
+  $('#c_address').value = currentConfig.address || '';
+}
+
+async function saveConfigValues() {
+  const cfg = {
+    name: $('#c_name').value.trim(),
+    tagline: $('#c_tagline').value.trim(),
+    whatsapp: $('#c_whatsapp').value.trim(),
+    email: $('#c_email').value.trim(),
+    instagram: $('#c_instagram').value.trim(),
+    address: $('#c_address').value.trim(),
+  };
+  try {
+    if (Server.online) {
+      await Server.call('settings_save', { config: cfg });
+      window.__serverConfig = cfg;
+    } else {
+      store.set(KEYS.config, JSON.stringify(cfg));
+    }
+    if (typeof STORE_CONFIG !== 'undefined') Object.assign(STORE_CONFIG, cfg);
+    showStatus('Dados da loja salvos.', 'ok');
+  } catch (err) {
+    showStatus('Não foi possível salvar: ' + err.message, 'warn');
+  }
+}
+window.saveConfigValues = saveConfigValues;
+
+function loadSettingsForm() {
+  $('#s_pla').value = settings.pla;
+  $('#s_petg').value = settings.petg;
+  $('#s_other').value = settings.other;
+  $('#s_tariff').value = settings.tariff;
+  $('#s_watts').value = settings.watts;
+  $('#s_dep').value = settings.dep;
+  $('#s_labor').value = settings.labor;
+  $('#s_pack').value = settings.pack;
+  $('#s_fail').value = settings.fail;
+  $('#s_mult').value = settings.mult;
+}
+
+async function saveSettings() {
+  settings = {
+    pla: num($('#s_pla').value), petg: num($('#s_petg').value), other: num($('#s_other').value),
+    tariff: num($('#s_tariff').value), watts: num($('#s_watts').value), dep: num($('#s_dep').value),
+    labor: num($('#s_labor').value), pack: num($('#s_pack').value),
+    fail: num($('#s_fail').value), mult: num($('#s_mult').value),
+  };
+  await persistSettings('Custos padrão salvos.');
+  fillCalcFromSettings();
+  recalc();
+}
+window.saveSettings = saveSettings;
+
+function exportJSON() {
+  const content = `/* Catálogo exportado do painel - ${new Date().toLocaleString('pt-BR')} */
+const CATEGORIES = ${JSON.stringify(typeof CATEGORIES !== 'undefined' ? CATEGORIES : [], null, 2)};
+
+const PRODUCTS = ${JSON.stringify(products, null, 2)};
+
+const STORE_CONFIG = ${JSON.stringify(Object.assign({}, (typeof STORE_CONFIG !== 'undefined' ? STORE_CONFIG : {}), currentConfig), null, 2)};
+`;
+  downloadFile('products.js', content, 'text/javascript');
+  showStatus('products.js baixado — serve de reserva caso o servidor fique fora do ar.', 'ok');
+}
+window.exportJSON = exportJSON;
+
+function backupAll() {
+  const data = {
+    app: 'Maker Mineiro',
+    version: 3,
+    exportedAt: new Date().toISOString(),
+    origem: Server.online ? 'servidor' : 'navegador',
+    products, orders, expenses, settings,
+    config: currentConfig,
+  };
+  downloadFile(`backup-maker-mineiro-${todayISO()}.json`, JSON.stringify(data, null, 2), 'application/json');
+  showStatus('Backup baixado. Guarde o arquivo em local seguro.', 'ok');
+}
+window.backupAll = backupAll;
+
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type: type || 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function importBackup() {
+  const input = $('#fileInput');
+  input.onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async ev => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        if (Server.online) {
+          // no servidor, a importação é feita item por item pela API
+          if (Array.isArray(data.products)) {
+            for (const p of data.products) {
+              await Server.call('product_save', { product: p });
+            }
+          }
+          if (Array.isArray(data.expenses)) {
+            for (const x of data.expenses) {
+              const { id, dbId, ...rest } = x;
+              await Server.call('expense_save', { expense: rest });
+            }
+          }
+          if (Array.isArray(data.orders)) {
+            for (const o of data.orders) {
+              const { id, dbId, total, ...rest } = o;
+              await Server.call('order_save', { order: rest });
+            }
+          }
+          if (data.settings) await Server.call('settings_save', { costs: data.settings });
+          if (data.config) await Server.call('settings_save', { config: data.config });
+          await loadAll();
+          renderAll();
+        } else {
+          if (Array.isArray(data.products)) {
+            products = data.products;
+            store.set(KEYS.products, JSON.stringify(products, null, 2));
+          }
+          if (Array.isArray(data.orders)) { orders = data.orders; saveLocalOrders(); }
+          if (Array.isArray(data.expenses)) { expenses = data.expenses; saveLocalExpenses(); }
+          if (data.settings) { settings = { ...DEFAULT_SETTINGS, ...data.settings }; saveLocalSettings(); }
+          if (data.config) store.set(KEYS.config, JSON.stringify(data.config));
+          stats = computeLocalStats();
+          renderAll();
+        }
+        showStatus('Backup restaurado com sucesso.', 'ok');
+      } catch (err) {
+        showStatus('Arquivo inválido: ' + err.message, 'warn');
+      }
+    };
+    reader.readAsText(file);
+    input.value = '';
+  };
+  input.click();
+}
+window.importBackup = importBackup;
+
+async function resetToDefault() {
+  if (!confirm('Restaurar o catálogo padrão? Os produtos atuais serão substituídos.')) return;
+  try {
+    if (Server.online) {
+      for (const p of products) {
+        await Server.call('product_delete', { id: p.id });
+      }
+      for (const seed of PRODUCTS) {
+        await Server.call('product_save', { product: seed });
+      }
+      await loadAll();
+      renderTable();
+    } else {
+      store.remove(KEYS.products);
+      loadLocal();
+      stats = computeLocalStats();
+      renderTable();
+    }
+    showStatus('Catálogo padrão restaurado.', 'ok');
+  } catch (err) { alert(err.message); }
+}
+window.resetToDefault = resetToDefault;
+
+/* --------------------------------- UI geral -------------------------------- */
+function showStatus(msg, type) {
+  const el = $('#statusMsg');
+  el.className = 'status ' + (type || 'ok');
+  el.textContent = msg;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.textContent = ''; el.className = ''; }, 5200);
+}
+
+function fillSelects() {
+  const filter = $('#expenseFilter');
+  const catSel = $('#e_category');
+  if (filter && filter.options.length <= 1) {
+    EXPENSE_CATEGORIES.forEach(c => filter.insertAdjacentHTML('beforeend', `<option value="${c}">${c}</option>`));
+  }
+  if (catSel && !catSel.options.length) {
+    catSel.innerHTML = EXPENSE_CATEGORIES.map(c => `<option>${c}</option>`).join('');
+  }
+  syncFilamentFields();
+}
+
+function renderAll() {
+  renderDashboard();
+  renderOrders();
+  renderExpenses();
+  renderFilaments();
+  fillFilamentPick();
+  renderCategoryOptions();
+  renderTable();
+  loadConfigForm();
+  loadSettingsForm();
+  fillCalcFromSettings();
+  recalc();
+}
+
+/* --------------------------------- Eventos -------------------------------- */
+$('#sideNav')?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-view]');
+  if (btn) showView(btn.dataset.view);
+});
+
+$('#orderForm')?.addEventListener('submit', saveOrder);
+$('#expenseForm')?.addEventListener('submit', saveExpense);
+['#o_shipping', '#o_discount'].forEach(sel => $(sel)?.addEventListener('input', updateOrderPreview));
+
+$('#stockForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = $('#s_id').value;
+  const p = products.find(x => String(x.id) === String(id));
+  if (!p) return;
+  const op = $('#s_op').value;
+  const qtd = num($('#s_qty').value);
+  if (qtd < 0) return;
+  const reason = $('#s_reason').value;
+  const note = $('#s_note').value.trim();
+
+  try {
+    if (Server.online) {
+      const payload = { id, reason, note };
+      if (op === 'set') payload.qty = qtd;
+      else payload.delta = op === 'out' ? -qtd : qtd;
+      const r = await Server.call('product_stock_adjust', payload);
+      products = r.products;
+    } else {
+      const atual = Number(p.stockQty || 0);
+      p.stockQty = op === 'set' ? qtd : Math.max(0, atual + (op === 'out' ? -qtd : qtd));
+      p.trackStock = true;
+      store.set(KEYS.products, JSON.stringify(products, null, 2));
+    }
+    closeStockModal();
+    renderStockProducts();
+    renderTable();
+    showStatus('Estoque atualizado.', 'ok');
+  } catch (err) { alert(err.message); }
+});
+
+['#orderModal', '#expenseModal', '#catModal', '#stockModal', '#stockHistoryModal', '#pendingModal'].forEach(sel => {
+  $(sel)?.addEventListener('click', e => {
+    if (e.target.id === 'orderModal') closeOrderModal();
+    if (e.target.id === 'expenseModal') closeExpenseModal();
+    if (e.target.id === 'catModal') closeCategories();
+    if (e.target.id === 'stockModal') closeStockModal();
+    if (e.target.id === 'stockHistoryModal') closeStockHistory();
+    if (e.target.id === 'pendingModal') closePendingFilaments();
+  });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeOrderModal(); closeExpenseModal(); closeFilamentModal(); }
+});
+
+bindCalc();
+
+// campos de filamento no modal de gasto
+$('#e_category')?.addEventListener('change', syncFilamentFields);
+$('#e_weight')?.addEventListener('input', updateFilamentFieldsCalc);
+$('#e_amount')?.addEventListener('input', updateFilamentFieldsCalc);
+$('#f_fil_weight')?.addEventListener('input', updateFilamentModalCalc);
+$('#f_fil_price')?.addEventListener('input', updateFilamentModalCalc);
+$('#filamentForm')?.addEventListener('submit', saveFilament);
+$('#filamentModal')?.addEventListener('click', e => { if (e.target.id === 'filamentModal') closeFilamentModal(); });
+
+/* --------------------------------- Partida -------------------------------- */
+(async function boot() {
+  loadLocal();               // dados de reserva, para a tela nunca ficar vazia
+  settings = settings || { ...DEFAULT_SETTINGS };
+  loadSettingsForm();
+  fillCalcFromSettings();
+  fillFilamentPick();
+  recalc();
+
+  const logged = await detectMode();
+  updateModeBadge();
+
+  if (logged) {
+    await startPanel();
+  } else if (Server.online) {
+    showLogin('');
+  } else {
+    // sem servidor: modo local (prévia, arquivo solto)
+    updateModeBadge();
+    if (sess.get('pf_admin', '') === '1') {
+      await startPanel();
+    } else {
+      showLogin('');
+    }
+  }
+})();

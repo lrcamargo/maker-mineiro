@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel — Maker Mineiro</title>
+  <link rel="icon" href="../images/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="../images/icone-perfil.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/styles.css?v=20261020-4">
+  <link rel="stylesheet" href="admin.css?v=20261020-4">
+</head>
+<body class="admin-body">
+
+  <!-- ============================== LOGIN ============================== -->
+  <div id="loginView" class="login-wrap">
+    <form class="login-card" onsubmit="event.preventDefault(); doLogin();">
+      <img src="../images/logo-vertical.png" alt="Maker Mineiro" class="login-logo-img">
+      <h1>Acesso ao painel</h1>
+      <p class="login-sub">Maker Mineiro · catálogo, pedidos e caixa</p>
+      <div id="loginError" class="login-error" style="display:none;"></div>
+      <label class="fld">
+        <span>Usuário</span>
+        <input type="text" id="loginUser" value="admin" autocomplete="username">
+      </label>
+      <label class="fld">
+        <span>Senha</span>
+        <input type="password" id="loginPass" placeholder="Digite a senha" autocomplete="current-password">
+      </label>
+      <button class="btn btn-primary" type="submit">Entrar</button>
+      <p class="hint">A senha é a definida em <code>api/config.php</code>.</p>
+    </form>
+  </div>
+
+  <!-- ============================== PAINEL ============================= -->
+  <div id="adminView" class="admin-shell" style="display:none;">
+
+    <aside class="side">
+      <a class="side-brand" href="../index.html">
+        <img src="../images/simbolo.png" alt="" class="side-brand-symbol">
+        <span>
+          <b>Maker Mineiro</b>
+          <small>painel da oficina</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" id="sideNav">
+        <button data-view="painel" class="on">Painel</button>
+        <button data-view="pedidos">Pedidos <span class="pill zero" id="navOrders">0</span></button>
+        <button data-view="gastos">Gastos</button>
+        <button data-view="estoque">Estoque de filamento</button>
+        <button data-view="estoque-produtos">Estoque de produtos</button>
+        <button data-view="calculadora">Calculadora</button>
+        <button data-view="produtos">Produtos</button>
+        <button data-view="ajustes">Ajustes</button>
+      </nav>
+
+      <div class="side-foot">
+        <a href="../index.html" class="btn btn-ghost btn-sm">Ver o site</a>
+        <button class="btn btn-ghost btn-sm" onclick="doLogout()">Sair</button>
+        <span class="ver">painel v3 · Maker Mineiro</span>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <div>
+          <h1 id="viewTitle">Painel</h1>
+          <p class="sub" id="viewSub">visão geral do negócio</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="mode-badge" id="modeBadge">verificando…</span>
+          <button class="btn btn-ghost btn-sm" onclick="backupAll()">Baixar backup</button>
+          <button class="btn btn-ghost btn-sm" onclick="importBackup()">Restaurar backup</button>
+          <input type="file" id="fileInput" accept=".json,.js,.txt" style="display:none">
+        </div>
+      </header>
+
+      <div id="statusMsg"></div>
+
+      <!-- ---------------------------- PAINEL ---------------------------- -->
+      <section class="view on" id="view-painel">
+        <div class="kpis">
+          <div class="kpi">
+            <span class="k">Receita recebida</span>
+            <strong id="kpiRevenue">R$ 0,00</strong>
+            <small id="kpiReceivable">—</small>
+          </div>
+          <div class="kpi">
+            <span class="k">Despesas</span>
+            <strong id="kpiExpenses">R$ 0,00</strong>
+            <small id="kpiInvest">—</small>
+          </div>
+          <div class="kpi accent" id="kpiResultCard">
+            <span class="k">Resultado do negócio</span>
+            <strong id="kpiResult">R$ 0,00</strong>
+            <small id="kpiMargin">—</small>
+          </div>
+          <div class="kpi" id="kpiMonthCard">
+            <span class="k">Lucro do mês</span>
+            <strong id="kpiMonth">R$ 0,00</strong>
+            <small id="kpiMonthSub">—</small>
+          </div>
+        </div>
+
+        <div id="stockAlert" class="stock-alert" style="display:none;"></div>
+
+        <div class="grid2">
+          <div class="panel">
+            <h2>O investimento já se pagou?</h2>
+            <div id="paybackBox"></div>
+          </div>
+          <div class="panel">
+            <h2>Últimos 6 meses</h2>
+            <div class="chart" id="chart"></div>
+            <div class="legend">
+              <span><i class="rev"></i>Receita</span>
+              <span><i class="exp"></i>Custeio</span>
+              <label class="check" style="font-family:var(--font-mono);font-size:8px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-left:auto;">
+                <input type="checkbox" id="chartInvest" onchange="renderChart()"> incluir investimento
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid2">
+          <div class="panel">
+            <h2>Pedidos recentes</h2>
+            <div id="recentOrders"></div>
+          </div>
+          <div class="panel">
+            <h2>Gastos recentes</h2>
+            <div id="recentExpenses"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------------- PEDIDOS --------------------------- -->
+      <section class="view" id="view-pedidos">
+        <div class="toolbar">
+          <button class="btn btn-primary btn-sm" onclick="openOrderForm()">+ Novo pedido</button>
+          <select id="orderFilter" onchange="renderOrders()">
+            <option value="todos">Todos os status</option>
+            <option value="novo">Novo</option>
+            <option value="producao">Em produção</option>
+            <option value="pronto">Pronto</option>
+            <option value="entregue">Entregue</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+          <select id="orderPayFilter" onchange="renderOrders()">
+            <option value="todos">Pago e a receber</option>
+            <option value="pago">Só pagos</option>
+            <option value="aberto">Só a receber</option>
+          </select>
+          <span class="spacer"></span>
+          <span class="legend" id="ordersTotals"></span>
+        </div>
+
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Pedido</th>
+                <th>Cliente</th>
+                <th>Itens</th>
+                <th>Status</th>
+                <th>Pagamento</th>
+                <th class="right">Total</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="ordersTable"></tbody>
+          </table>
+        </div>
+        <p class="hint-block" style="margin-top:12px;">Dica: registre o pedido assim que fechar pelo WhatsApp — depois é só mudar o status até “entregue” e marcar como pago.</p>
+      </section>
+
+      <!-- ----------------------------- GASTOS --------------------------- -->
+      <section class="view" id="view-gastos">
+        <div class="toolbar">
+          <button class="btn btn-primary btn-sm" onclick="openExpenseForm()">+ Novo gasto</button>
+          <select id="expenseFilter" onchange="renderExpenses()">
+            <option value="todos">Todas as categorias</option>
+          </select>
+          <select id="expenseKind" onchange="renderExpenses()">
+            <option value="todos">Tudo</option>
+            <option value="operacional">Só custeio</option>
+            <option value="investimento">Só investimento</option>
+          </select>
+          <span class="spacer"></span>
+          <span class="legend" id="expensesTotals"></span>
+        </div>
+
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Categoria</th>
+                <th>Descrição</th>
+                <th>Tipo</th>
+                <th class="right">Valor</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="expensesTable"></tbody>
+          </table>
+        </div>
+        <p class="hint-block" style="margin-top:12px;">Marque como <b>investimento</b> o que é compra única e dura anos (impressora, ferramentas). Filamento, energia e embalagem são <b>custeio</b> — entram no resultado do mês.</p>
+      </section>
+
+      <!-- ---------------------------- ESTOQUE --------------------------- -->
+      <section class="view" id="view-estoque">
+        <div class="toolbar">
+          <button class="btn btn-primary btn-sm" onclick="openFilamentForm()">+ Rolo de filamento</button>
+          <button class="btn btn-ghost btn-sm" onclick="openPendingFilaments()">Puxar das compras</button>
+          <select id="filamentFilter" onchange="renderFilaments()">
+            <option value="todos">Todos os materiais</option>
+            <option value="PLA">PLA</option>
+            <option value="PETG">PETG</option>
+            <option value="Outro">Outro</option>
+          </select>
+          <select id="filamentStock" onchange="renderFilaments()">
+            <option value="todos">Todos os rolos</option>
+            <option value="disponivel">Só com saldo</option>
+            <option value="vazio">Só esgotados</option>
+          </select>
+          <span class="spacer"></span>
+          <span class="legend" id="filamentTotals"></span>
+        </div>
+
+        <div class="filament-grid" id="filamentGrid"></div>
+
+        <p class="hint-block" style="margin-top:14px;">
+          Cada compra registrada na categoria <b>Filamento</b> vira um rolo aqui automaticamente.
+          Use <b>Dar baixa</b> conforme for imprimindo, para a calculadora saber o que ainda tem.
+        </p>
+      </section>
+
+      <!-- ---------------------- ESTOQUE DE PRODUTOS ---------------------- -->
+      <section class="view" id="view-estoque-produtos">
+        <div class="toolbar">
+          <input type="search" id="stockSearch" class="search" placeholder="Buscar produto..." oninput="renderStockProducts()">
+          <select id="stockFilter" onchange="renderStockProducts()">
+            <option value="todos">Todos os que controlam estoque</option>
+            <option value="disponivel">Só com peças prontas</option>
+            <option value="baixo">Só no limite</option>
+            <option value="zerado">Só esgotados</option>
+          </select>
+          <span class="spacer"></span>
+          <span class="legend" id="stockTotals"></span>
+        </div>
+
+        <div class="product-stock-grid" id="productStockGrid"></div>
+
+        <p class="hint-block" style="margin-top:14px;">
+          Este é o estoque de <b>peças prontas</b> — o que já está impresso e pode sair na hora.
+          Ative <b>Controlar estoque</b> no cadastro do produto (aba <b>Produtos</b>) e registre
+          <b>Entrada</b> conforme produz e <b>Saída</b> conforme vende. Peças de catálogo sem
+          estoque continuam aparecendo no site como <i>sob encomenda</i>.
+        </p>
+      </section>
+
+      <!-- -------------------------- CALCULADORA ------------------------- -->
+      <section class="view" id="view-calculadora">
+        <div class="calc-grid">
+          <div class="calc-form">
+            <div class="panel">
+              <h2>A peça</h2>
+              <div class="calc-fields">
+                <label class="fld full">
+                  <span>Nome da peça (opcional)</span>
+                  <input type="text" id="c_name_piece" placeholder="Ex.: suporte de celular personalizado">
+                </label>
+                <label class="fld full">
+                  <span>Puxar do estoque</span>
+                  <select id="calcFilamentPick" onchange="applyFilamentFromStock()">
+                    <option value="">Usar o preço digitado abaixo</option>
+                  </select>
+                  <span class="help" id="calcStockInfo">Escolha um rolo para puxar o preço por quilo.</span>
+                </label>
+                <label class="fld">
+                  <span>Material</span>
+                  <select id="calcMat">
+                    <option value="pla">PLA</option>
+                    <option value="petg">PETG</option>
+                    <option value="outro">Outro</option>
+                  </select>
+                </label>
+                <label class="fld">
+                  <span>Preço do filamento (R$/kg)</span>
+                  <input type="number" id="calcFilament" step="0.01" min="0">
+                </label>
+                <label class="fld">
+                  <span>Peso da peça (g)</span>
+                  <input type="number" id="calcWeight" step="0.1" min="0" value="80">
+                  <span class="help">O fatiador mostra esse número.</span>
+                </label>
+                <label class="fld">
+                  <span>Tempo de impressão (h)</span>
+                  <input type="number" id="calcTime" step="0.1" min="0" value="3">
+                  <span class="help">Também aparece no fatiador.</span>
+                </label>
+                <label class="fld">
+                  <span>Quantidade de peças</span>
+                  <input type="number" id="calcQty" step="1" min="1" value="1">
+                </label>
+                <label class="fld">
+                  <span>Taxa de falha / reimpressão (%)</span>
+                  <input type="number" id="calcFail" step="1" min="0" max="50" value="10">
+                  <span class="help">10% é um bom começo.</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h2>Custos da oficina</h2>
+              <div class="calc-fields">
+                <label class="fld">
+                  <span>Potência média da impressora (W)</span>
+                  <input type="number" id="calcWatts" step="1" min="0" value="120">
+                </label>
+                <label class="fld">
+                  <span>Energia (R$/kWh)</span>
+                  <input type="number" id="calcTariff" step="0.01" min="0" value="0.95">
+                  <span class="help">Veja na sua conta de luz.</span>
+                </label>
+                <label class="fld">
+                  <span>Desgaste da máquina (R$/h)</span>
+                  <input type="number" id="calcDep" step="0.01" min="0" value="0.40">
+                  <span class="help">Reserva para manutenção e peças.</span>
+                </label>
+                <label class="fld">
+                  <span>Seu tempo de acabamento (min)</span>
+                  <input type="number" id="calcLaborMin" step="1" min="0" value="10">
+                </label>
+                <label class="fld">
+                  <span>Quanto vale sua hora (R$/h)</span>
+                  <input type="number" id="calcLaborRate" step="0.01" min="0" value="40">
+                </label>
+                <label class="fld">
+                  <span>Embalagem por peça (R$)</span>
+                  <input type="number" id="calcPack" step="0.01" min="0" value="2.50">
+                </label>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h2>Extras e margem</h2>
+              <div class="calc-fields">
+                <label class="fld">
+                  <span>Modelagem 3D (R$) — opcional</span>
+                  <input type="number" id="calcModel" step="0.01" min="0" value="0">
+                  <span class="help">Cobrada uma vez por pedido.</span>
+                </label>
+                <label class="fld">
+                  <span>Outros custos (frete, taxa) R$</span>
+                  <input type="number" id="calcOther" step="0.01" min="0" value="0">
+                </label>
+                <label class="fld">
+                  <span>Multiplicador do preço (×)</span>
+                  <input type="number" id="calcMult" step="0.1" min="1" value="3">
+                  <span class="help">Preço = custo × este número. O mercado usa de 3× a 5×.</span>
+                </label>
+                <label class="fld">
+                  <span>Arredondar preço para</span>
+                  <select id="calcRound">
+                    <option value="0">Sem arredondar</option>
+                    <option value="1">R$ 1</option>
+                    <option value="5">R$ 5</option>
+                    <option value="10">R$ 10</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="calc-result">
+            <h2>Resultado</h2>
+            <div class="calc-total big">
+              <span class="lbl">Preço sugerido<br>por peça</span>
+              <span class="val" id="calcPriceUnit">R$ 0,00</span>
+            </div>
+            <div class="calc-total">
+              <span class="lbl">Total do pedido</span>
+              <span class="val" id="calcPriceTotal">R$ 0,00</span>
+            </div>
+
+            <div class="calc-break" id="calcBreak"></div>
+
+            <div class="calc-total" style="margin-top:14px;">
+              <span class="lbl">Lucro estimado</span>
+              <span class="val" id="calcProfit" style="font-size:1.2rem;color:#8FD3AE;">R$ 0,00</span>
+            </div>
+
+            <div class="calc-stock" id="calcStockLeft" style="display:none;"></div>
+            <div class="calc-warn" id="calcWarn"></div>
+
+            <div class="calc-actions">
+              <button class="btn btn-primary" onclick="orderFromCalc()">Usar este preço em um pedido</button>
+              <button class="btn btn-ghost" onclick="saveCalcDefaults()">Salvar custos como padrão</button>
+            </div>
+            <p class="calc-note">O cálculo considera energia, desgaste da máquina, falhas, seu tempo e embalagem. Ajuste os números com o uso real: na primeira semana, compare com o que a balança e o fatiador mostraram.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------------- PRODUTOS -------------------------- -->
+      <section class="view" id="view-produtos">
+        <div class="toolbar">
+          <button class="btn btn-primary btn-sm" onclick="newProduct()">+ Novo produto</button>
+          <button class="btn btn-ghost btn-sm" onclick="openCategories()">Categorias</button>
+          <button class="btn btn-ghost btn-sm" onclick="exportJSON()">Exportar products.js</button>
+          <button class="btn btn-ghost btn-sm" onclick="resetToDefault()">Restaurar catálogo padrão</button>
+          <select id="productFilter" onchange="renderTable()">
+            <option value="todos">Todos os produtos</option>
+            <option value="ativos">Só ativos (no site)</option>
+            <option value="inativos">Só desativados</option>
+          </select>
+          <span class="spacer"></span>
+          <span class="legend"><span><b id="count">0</b> produtos</span></span>
+        </div>
+
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Produto</th>
+                <th>Categoria</th>
+                <th>Tipo</th>
+                <th class="right">Preço</th>
+                <th class="right">Estoque</th>
+                <th>Destaque</th>
+                <th>Situação</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="productTable"></tbody>
+          </table>
+        </div>
+
+        <!-- Formulário de produto -->
+        <div class="panel" id="formCard" style="display:none; margin-top:18px;">
+          <h2 id="formTitle">Novo produto</h2>
+          <form id="productForm" class="modal-form">
+            <input type="hidden" id="f_id">
+            <div class="row">
+              <label class="fld full"><span>Nome do produto</span><input type="text" id="f_name" required placeholder="Ex.: Chaveiro personalizado 3D"></label>
+            </div>
+            <div class="row three">
+              <label class="fld"><span>Categoria</span>
+                <select id="f_category"></select>
+              </label>
+              <label class="fld"><span>Tipo</span>
+                <select id="f_type">
+                  <option value="order">Sob encomenda</option>
+                  <option value="stock">Em estoque</option>
+                  <option value="custom">Personalizado</option>
+                </select>
+              </label>
+              <label class="fld"><span>Preço (R$)</span><input type="number" id="f_price" step="0.01" min="0" placeholder="25.00"></label>
+            </div>
+            <div class="row">
+              <label class="fld"><span>Etiqueta de preço</span><input type="text" id="f_priceLabel" placeholder="a partir de (opcional)"></label>
+              <label class="fld"><span>Caminho da foto</span><input type="text" id="f_image" placeholder="images/meu-produto.jpg"></label>
+            </div>
+            <label class="fld full"><span>Descrição</span><textarea id="f_desc" placeholder="O que é, para que serve, materiais..."></textarea></label>
+
+            <div>
+              <span class="fld"><span style="margin-bottom:8px;display:block;">Especificações</span></span>
+              <div class="specs-editor" id="specsEditor"></div>
+              <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;" onclick="addSpec()">+ Especificação</button>
+            </div>
+
+            <div class="stock-fieldset">
+              <label class="check"><input type="checkbox" id="f_colorOptionsEnabled" onchange="toggleProductFilamentOptions()"> Cliente pode escolher a cor da impressão</label>
+              <div id="productFilamentOptions" class="filament-option-checks" style="display:none;"></div>
+              <small class="hint">Marque os rolos cadastrados que você consegue usar nesta peça. Só aparecem para o cliente enquanto houver saldo.</small>
+            </div>
+
+            <div class="stock-fieldset">
+              <label class="check"><input type="checkbox" id="f_trackStock" onchange="toggleStockFields()"> Controlar estoque desta peça</label>
+              <div class="row three stock-fields" id="stockFields" style="display:none;">
+                <label class="fld"><span>Quantidade pronta</span><input type="number" id="f_stockQty" min="0" step="1" value="0"></label>
+                <label class="fld"><span>Estoque mínimo</span><input type="number" id="f_stockMin" min="0" step="1" value="0"></label>
+                <label class="fld"><span>&nbsp;</span><small class="hint">O mínimo serve só para o painel avisar quando estiver acabando.</small></label>
+              </div>
+            </div>
+
+            <div class="form-checks">
+              <label class="check"><input type="checkbox" id="f_featured"> Mostrar como destaque</label>
+              <label class="check"><input type="checkbox" id="f_active" checked> Ativo (aparece no site)</label>
+            </div>
+
+            <div class="modal-actions">
+              <button type="button" class="btn btn-ghost" onclick="cancelForm()">Cancelar</button>
+              <button type="submit" class="btn btn-primary">Salvar produto</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ----------------------------- AJUSTES -------------------------- -->
+      <section class="view" id="view-ajustes">
+        <div class="settings-grid">
+          <div class="panel">
+            <h2>Dados da loja (aparecem no site)</h2>
+            <label class="fld"><span>Nome</span><input type="text" id="c_name"></label>
+            <label class="fld"><span>Frase de apresentação</span><input type="text" id="c_tagline"></label>
+            <label class="fld"><span>WhatsApp (só números, com DDI)</span><input type="text" id="c_whatsapp" placeholder="5511999999999"></label>
+            <label class="fld"><span>Email</span><input type="text" id="c_email"></label>
+            <label class="fld"><span>Instagram</span><input type="text" id="c_instagram" placeholder="@makermineiro"></label>
+            <label class="fld"><span>Endereço / cidade</span><input type="text" id="c_address"></label>
+            <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="saveConfigValues()">Salvar dados da loja</button>
+            <p class="hint-block" style="margin-top:12px;">Salvou aqui, <b>o site já mostra</b> — o catálogo vem direto do banco de dados. O <b>Exportar products.js</b> serve apenas como cópia de reserva.</p>
+          </div>
+
+          <div>
+            <div class="panel">
+              <h2>Custos padrão da calculadora</h2>
+              <p class="hint-block" style="margin-bottom:14px;">Estes valores preenchem a calculadora toda vez que você abrir o painel.</p>
+              <div class="calc-fields">
+                <label class="fld"><span>PLA (R$/kg)</span><input type="number" id="s_pla" step="0.01" min="0"></label>
+                <label class="fld"><span>PETG (R$/kg)</span><input type="number" id="s_petg" step="0.01" min="0"></label>
+                <label class="fld"><span>Outro (R$/kg)</span><input type="number" id="s_other" step="0.01" min="0"></label>
+                <label class="fld"><span>Energia (R$/kWh)</span><input type="number" id="s_tariff" step="0.01" min="0"></label>
+                <label class="fld"><span>Potência (W)</span><input type="number" id="s_watts" step="1" min="0"></label>
+                <label class="fld"><span>Desgaste (R$/h)</span><input type="number" id="s_dep" step="0.01" min="0"></label>
+                <label class="fld"><span>Sua hora (R$/h)</span><input type="number" id="s_labor" step="0.01" min="0"></label>
+                <label class="fld"><span>Embalagem (R$)</span><input type="number" id="s_pack" step="0.01" min="0"></label>
+                <label class="fld"><span>Falha (%)</span><input type="number" id="s_fail" step="1" min="0" max="50"></label>
+                <label class="fld"><span>Multiplicador (×)</span><input type="number" id="s_mult" step="0.1" min="1"></label>
+              </div>
+              <button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="saveSettings()">Salvar custos padrão</button>
+            </div>
+
+            <div class="panel" style="margin-top:18px;">
+              <h2>Backup e segurança</h2>
+              <p class="hint-block" style="margin-bottom:14px;">Tudo fica salvo <b>neste navegador</b>. Se limpar os dados ou trocar de computador, perde. Baixe um backup de vez em quando e guarde no Drive.</p>
+              <div class="actions-grid">
+                <button class="btn btn-ghost" onclick="backupAll()">Baixar backup completo (.json)</button>
+                <button class="btn btn-ghost" onclick="importBackup()">Restaurar de um backup</button>
+                <button class="btn btn-ghost" onclick="exportJSON()">Exportar catálogo (products.js)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ======================= MODAL DE PEDIDO ======================= -->
+  <div class="modal-overlay" id="orderModal">
+    <div class="modal admin-modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="orderModalTitle">Novo pedido</h3>
+        <button onclick="closeOrderModal()" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <form class="modal-form" id="orderForm">
+          <input type="hidden" id="o_id">
+          <div class="row three">
+            <label class="fld"><span>Data</span><input type="date" id="o_date"></label>
+            <label class="fld"><span>Cliente</span><input type="text" id="o_customer" required placeholder="Nome do cliente"></label>
+            <label class="fld"><span>Telefone</span><input type="text" id="o_phone" placeholder="(00) 00000-0000"></label>
+          </div>
+          <div class="row three">
+            <label class="fld"><span>Canal</span>
+              <select id="o_channel">
+                <option>WhatsApp</option><option>Instagram</option><option>Formulário do site</option>
+                <option>Indicação</option><option>Boca a boca</option><option>Outro</option>
+              </select>
+            </label>
+            <label class="fld"><span>Status</span>
+              <select id="o_status">
+                <option value="novo">Novo</option>
+                <option value="producao">Em produção</option>
+                <option value="pronto">Pronto</option>
+                <option value="entregue">Entregue</option>
+                <option value="cancelado">Cancelado</option>
+              </select>
+            </label>
+            <label class="fld"><span>Pagamento</span>
+              <select id="o_payment">
+                <option>Pix</option><option>Cartão</option><option>Dinheiro</option>
+                <option>Transferência</option><option>Pendente</option>
+              </select>
+            </label>
+          </div>
+
+          <div>
+            <div class="add-item-bar">
+              <select id="catalogPick" aria-label="Escolher produto do catálogo">
+                <option value="">Adicionar do catálogo…</option>
+              </select>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="pickCatalogItem()">Incluir</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="addItemRow()">+ Item livre</button>
+            </div>
+            <div class="items-head"><span>Item</span><span>Qtd</span><span>Preço un.</span><span></span></div>
+            <div class="items-editor" id="itemsEditor"></div>
+          </div>
+
+          <div class="row three">
+            <label class="fld"><span>Frete cobrado (R$)</span><input type="number" id="o_shipping" step="0.01" min="0" value="0"></label>
+            <label class="fld"><span>Desconto (R$)</span><input type="number" id="o_discount" step="0.01" min="0" value="0"></label>
+            <label class="check" style="align-self:end;padding-bottom:8px;"><input type="checkbox" id="o_paid"> Já foi pago</label>
+          </div>
+
+          <div class="order-total"><span>Total do pedido</span><b id="orderTotalPreview">R$ 0,00</b></div>
+
+          <label class="fld"><span>Anotações</span><textarea id="o_notes" placeholder="Cor, prazo combinado, detalhes do pedido..."></textarea></label>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" onclick="closeOrderModal()">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Salvar pedido</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL DE FILAMENTO =================== -->
+  <div class="modal-overlay" id="filamentModal">
+    <div class="modal admin-modal" style="width:min(560px,100%)" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="filamentModalTitle">Novo rolo</h3>
+        <button onclick="closeFilamentModal()" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <form class="modal-form" id="filamentForm">
+          <input type="hidden" id="f_fil_id">
+          <div class="row three">
+            <label class="fld"><span>Material</span>
+              <select id="f_fil_mat"><option>PLA</option><option>PETG</option><option>Outro</option></select>
+            </label>
+            <label class="fld"><span>Cor</span><input type="text" id="f_fil_color" list="colorList" required placeholder="Ex.: Preto"></label>
+            <label class="fld"><span>Peso total (g)</span><input type="number" id="f_fil_weight" min="1" step="10" required placeholder="1000"></label>
+          </div>
+          <div class="row">
+            <label class="fld"><span>Valor pago (R$)</span><input type="number" id="f_fil_price" min="0" step="0.01" placeholder="120,00"></label>
+            <label class="fld"><span>Marca / fornecedor</span><input type="text" id="f_fil_brand" placeholder="Opcional"></label>
+          </div>
+          <label class="fld"><span>Já usado (g)</span><input type="number" id="f_fil_used" min="0" step="10" value="0"></label>
+          <div class="filament-calc" id="filamentModalCalc"></div>
+          <label class="fld"><span>Observações</span><textarea id="f_fil_notes" placeholder="Lote, garantia, cor exata..."></textarea></label>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" onclick="closeFilamentModal()">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Salvar rolo</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL DE GASTO ======================= -->
+  <div class="modal-overlay" id="expenseModal">
+    <div class="modal admin-modal" style="width:min(560px,100%)" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="expenseModalTitle">Novo gasto</h3>
+        <button onclick="closeExpenseModal()" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <form class="modal-form" id="expenseForm">
+          <input type="hidden" id="e_id">
+          <div class="row">
+            <label class="fld"><span>Data</span><input type="date" id="e_date"></label>
+            <label class="fld"><span>Valor (R$)</span><input type="number" id="e_amount" step="0.01" min="0" required placeholder="0,00"></label>
+          </div>
+          <div class="row">
+            <label class="fld"><span>Categoria</span><select id="e_category"></select></label>
+            <label class="fld"><span>Fornecedor (opcional)</span><input type="text" id="e_supplier" placeholder="Loja, site, pessoa..."></label>
+          </div>
+          <label class="fld"><span>Descrição</span><input type="text" id="e_description" required placeholder="Ex.: 1 kg de PLA preto"></label>
+
+          <!-- aparece só quando a categoria é Filamento -->
+          <div class="filament-fields" id="filamentFields" style="display:none;">
+            <div class="filament-fields-head">
+              <span>Dados do rolo</span>
+              <small>vão para o estoque e para a calculadora</small>
+            </div>
+            <div class="row three">
+              <label class="fld"><span>Material</span>
+                <select id="e_mat"><option>PLA</option><option>PETG</option><option>Outro</option></select>
+              </label>
+              <label class="fld"><span>Cor</span>
+                <input type="text" id="e_color" list="colorList" placeholder="Ex.: Preto">
+                <datalist id="colorList">
+                  <option>Preto</option><option>Branco</option><option>Cinza</option>
+                  <option>Vermelho</option><option>Laranja</option><option>Amarelo</option>
+                  <option>Verde</option><option>Azul</option><option>Roxo</option>
+                  <option>Rosa</option><option>Transparente</option><option>Colorido</option>
+                </datalist>
+              </label>
+              <label class="fld"><span>Peso do rolo (g)</span>
+                <input type="number" id="e_weight" min="0" step="10" placeholder="1000">
+              </label>
+            </div>
+            <div class="filament-calc" id="filamentCalc">Informe o peso para calcular o preço por quilo.</div>
+          </div>
+
+          <label class="check"><input type="checkbox" id="e_investment"> É investimento (compra única, dura anos)</label>
+          <label class="fld"><span>Observações</span><textarea id="e_notes" placeholder="Nota fiscal, parcelas, garantia..."></textarea></label>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" onclick="closeExpenseModal()">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Salvar gasto</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: ajustar estoque de produto -->
+  <div class="modal-overlay" id="stockModal">
+    <div class="modal admin-modal" role="dialog" aria-modal="true" style="max-width:520px">
+      <div class="modal-head">
+        <h3 id="stockModalTitle">Ajustar estoque</h3>
+        <button onclick="closeStockModal()" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <form class="modal-form" id="stockForm">
+          <input type="hidden" id="s_id">
+          <div class="stock-now" id="stockNow"></div>
+          <div class="row three">
+            <label class="fld"><span>Operação</span>
+              <select id="s_op" onchange="syncStockOpFields()">
+                <option value="in">Entrada (+)</option>
+                <option value="out">Saída (−)</option>
+                <option value="set">Definir quantidade</option>
+              </select>
+            </label>
+            <label class="fld"><span id="s_qtyLabel">Quantas peças</span>
+              <input type="number" id="s_qty" min="0" step="1" value="1" required>
+            </label>
+            <label class="fld"><span>Motivo</span>
+              <select id="s_reason">
+                <option>Produção</option>
+                <option>Venda</option>
+                <option>Encomenda</option>
+                <option>Perda / defeito</option>
+                <option>Devolução</option>
+                <option>Correção</option>
+              </select>
+            </label>
+          </div>
+          <label class="fld"><span>Observação (opcional)</span><input type="text" id="s_note" placeholder="Ex.: pedido do João, cor preta"></label>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" onclick="closeStockModal()">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Salvar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: histórico do estoque do produto -->
+  <div class="modal-overlay" id="stockHistoryModal">
+    <div class="modal admin-modal" role="dialog" aria-modal="true" style="max-width:640px">
+      <div class="modal-head">
+        <h3 id="stockHistoryTitle">Histórico</h3>
+        <button onclick="closeStockHistory()" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="stockHistoryList" class="stock-history"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: compras de filamento sem rolo -->
+  <div class="modal-overlay" id="pendingModal">
+    <div class="modal admin-modal" role="dialog" aria-modal="true" style="max-width:760px">
+      <div class="modal-head">
+        <h3>Puxar rolos das compras</h3>
+        <button onclick="closePendingFilaments()" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint" style="margin-top:0;">
+          Estas compras estão em <b>Gastos</b> na categoria <b>Filamento</b>, mas ainda não têm rolo no estoque.
+          Só falta dizer a cor e o peso de cada rolo — o valor vem da compra.
+        </p>
+        <div id="pendingList" class="pending-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: categorias do catálogo -->
+  <div class="modal-overlay" id="catModal">
+    <div class="modal admin-modal" role="dialog" aria-modal="true" style="max-width:560px">
+      <div class="modal-head">
+        <h3>Categorias do catálogo</h3>
+        <button onclick="closeCategories()" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint" style="margin-top:0;">Cada categoria vira um filtro no site e uma opção no cadastro de produto.</p>
+        <div class="cat-add">
+          <input type="text" id="catNew" maxlength="40" placeholder="Ex.: Natal, Maternidade, Dia dos Pais"
+                 onkeydown="if(event.key==='Enter'){event.preventDefault();addCategory();}">
+          <button type="button" class="btn btn-primary btn-sm" onclick="addCategory()">Adicionar</button>
+        </div>
+        <div id="catList" class="cat-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/products.js?v=20261020-4"></script>
+  <script src="admin.js?v=20261020-4"></script>
+</body>
+</html>

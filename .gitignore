@@ -1,0 +1,6 @@
+# credenciais do banco (nunca versionar)
+api/config.php
+
+# backups e arquivos gerados
+backup-*.json
+*.sql
