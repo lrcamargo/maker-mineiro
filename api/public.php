@@ -30,7 +30,7 @@ try {
             ? 'stock_qty, stock_min, track_stock'
             : '0 AS stock_qty, 0 AS stock_min, 0 AS track_stock';
         $rows = db()->query(
-            "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, size_options, $cols
+            "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, size_options, product_configuration, $cols
              FROM products WHERE active = 1 ORDER BY sort_order ASC, created_at DESC"
         )->fetchAll();
     } else {
@@ -39,22 +39,73 @@ try {
             ? 'stock_qty, stock_min, track_stock'
             : '0 AS stock_qty, 0 AS stock_min, 0 AS track_stock';
         $rows = db()->query(
-            "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, size_options, $cols
+            "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, size_options, product_configuration, $cols
              FROM products ORDER BY sort_order ASC, created_at DESC"
         )->fetchAll();
     }
 
     $rollsById = [];
     if (mm_table_exists('filaments')) {
-        foreach (db()->query('SELECT id, material, color, brand, weight_total_g, weight_used_g FROM filaments WHERE weight_total_g > weight_used_g') as $roll) {
+        foreach (db()->query('SELECT id, material, color, brand, weight_total_g, weight_used_g, price_total FROM filaments WHERE weight_total_g > weight_used_g') as $roll) {
             $rollsById[(int)$roll['id']] = [
                 'id' => (int)$roll['id'], 'material' => $roll['material'], 'color' => $roll['color'],
                 'brand' => $roll['brand'], 'weightLeftG' => round((float)$roll['weight_total_g'] - (float)$roll['weight_used_g'], 1),
+                'pricePerKg' => mm_price_per_kg((float)$roll['price_total'], (float)$roll['weight_total_g']),
             ];
         }
     }
 
-    $products = array_map(function ($r) use ($rollsById) {
+    $settings = mm_settings_all();
+    $costs = array_merge([
+        'tariff' => 0.95, 'watts' => 120, 'dep' => 0.40, 'labor' => 40,
+        'pack' => 2.50, 'fail' => 10, 'mult' => 3,
+    ], is_array($settings['costs'] ?? null) ? $settings['costs'] : []);
+
+    $products = array_map(function ($r) use ($rollsById, $costs) {
+        $conf = json_decode((string)($r['product_configuration'] ?? '[]'), true) ?: [];
+        $recipes = is_array($conf['recipes'] ?? null) ? $conf['recipes'] : [];
+        $prices = [];
+        foreach ($recipes as $key => $recipe) {
+            $materialCost = 0.0;
+            $gramsByFilament = $recipe['grams'] ?? [];
+            $recipeValid = is_array($gramsByFilament) && count($gramsByFilament) > 0;
+            foreach ($gramsByFilament as $filamentId => $grams) {
+                $roll = $rollsById[(int)$filamentId] ?? null;
+                if (!$roll || (float)$grams <= 0) { $recipeValid = false; break; }
+                $materialCost += (float)$grams / 1000 * (float)$roll['pricePerKg'];
+            }
+            if (!$recipeValid) continue;
+            $hours = max(0, (float)($recipe['hours'] ?? 0));
+            $laborMinutes = max(0, (float)($recipe['laborMinutes'] ?? 0));
+            $energyCost = ((float)$costs['watts'] / 1000) * (float)$costs['tariff'] * $hours;
+            $wearCost = (float)$costs['dep'] * $hours;
+            $failureCost = ($materialCost + $energyCost + $wearCost) * ((float)$costs['fail'] / 100);
+            $laborCost = ($laborMinutes / 60) * (float)$costs['labor'];
+            $unitCost = $materialCost + $energyCost + $wearCost + $failureCost + $laborCost + (float)$costs['pack'];
+            $prices[(string)$key] = round($unitCost * max(1, (float)$costs['mult']), 2);
+        }
+        $comboOut = [];
+        foreach (($conf['combos'] ?? []) as $combo) {
+            $rolls = [];
+            $sourceIds = array_map('intval', $combo['filamentIds'] ?? []);
+            foreach ($sourceIds as $filamentId) {
+                if (!isset($rollsById[$filamentId])) { $rolls = []; break; }
+                $fr = $rollsById[$filamentId];
+                $rolls[] = ['id' => $fr['id'], 'material' => $fr['material'], 'color' => $fr['color']];
+            }
+            if (!$rolls || count($rolls) !== count($sourceIds)) continue;
+            $comboOut[] = ['id' => $combo['id'] ?? '', 'label' => $combo['label'] ?? '', 'filamentIds' => array_column($rolls, 'id'), 'filaments' => $rolls];
+        }
+        $publicConf = [
+            'enabled' => !empty($conf['enabled']),
+            'mode' => ($conf['mode'] ?? 'fixed') === 'choices' ? 'choices' : 'fixed',
+            'models' => array_map(fn($m) => ['id' => $m['id'] ?? '', 'name' => $m['name'] ?? '', 'image' => $m['image'] ?? ''], $conf['models'] ?? []),
+            'sizes' => array_values($conf['sizes'] ?? []),
+            'combos' => $comboOut,
+            'giftEnabled' => !empty($conf['giftEnabled']),
+            'giftExtra' => max(0, (float)($conf['giftExtra'] ?? 0)),
+            'prices' => $prices,
+        ];
         return [
             'id'          => $r['id'],
             'name'        => $r['name'],
@@ -69,6 +120,7 @@ try {
             'stockQty'    => (int)($r['stock_qty'] ?? 0),
             'stockMin'    => (int)($r['stock_min'] ?? 0),
             'sizeOptions' => json_decode((string)($r['size_options'] ?? '[]'), true) ?: [],
+            'productConfiguration' => $publicConf,
             'filamentOptions' => array_values(array_reduce(
                 json_decode((string)($r['filament_options'] ?? '[]'), true) ?: [],
                 function ($out, $id) use ($rollsById) {
@@ -83,7 +135,6 @@ try {
         ];
     }, $rows);
 
-    $settings = mm_settings_all();
 
     mm_json([
         'ok'         => true,

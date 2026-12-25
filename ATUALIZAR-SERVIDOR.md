@@ -1,38 +1,35 @@
-# Atualização do Maker Mineiro — identidade visual, cores e tamanhos
+# Atualização Maker Mineiro — configurações avançadas de produto
 
-O pacote `Maker-Mineiro-atualizacao.zip` contém o site, painel, API, identidade visual e documentação atualizados. Extraia-o e envie os arquivos mantendo a estrutura de pastas.
+O pacote `Maker-Mineiro-atualizacao.zip` reúne as mudanças recentes. Envie o conteúdo extraído mantendo a estrutura de pastas.
 
-## Importante: preserve as credenciais
+## Novidades
 
-- **Não envie nem substitua `api/config.php`.** O pacote deliberadamente não contém esse arquivo.
-- Mantenha no servidor o `api/config.php` que já está configurado com o banco e a senha reais.
-- O pacote inclui apenas `api/config.sample.php`, um modelo com dados fictícios.
-- Nunca envie senhas ou backups do banco ao GitHub.
-
-## O que esta atualização acrescenta
-
-- Identidade visual Serra em Camadas e aplicações no site/painel.
-- No cadastro/edição de produto, a opção **“Cliente pode escolher a cor da impressão”**.
-- Seleção dos rolos/cor-material permitidos usando os filamentos cadastrados em Estoque de filamento.
-- No site, seletor para o cliente; a cor escolhida aparece no carrinho e na mensagem de orçamento do WhatsApp.
-- Opções de tamanho **Pequeno, Médio e Grande** marcadas individualmente por produto, cada uma com seu preço.
-- Seletor de cores redesenhado com amostras visuais em botões, em vez do menu suspenso padrão.
-- Envio de foto pelo formulário do produto; em celular, o seletor solicita câmera traseira ou galeria. Fotos aceitas: JPG, PNG e WebP, até 8 MB. O painel precisa estar publicado e conectado para salvar a imagem no servidor.
-- O visitante escolhe o tamanho e vê o preço correspondente; o catálogo informa o menor preço como “A partir de”.
-- Opções de cor públicas ficam disponíveis enquanto o rolo marcado tiver saldo.
-- Migração automática do banco para a versão 6, sem apagar os produtos e movimentos existentes.
+- Produtos com modelos selecionáveis e foto por modelo.
+- Produtos com combinação fixa de filamentos ou combinações prontas escolhidas pelo cliente; cada combinação pode usar vários rolos.
+- Receita por modelo, tamanho e combinação, com gramas de cada filamento, horas de impressão e minutos de acabamento.
+- Cálculo automático do preço usando o custo/kg dos rolos e os parâmetros de energia, desgaste, falhas, acabamento, embalagem normal e multiplicador da calculadora.
+- Embalagem de presente opcional, com adicional configurado por produto.
+- Escolhas e preços seguem no carrinho e no orçamento via WhatsApp.
+- Envio de imagem de produto e de modelo pelo painel. No celular, o seletor pode abrir câmera traseira ou galeria. Aceita JPG, PNG e WebP de até 8 MB.
+- A tela de login do painel não exibe mais a indicação de onde a senha está configurada.
+- Migração automática do banco para schema 7, sem apagar produtos, pedidos ou movimentos.
 
 ## Envio para a Hostinger
 
-1. Faça um backup dos arquivos e do banco antes de atualizar.
+1. Faça um backup dos arquivos e do banco.
 2. Extraia o ZIP no computador.
-3. Envie os arquivos/pastas extraídos para a raiz do site, aceitando substituir os arquivos do pacote.
-4. **Preserve `api/config.php`** já existente no servidor.
-5. Abra o site e `/admin/`; faça login e pressione **Ctrl + Shift + R**.
-6. No painel, entre em **Estoque de filamento** e confira se os rolos aparecem. Edite um produto, marque a escolha de cor e assinale os filamentos que pode usar. Salve e teste o seletor no site.
+3. Envie os arquivos e pastas para a raiz do site, substituindo os arquivos do pacote.
+4. **Preserve o `api/config.php` existente no servidor** — ele guarda as credenciais reais e não está no pacote.
+5. Abra o painel e o site; pressione **Ctrl + Shift + R**.
+6. Confira que os filamentos aparecem no painel. Edite um produto e ative **Configurar modelos, combinações e preço automático**.
 
-## Notas sobre as opções de filamento
+## Como configurar um produto avançado
 
-As opções usam os rolos cadastrados no estoque. Um rolo sem saldo não é oferecido ao cliente; marque o novo rolo cadastrado também nos produtos correspondentes. Se ainda não houver filamentos cadastrados, crie os rolos primeiro em Estoque de filamento.
+1. Cadastre os rolos de filamento em **Estoque de filamento**.
+2. No produto, adicione modelo(s), selecione os tamanhos e adicione combinação(ões). Para combinação fixa, deixe o modo fixo e configure uma combinação; para permitir escolha no site, selecione o modo de combinações prontas.
+3. Marque um ou mais rolos por combinação.
+4. Preencha, para cada modelo/tamanho/combinação, os gramas por rolo, horas do fatiador e minutos de acabamento.
+5. Se oferecer embalagem de presente, marque a opção e informe o adicional daquele produto. A embalagem normal fica incluída.
+6. Salve e confira o preço inicial e o seletor no site.
 
-Para orientação do repositório GitHub, consulte `GITHUB.md`. Para a hospedagem, consulte `HOSPEDAGEM.md`.
+Combinações com um ou mais rolos sem saldo não são exibidas no catálogo público até haver saldo disponível. O envio de fotos requer painel conectado ao servidor. Não publique `api/config.php`, senhas nem backups SQL no GitHub.

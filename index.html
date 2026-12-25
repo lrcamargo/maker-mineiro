@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261020-6">
+  <link rel="stylesheet" href="css/styles.css?v=20261020-9">
 </head>
 <body>
 
@@ -427,6 +427,14 @@
         <div class="modal-cat" id="modalCat"></div>
         <p class="modal-desc" id="modalDesc"></p>
         <div class="modal-specs" id="modalSpecs"></div>
+        <div id="modalAdvancedOptions" class="product-config-options" style="display:none;">
+          <div id="modalModelPick" class="variant-section" style="display:none;"><b>Modelo</b><div id="modalModelOptions" class="variant-chips"></div></div>
+          <div id="modalAdvancedSizePick" class="variant-section" style="display:none;"><b>Tamanho</b><div id="modalAdvancedSizeOptions" class="variant-chips"></div></div>
+          <div id="modalComboPick" class="variant-section" style="display:none;"><b>Combinação de cores</b><div id="modalComboOptions" class="combo-choice-grid"></div></div>
+          <div id="modalFixedCombo" class="variant-section" style="display:none;"></div>
+          <div id="modalPackagingPick" class="variant-section" style="display:none;"><b>Embalagem</b><div class="variant-chips"><button type="button" class="variant-chip selected" data-packaging="normal" aria-pressed="true">Normal · incluída</button><button type="button" class="variant-chip" data-packaging="gift" aria-pressed="false">Para presente</button></div></div>
+          <small id="modalPriceHint" class="hint">O valor acompanha as opções escolhidas.</small>
+        </div>
         <div id="modalFilamentChoice" class="choice-panel" style="display:none;"><div class="choice-title">Escolha a cor <small>Filamentos disponíveis</small></div><div id="modalFilamentOptions" class="color-options" role="group" aria-label="Cores de impressão"></div></div>
         <div id="modalSizeChoice" style="display:none;margin:14px 0;"><label class="fld"><span>Escolha o tamanho</span><select id="modalSizeSelect"></select></label></div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
@@ -442,8 +450,8 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="js/products.js?v=20261020-6"></script>
-  <script src="js/app.js?v=20261020-6"></script>
+  <script src="js/products.js?v=20261020-9"></script>
+  <script src="js/app.js?v=20261020-9"></script>
   <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
 </body>
 </html>

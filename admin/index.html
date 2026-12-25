@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/styles.css?v=20261020-6">
-  <link rel="stylesheet" href="admin.css?v=20261020-6">
+  <link rel="stylesheet" href="../css/styles.css?v=20261020-9">
+  <link rel="stylesheet" href="admin.css?v=20261020-9">
 </head>
 <body class="admin-body">
 
@@ -30,7 +30,6 @@
         <input type="password" id="loginPass" placeholder="Digite a senha" autocomplete="current-password">
       </label>
       <button class="btn btn-primary" type="submit">Entrar</button>
-      <p class="hint">A senha é a definida em <code>api/config.php</code>.</p>
     </form>
   </div>
 
@@ -482,18 +481,38 @@
 
             <div class="stock-fieldset">
               <strong>Opções de tamanho</strong>
-              <small class="hint">Marque os tamanhos que esta peça oferece e defina o preço de cada um.</small>
+              <small class="hint">Marque os tamanhos desta peça. Sem cálculo avançado, o preço de cada tamanho é manual; com cálculo avançado, o preço vem da receita de impressão.</small>
               <div class="size-option-editor">
-                <label class="size-option-row"><input type="checkbox" data-size="Pequeno"><span>Pequeno</span><input type="number" data-size-price="Pequeno" min="0" step="0.01" placeholder="Preço (R$)"></label>
-                <label class="size-option-row"><input type="checkbox" data-size="Médio"><span>Médio</span><input type="number" data-size-price="Médio" min="0" step="0.01" placeholder="Preço (R$)"></label>
-                <label class="size-option-row"><input type="checkbox" data-size="Grande"><span>Grande</span><input type="number" data-size-price="Grande" min="0" step="0.01" placeholder="Preço (R$)"></label>
+                <label class="size-option-row"><input type="checkbox" data-size="Pequeno" onchange="refreshProductRecipes()"><span>Pequeno</span><input type="number" data-size-price="Pequeno" min="0" step="0.01" placeholder="Preço (R$)"></label>
+                <label class="size-option-row"><input type="checkbox" data-size="Médio" onchange="refreshProductRecipes()"><span>Médio</span><input type="number" data-size-price="Médio" min="0" step="0.01" placeholder="Preço (R$)"></label>
+                <label class="size-option-row"><input type="checkbox" data-size="Grande" onchange="refreshProductRecipes()"><span>Grande</span><input type="number" data-size-price="Grande" min="0" step="0.01" placeholder="Preço (R$)"></label>
               </div>
             </div>
 
-            <div class="stock-fieldset">
-              <label class="check"><input type="checkbox" id="f_colorOptionsEnabled" onchange="toggleProductFilamentOptions()"> Cliente pode escolher a cor da impressão</label>
-              <div id="productFilamentOptions" class="filament-option-checks" style="display:none;"></div>
-              <small class="hint">Marque os rolos cadastrados que você consegue usar nesta peça. Só aparecem para o cliente enquanto houver saldo.</small>
+            <div class="stock-fieldset product-config-panel">
+              <label class="check"><input type="checkbox" id="f_useConfig" onchange="toggleProductConfig()"> Configurar modelos, combinações e preço automático</label>
+              <div id="productConfigFields" style="display:none;">
+                <p class="hint">O preço usa os gramas e o tempo do fatiador, o custo atual dos rolos e as regras da calculadora.</p>
+                <div class="config-section">
+                  <div class="config-section-head"><b>Modelos da peça</b><button type="button" class="btn btn-ghost btn-sm" onclick="addProductModel()">+ Modelo</button></div>
+                  <div id="productModelEditor"></div>
+                </div>
+                <div class="row">
+                  <label class="fld"><span>Como tratar as cores/filamentos</span><select id="f_comboMode" onchange="handleComboModeChange()"><option value="fixed">Combinação fixa (cliente não escolhe)</option><option value="choices">Cliente escolhe uma combinação pronta</option></select></label>
+                  <label class="fld"><span>Embalagem de presente (adicional R$)</span><input type="number" id="f_giftExtra" min="0" step="0.01" value="0"></label>
+                </div>
+                <label class="check"><input type="checkbox" id="f_giftEnabled"> Oferecer embalagem de presente (normal sem adicional)</label>
+                <div class="config-section">
+                  <div class="config-section-head"><b>Combinações de filamento</b><button type="button" class="btn btn-ghost btn-sm" id="addProductComboButton" onclick="addProductCombo()">+ Combinação</button></div>
+                  <small class="hint">Cada combinação pode ter um ou mais rolos. Em modo fixo, use uma combinação.</small>
+                  <div id="productComboEditor"></div>
+                </div>
+                <div class="config-section">
+                  <b>Receita de impressão por modelo/tamanho/combinação</b>
+                  <small class="hint">Copie os gramas e o tempo estimados pelo fatiador para cada combinação.</small>
+                  <div id="productRecipeEditor"></div>
+                </div>
+              </div>
             </div>
 
             <div class="stock-fieldset">
@@ -820,7 +839,7 @@
     </div>
   </div>
 
-  <script src="../js/products.js?v=20261020-6"></script>
-  <script src="admin.js?v=20261020-6"></script>
+  <script src="../js/products.js?v=20261020-9"></script>
+  <script src="admin.js?v=20261020-9"></script>
 </body>
 </html>

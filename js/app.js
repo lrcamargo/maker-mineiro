@@ -89,8 +89,10 @@ function renderProducts() {
   empty.style.display = 'none';
   grid.innerHTML = list.map(p => {
     const sizeOptions = p.sizeOptions || [];
-    const hasChoices = sizeOptions.length || (p.filamentOptions || []).length;
-    const cardPrice = sizeOptions.length ? Math.min(...sizeOptions.map(o => Number(o.price))) : Number(p.price);
+    const config = p.productConfiguration || {};
+    const computedPrices = Object.values(config.prices || {}).map(Number).filter(v => Number.isFinite(v) && v > 0);
+    const hasChoices = !!config.enabled || sizeOptions.length || (p.filamentOptions || []).length;
+    const cardPrice = config.enabled ? (computedPrices.length ? Math.min(...computedPrices) : Number(p.price)) : (sizeOptions.length ? Math.min(...sizeOptions.map(o => Number(o.price))) : Number(p.price));
     return `
     <article class="product-card" data-id="${p.id}">
       <div class="product-img">
@@ -103,8 +105,8 @@ function renderProducts() {
         <p class="product-desc">${p.description}</p>
         <div class="product-meta">
           <div class="product-price">
-            ${p.priceLabel || (sizeOptions.length ? 'A partir de' : '') ? `<span class="from">${p.priceLabel || 'A partir de'}</span>` : ''}
-            ${fmt(cardPrice)}
+            ${p.priceLabel || ((config.enabled ? computedPrices.length > 0 : sizeOptions.length > 0) ? 'A partir de' : '') ? `<span class="from">${p.priceLabel || 'A partir de'}</span>` : ''}
+            ${config.enabled && !computedPrices.length ? 'Preço sob consulta' : fmt(cardPrice)}
           </div>
         </div>
         <div class="product-actions">
@@ -148,47 +150,133 @@ function openProduct(id) {
   const p = PRODUCTS.find(x => x.id === id);
   if (!p) return;
   const modal = $('#productModal');
-  $('#modalImg').innerHTML = p.image ? `<img src="${p.image}" alt="${p.name}">` : `<div class="placeholder">sem foto · peça sob encomenda</div>`;
+  $('#modalImg').innerHTML = p.image ? `<img src="${p.image}" alt="${safeText(p.name)}">` : `<div class="placeholder">sem foto · sob encomenda</div>`;
   $('#modalTitle').textContent = p.name;
   $('#modalCat').textContent = categoryLabel(p.category) + ' · ' + (p.type === 'custom' ? 'Personalizado' : p.type === 'stock' ? 'Em estoque' : 'Sob encomenda');
   $('#modalDesc').textContent = p.description;
   $('#modalPrice').textContent = (p.priceLabel ? p.priceLabel + ' ' : '') + fmt(p.price);
   const specs = $('#modalSpecs');
   specs.innerHTML = Object.entries(p.specs || {}).map(([k, v]) =>
-    `<div class="modal-spec"><div class="k">${k}</div><div class="v">${v}</div></div>`
+    `<div class="modal-spec"><div class="k">${safeText(k)}</div><div class="v">${safeText(v)}</div></div>`
   ).join('');
-  const opts = p.filamentOptions || [];
-  const sizes = p.sizeOptions || [];
-  $('#modalFilamentChoice').style.display = opts.length ? 'block' : 'none';
-  let selectedFilamentIndex = opts.length ? 0 : -1;
-  const filamentChoices = $('#modalFilamentOptions');
-  filamentChoices.innerHTML = opts.map((o, i) => `<button type="button" class="color-choice ${i === 0 ? 'selected' : ''}" data-filament-index="${i}" aria-pressed="${i === 0}"><span class="color-dot" style="--swatch:${filamentSwatch(o.color)}"></span><span class="color-choice-text"><b>${safeText(o.color)}</b><small>${safeText(o.material)}</small></span></button>`).join('');
-  filamentChoices.querySelectorAll('.color-choice').forEach(btn => btn.addEventListener('click', () => {
-    selectedFilamentIndex = Number(btn.dataset.filamentIndex);
-    filamentChoices.querySelectorAll('.color-choice').forEach(item => {
-      const active = item === btn;
-      item.classList.toggle('selected', active);
-      item.setAttribute('aria-pressed', String(active));
+
+  const conf = p.productConfiguration || {};
+  if (conf.enabled) {
+    $('#modalAdvancedOptions').style.display = 'block';
+    $('#modalFilamentChoice').style.display = 'none';
+    $('#modalSizeChoice').style.display = 'none';
+    const models = conf.models?.length ? conf.models : [{ id: 'main', name: 'Modelo principal', image: '' }];
+    const sizes = conf.sizes?.length ? conf.sizes : ['Único'];
+    const combos = conf.combos?.length ? conf.combos : [];
+    let modelIndex = 0, sizeIndex = 0, comboIndex = 0, isGift = false;
+    const modalImage = () => {
+      const src = models[modelIndex]?.image || p.image;
+      $('#modalImg').innerHTML = src ? `<img src="${src}" alt="${safeText(models[modelIndex]?.name || p.name)}">` : `<div class="placeholder">sem foto · sob encomenda</div>`;
+    };
+    const modelWrap = $('#modalModelOptions');
+    const modelPick = $('#modalModelPick');
+    modelPick.style.display = models.length > 1 ? 'block' : 'none';
+    modelWrap.innerHTML = models.map((m,i) => `<button type="button" class="variant-chip ${i===0?'selected':''}" data-model-index="${i}" aria-pressed="${i===0}">${safeText(m.name)}</button>`).join('');
+    const sizeWrap = $('#modalAdvancedSizeOptions');
+    const sizePick = $('#modalAdvancedSizePick');
+    sizePick.style.display = sizes.length > 1 || sizes[0] !== 'Único' ? 'block' : 'none';
+    sizeWrap.innerHTML = sizes.map((label,i) => `<button type="button" class="variant-chip ${i===0?'selected':''}" data-size-index="${i}" aria-pressed="${i===0}">${safeText(label)}</button>`).join('');
+    const comboWrap = $('#modalComboOptions');
+    const comboPick = $('#modalComboPick');
+    const fixedWrap = $('#modalFixedCombo');
+    if (conf.mode === 'choices') {
+      comboPick.style.display = 'block'; fixedWrap.style.display = 'none';
+      comboWrap.innerHTML = combos.map((c,i) => `<button type="button" class="combo-choice ${i===0?'selected':''}" data-combo-index="${i}" aria-pressed="${i===0}"><span class="combo-dots">${(c.filaments||[]).map(f=>`<span class="color-dot" style="--swatch:${filamentSwatch(f.color)}"></span>`).join('')}</span><span class="combo-choice-label"><b>${safeText(c.label)}</b><small>${(c.filaments||[]).map(f=>safeText(`${f.color} ${f.material}`)).join(' + ')}</small></span></button>`).join('');
+    } else {
+      comboPick.style.display = 'none';
+      const fixed = combos[0];
+      fixedWrap.style.display = fixed ? 'block' : 'none';
+      fixedWrap.innerHTML = fixed ? `<b>Filamentos desta peça</b><div class="fixed-combo-label">${(fixed.filaments||[]).map(f=>`<span><i class="color-dot" style="--swatch:${filamentSwatch(f.color)}"></i>${safeText(f.color)} · ${safeText(f.material)}</span>`).join('')}</div>` : '';
+    }
+    const giftPick = $('#modalPackagingPick');
+    giftPick.style.display = conf.giftEnabled ? 'block' : 'none';
+    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
+      btn.classList.toggle('selected', btn.dataset.packaging === 'normal');
+      btn.setAttribute('aria-pressed', String(btn.dataset.packaging === 'normal'));
+      btn.onclick = () => {
+        isGift = btn.dataset.packaging === 'gift';
+        giftPick.querySelectorAll('[data-packaging]').forEach(b => {
+          const active = b === btn; b.classList.toggle('selected',active); b.setAttribute('aria-pressed',String(active));
+        });
+        updateAdvancedPrice();
+      };
     });
-  }));
-  const selectedFilament = () => selectedFilamentIndex >= 0 ? opts[selectedFilamentIndex] : null;
-  $('#modalSizeChoice').style.display = sizes.length ? 'block' : 'none';
-  $('#modalSizeSelect').innerHTML = sizes.map((o, i) => `<option value="${i}">${o.size} · ${fmt(o.price)}</option>`).join('');
-  if (sizes.length) $('#modalPrice').textContent = fmt(Number(sizes[0].price));
-  $('#modalSizeSelect').onchange = () => {
-    const selected = sizes[Number($('#modalSizeSelect').value)];
-    if (selected) $('#modalPrice').textContent = fmt(Number(selected.price));
-  };
-  $('#modalWhats').onclick = () => {
-    const filament = selectedFilament();
-    const size = sizes.length ? sizes[Number($('#modalSizeSelect').value)] : null;
-    whatsProduct(p, { filament, size });
-  };
-  $('#modalCart').onclick = () => {
-    const filament = selectedFilament();
-    const size = sizes.length ? sizes[Number($('#modalSizeSelect').value)] : null;
-    addToCart(p.id, { filament, size, price: size ? Number(size.price) : Number(p.price) }); closeModal();
-  };
+    function optionKey() { return `${models[modelIndex].id}::${sizes[sizeIndex]}::${combos[comboIndex]?.id || ''}`; }
+    function getAdvancedChoice() {
+      const model = models[modelIndex], size = sizes[sizeIndex], combo = combos[comboIndex];
+      const base = conf.prices?.[optionKey()];
+      const price = base === undefined ? null : Number(base) + (isGift ? Number(conf.giftExtra || 0) : 0);
+      const parts = [];
+      if (models.length > 1 || model.name !== 'Modelo principal') parts.push(`Modelo: ${model.name}`);
+      if (size !== 'Único') parts.push(`Tamanho: ${size}`);
+      if (combo?.label) parts.push(`Filamentos: ${combo.label}`);
+      if (isGift) parts.push('Embalagem para presente');
+      return { model, size, combo, isGift, price, variant: parts.join(' · ') };
+    }
+    function updateAdvancedPrice() {
+      modalImage();
+      const pick = getAdvancedChoice();
+      if (pick.price === null || !Number.isFinite(pick.price)) {
+        $('#modalPrice').textContent = 'Preço sob consulta';
+        $('#modalPriceHint').textContent = 'Esta configuração ainda não tem uma receita completa no painel.';
+        $('#modalCart').disabled = true;
+      } else {
+        $('#modalPrice').textContent = fmt(pick.price);
+        $('#modalPriceHint').textContent = conf.giftEnabled && isGift ? `Inclui R$ ${Number(conf.giftExtra||0).toFixed(2)} pela embalagem de presente.` : 'Valor calculado com os filamentos e as regras atuais de precificação.';
+        $('#modalCart').disabled = false;
+      }
+    }
+    modelWrap.querySelectorAll('[data-model-index]').forEach(btn => btn.onclick = () => {
+      modelIndex = Number(btn.dataset.modelIndex); modelWrap.querySelectorAll('.variant-chip').forEach(b=>{const a=b===btn;b.classList.toggle('selected',a);b.setAttribute('aria-pressed',String(a));}); updateAdvancedPrice();
+    });
+    sizeWrap.querySelectorAll('[data-size-index]').forEach(btn => btn.onclick = () => {
+      sizeIndex = Number(btn.dataset.sizeIndex); sizeWrap.querySelectorAll('.variant-chip').forEach(b=>{const a=b===btn;b.classList.toggle('selected',a);b.setAttribute('aria-pressed',String(a));}); updateAdvancedPrice();
+    });
+    comboWrap.querySelectorAll('[data-combo-index]').forEach(btn => btn.onclick = () => {
+      comboIndex = Number(btn.dataset.comboIndex); comboWrap.querySelectorAll('.combo-choice').forEach(b=>{const a=b===btn;b.classList.toggle('selected',a);b.setAttribute('aria-pressed',String(a));}); updateAdvancedPrice();
+    });
+    $('#modalWhats').onclick = () => {
+      const pick = getAdvancedChoice();
+      whatsProduct(p, pick);
+    };
+    $('#modalCart').onclick = () => {
+      const pick = getAdvancedChoice();
+      if (pick.price === null) return;
+      addToCart(p.id, { price: pick.price, variant: pick.variant }); closeModal();
+    };
+    updateAdvancedPrice();
+  } else {
+    $('#modalAdvancedOptions').style.display = 'none';
+    $('#modalCart').disabled = false;
+    const opts = p.filamentOptions || [];
+    const sizes = p.sizeOptions || [];
+    $('#modalFilamentChoice').style.display = opts.length ? 'block' : 'none';
+    let selectedFilamentIndex = opts.length ? 0 : -1;
+    const filamentChoices = $('#modalFilamentOptions');
+    filamentChoices.innerHTML = opts.map((o, i) => `<button type="button" class="color-choice ${i === 0 ? 'selected' : ''}" data-filament-index="${i}" aria-pressed="${i === 0}"><span class="color-dot" style="--swatch:${filamentSwatch(o.color)}"></span><span class="color-choice-text"><b>${safeText(o.color)}</b><small>${safeText(o.material)}</small></span></button>`).join('');
+    filamentChoices.querySelectorAll('.color-choice').forEach(btn => btn.addEventListener('click', () => {
+      selectedFilamentIndex = Number(btn.dataset.filamentIndex);
+      filamentChoices.querySelectorAll('.color-choice').forEach(item => {const active=item===btn;item.classList.toggle('selected',active);item.setAttribute('aria-pressed',String(active));});
+    }));
+    const selectedFilament = () => selectedFilamentIndex >= 0 ? opts[selectedFilamentIndex] : null;
+    $('#modalSizeChoice').style.display = sizes.length ? 'block' : 'none';
+    $('#modalSizeSelect').innerHTML = sizes.map((o, i) => `<option value="${i}">${safeText(o.size)} · ${fmt(o.price)}</option>`).join('');
+    if (sizes.length) $('#modalPrice').textContent = fmt(Number(sizes[0].price));
+    $('#modalSizeSelect').onchange = () => { const selected=sizes[Number($('#modalSizeSelect').value)]; if(selected) $('#modalPrice').textContent=fmt(Number(selected.price)); };
+    $('#modalWhats').onclick = () => {
+      const filament=selectedFilament(), size=sizes.length?sizes[Number($('#modalSizeSelect').value)]:null;
+      whatsProduct(p,{filament,size});
+    };
+    $('#modalCart').onclick = () => {
+      const filament=selectedFilament(), size=sizes.length?sizes[Number($('#modalSizeSelect').value)]:null;
+      addToCart(p.id,{filament,size,price:size?Number(size.price):Number(p.price)}); closeModal();
+    };
+  }
   modal.classList.add('open');
   document.body.style.overflow = 'hidden';
 }
@@ -203,17 +291,17 @@ window.closeModal = closeModal;
 function addToCart(id, filament = null) {
   const p = PRODUCTS.find(x => x.id === id);
   if (!p) return;
-  const hasChoices = (p.filamentOptions || []).length || (p.sizeOptions || []).length;
+  const hasChoices = !!p.productConfiguration?.enabled || (p.filamentOptions || []).length || (p.sizeOptions || []).length;
   if (hasChoices && !filament) return openProduct(id);
   const picked = filament || {};
-  const variantParts = [];
-  if (picked.size) variantParts.push(picked.size.size);
-  if (picked.filament) variantParts.push(`${picked.filament.color} · ${picked.filament.material}`);
+  const variantParts = picked.variant ? [picked.variant] : [];
+  if (!picked.variant && picked.size) variantParts.push(picked.size.size);
+  if (!picked.variant && picked.filament) variantParts.push(`${picked.filament.color} · ${picked.filament.material}`);
   const variant = variantParts.join(' / ');
   const price = Number(picked.price ?? p.price);
   const existing = state.cart.find(i => i.id === id && (i.variant || '') === variant);
   if (existing) existing.qty += 1;
-  else state.cart.push({ id, name: p.name, price, image: p.image, qty: 1, variant });
+  else state.cart.push({ id, name: p.name, price, image: picked.model?.image || p.image, qty: 1, variant });
   saveCart();
   updateCartUI();
   toast('Adicionado ao orçamento: ' + p.name);
@@ -307,9 +395,10 @@ window.sendCartEmail = sendCartEmail;
 function whatsProduct(p, choices = {}) {
   const filament = choices.filament;
   const size = choices.size;
-  const details = [size ? `tamanho ${size.size}` : '', filament ? `cor ${filament.color} (${filament.material})` : ''].filter(Boolean).join(', ');
-  const price = size ? Number(size.price) : Number(p.price);
-  const msg = encodeURIComponent(`Olá! Tenho interesse no produto: ${p.name} (${fmt(price)}).${details ? ` Quero ${details}.` : ''} Poderia me dar mais informações?`);
+  const details = choices.variant || [size ? `tamanho ${size.size}` : '', filament ? `cor ${filament.color} (${filament.material})` : ''].filter(Boolean).join(', ');
+  const price = Object.prototype.hasOwnProperty.call(choices, 'price') ? choices.price : (size ? Number(size.price) : Number(p.price));
+  const priceText = price === null || !Number.isFinite(Number(price)) ? 'a confirmar' : fmt(price);
+  const msg = encodeURIComponent(`Olá! Tenho interesse no produto: ${p.name} (${priceText}).${details ? ` Opções: ${details}.` : ''} Poderia me dar mais informações?`);
   window.open(`https://wa.me/${STORE_CONFIG.whatsapp}?text=${msg}`, '_blank');
 }
 window.whatsProduct = whatsProduct;

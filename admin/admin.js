@@ -185,7 +185,7 @@ async function doLogin() {
     showLogin('');
     await startPanel();
   } else {
-    showLogin('Senha incorreta (modo local: admin123).');
+    showLogin('Senha incorreta. Tente novamente.');
   }
 }
 window.doLogin = doLogin;
@@ -1970,6 +1970,29 @@ window.syncStockOpFields = syncStockOpFields;
 
 /* ------------------------- fim do estoque de produtos -------------------- */
 
+function productAdminPriceLabel(p) {
+  const conf = p.productConfiguration;
+  if (!conf?.enabled) return money(p.price);
+  const prices = [];
+  Object.values(conf.recipes || {}).forEach(recipe => {
+    let material = 0, valid = true;
+    Object.entries(recipe.grams || {}).forEach(([fid, grams]) => {
+      const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
+      if (!f || !(Number(grams) > 0)) { valid = false; return; }
+      material += Number(grams) / 1000 * pricePerKg(f);
+    });
+    const hours = Number(recipe.hours || 0);
+    if (!valid || hours <= 0) return;
+    const energy = (Number(settings.watts ?? 120) / 1000) * Number(settings.tariff ?? .95) * hours;
+    const wear = Number(settings.dep ?? .4) * hours;
+    const fail = (material + energy + wear) * Number(settings.fail ?? 10) / 100;
+    const labor = Number(recipe.laborMinutes || 0) / 60 * Number(settings.labor ?? 40);
+    const cost = material + energy + wear + fail + labor + Number(settings.pack ?? 2.5);
+    prices.push(cost * Math.max(1, Number(settings.mult ?? 3)));
+  });
+  return prices.length ? `A partir de ${money(Math.min(...prices))}` : 'Receita incompleta';
+}
+
 function renderTable() {
   const tbody = $('#productTable');
   const filterEl = $('#productFilter');
@@ -2004,7 +2027,7 @@ function renderTable() {
       </td>
       <td>${escapeHtml(categoryLabel(p.category))}</td>
       <td>${p.type === 'stock' ? 'Em estoque' : p.type === 'custom' ? 'Personalizado' : 'Sob encomenda'}</td>
-      <td class="right num">${money(p.price)}</td>
+      <td class="right num">${escapeHtml(productAdminPriceLabel(p))}</td>
       <td class="right num">${p.trackStock
         ? `<span class="stock-tag ${stockStatus(p).cls}" title="Estoque controlado">${Number(p.stockQty || 0)}</span>`
         : '—'}</td>
@@ -2089,29 +2112,167 @@ function getProductSizeOptions() {
   });
 }
 
-function renderProductFilamentOptions(selected = []) {
-  const wrap = $('#productFilamentOptions');
-  if (!wrap) return;
-  const selectedSet = new Set((selected || []).map(Number));
-  if (!filaments.length) {
-    wrap.innerHTML = '<p class="hint">Ainda não há rolos cadastrados. Cadastre os filamentos primeiro em Estoque de filamento.</p>';
-    return;
+function newOptionId(prefix) {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2,6)}`;
+}
+function toggleProductConfig() {
+  const on = !!$('#f_useConfig')?.checked;
+  const fields = $('#productConfigFields');
+  if (fields) fields.style.display = on ? 'block' : 'none';
+  document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = on; });
+  if (on && !$('#productModelEditor')?.children.length) {
+    addProductModel({ name: 'Modelo principal' });
+    addProductCombo({ label: 'Combinação fixa' });
   }
-  wrap.innerHTML = filaments.map(f => {
-    const id = Number(f.dbId ?? f.id);
-    const left = Number(f.weightLeftG ?? (Number(f.weightTotalG || 0) - Number(f.weightUsedG || 0)));
-    const label = `${f.color || 'Sem cor'} · ${f.material || 'Outro'}${f.brand ? ' · ' + f.brand : ''}`;
-    return `<label class="fil-option"><input type="checkbox" value="${id}" ${selectedSet.has(id) ? 'checked' : ''} ${left <= 0 && !selectedSet.has(id) ? 'disabled' : ''}><span>${escapeHtml(label)}</span><small>${left > 0 ? `${left} g disponíveis` : 'sem saldo'}</small></label>`;
-  }).join('');
+  if (on) handleComboModeChange();
 }
-function toggleProductFilamentOptions() {
-  const enabled = $('#f_colorOptionsEnabled')?.checked;
-  const wrap = $('#productFilamentOptions');
-  if (!wrap) return;
-  wrap.style.display = enabled ? 'grid' : 'none';
-  if (enabled && !wrap.children.length) renderProductFilamentOptions();
+window.toggleProductConfig = toggleProductConfig;
+
+function addProductModel(model = {}) {
+  const id = model.id || newOptionId('m');
+  const row = document.createElement('div');
+  row.className = 'config-model-row';
+  row.dataset.modelId = id;
+  row.innerHTML = `<input type="hidden" class="model-image-path" value="${escapeHtml(model.image || '')}">
+    <label class="fld"><span>Nome do modelo</span><input class="model-name" value="${escapeHtml(model.name || '')}" placeholder="Ex.: Redondo, com alça" onchange="refreshProductRecipes()"></label>
+    <label class="model-photo-pick"><input type="file" accept="image/*" capture="environment" onchange="uploadModelPhoto(event)"><span>📷 Foto do modelo</span></label>
+    <div class="model-photo-preview">${model.image ? `<img src="${escapeHtml(model.image.startsWith('uploads/') ? '../'+model.image : model.image)}" alt="">` : ''}</div>
+    <button type="button" class="rm" aria-label="Remover modelo" onclick="removeProductConfigRow(this)">×</button>`;
+  $('#productModelEditor').appendChild(row);
+  refreshProductRecipes();
 }
-window.toggleProductFilamentOptions = toggleProductFilamentOptions;
+window.addProductModel = addProductModel;
+
+async function uploadModelPhoto(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (!Server.online) { alert('Abra o painel publicado e conectado para enviar fotos.'); event.target.value = ''; return; }
+  if (!file.type.startsWith('image/') || file.size > 8*1024*1024) { alert('Escolha JPG, PNG ou WebP de até 8 MB.'); event.target.value=''; return; }
+  const row = event.target.closest('.config-model-row');
+  const label = event.target.nextElementSibling;
+  if (label) label.textContent = 'Enviando…';
+  try {
+    const form = new FormData(); form.append('image', file, file.name);
+    const result = await Server.upload('product_image_upload', form);
+    row.querySelector('.model-image-path').value = result.image;
+    row.querySelector('.model-photo-preview').innerHTML = `<img src="../${result.image}" alt="Prévia do modelo">`;
+    if (label) label.textContent = '📷 Foto enviada';
+  } catch (e) { alert(e.message); if (label) label.textContent = '📷 Foto do modelo'; }
+}
+window.uploadModelPhoto = uploadModelPhoto;
+
+function handleComboModeChange() {
+  const fixed = ($('#f_comboMode')?.value || 'fixed') === 'fixed';
+  const rows = [...document.querySelectorAll('#productComboEditor .config-combo-row')];
+  rows.forEach((row, i) => { row.style.display = fixed && i > 0 ? 'none' : ''; });
+  const add = $('#addProductComboButton');
+  if (add) add.style.display = fixed ? 'none' : '';
+  refreshProductRecipes();
+}
+window.handleComboModeChange = handleComboModeChange;
+
+function addProductCombo(combo = {}) {
+  const id = combo.id || newOptionId('c');
+  const chosen = new Set((combo.filamentIds || []).map(Number));
+  const row = document.createElement('div');
+  row.className = 'config-combo-row';
+  row.dataset.comboId = id;
+  row.innerHTML = `<div class="config-combo-head"><label class="fld"><span>Nome da combinação</span><input class="combo-name" value="${escapeHtml(combo.label || '')}" placeholder="Ex.: Preto + dourado" onchange="refreshProductRecipes()"></label><button type="button" class="rm" aria-label="Remover combinação" onclick="removeProductConfigRow(this)">×</button></div>
+    <div class="combo-rolls">${filaments.length ? filaments.map(f => {
+      const fid = Number(f.dbId ?? f.id);
+      const left = Number(f.weightLeftG ?? (Number(f.weightTotalG||0)-Number(f.weightUsedG||0)));
+      const text = `${f.color || 'Sem cor'} · ${f.material || 'Outro'}${f.brand ? ' · '+f.brand : ''}`;
+      return `<label class="combo-roll"><input type="checkbox" data-filament-id="${fid}" ${chosen.has(fid)?'checked':''} ${left<=0&&!chosen.has(fid)?'disabled':''} onchange="refreshProductRecipes()"><span>${escapeHtml(text)}</span><small>${left>0?`${left.toFixed(0)} g`:'sem saldo'}</small></label>`;
+    }).join('') : '<small class="hint">Cadastre primeiro os rolos em Estoque de filamento.</small>'}</div>`;
+  $('#productComboEditor').appendChild(row);
+  refreshProductRecipes();
+}
+window.addProductCombo = addProductCombo;
+
+function removeProductConfigRow(button) {
+  button.closest('.config-model-row, .config-combo-row')?.remove();
+  refreshProductRecipes();
+}
+window.removeProductConfigRow = removeProductConfigRow;
+
+function readProductConfiguration() {
+  const models = [...document.querySelectorAll('#productModelEditor .config-model-row')].map(row => ({
+    id: row.dataset.modelId,
+    name: row.querySelector('.model-name')?.value.trim() || '',
+    image: row.querySelector('.model-image-path')?.value.trim() || '',
+  })).filter(m => m.name);
+  const sizes = getProductSizeOptions().map(o => o.size);
+  if (!sizes.length) sizes.push('Único');
+  const mode = $('#f_comboMode')?.value || 'fixed';
+  let combos = [...document.querySelectorAll('#productComboEditor .config-combo-row')].map(row => ({
+    id: row.dataset.comboId,
+    label: row.querySelector('.combo-name')?.value.trim() || '',
+    filamentIds: [...row.querySelectorAll('[data-filament-id]:checked')].map(x => Number(x.dataset.filamentId)),
+  }));
+  if (mode === 'fixed') combos = combos.slice(0, 1);
+  const recipes = {};
+  document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
+    const grams = {};
+    card.querySelectorAll('[data-recipe-filament]').forEach(input => { grams[input.dataset.recipeFilament] = num(input.value); });
+    recipes[card.dataset.recipeKey] = {
+      grams,
+      hours: num(card.querySelector('[data-recipe-hours]')?.value),
+      laborMinutes: num(card.querySelector('[data-recipe-labor]')?.value),
+    };
+  });
+  return {
+    enabled: !!$('#f_useConfig')?.checked,
+    mode, models, sizes, combos, recipes,
+    giftEnabled: !!$('#f_giftEnabled')?.checked,
+    giftExtra: num($('#f_giftExtra')?.value),
+  };
+}
+
+function refreshProductRecipes() {
+  const host = $('#productRecipeEditor');
+  if (!host) return;
+  const conf = readProductConfiguration();
+  const combos = conf.mode === 'fixed' ? conf.combos.slice(0,1) : conf.combos;
+  const rows = [];
+  conf.models.forEach(model => conf.sizes.forEach(size => combos.forEach(combo => {
+    const key = `${model.id}::${size}::${combo.id}`;
+    const old = conf.recipes[key] || {};
+    const grams = old.grams || {};
+    const spoolRows = combo.filamentIds.map(fid => {
+      const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
+      if (!f) return '';
+      return `<label class="recipe-filament-row"><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><span><input type="number" min="0.1" step="0.1" data-recipe-filament="${fid}" value="${grams[fid] ?? ''}" placeholder="g"> g</span></label>`;
+    }).join('');
+    rows.push(`<div class="recipe-card" data-recipe-key="${escapeHtml(key)}"><h4>${escapeHtml(model.name)} · ${escapeHtml(size)} · ${escapeHtml(combo.label || 'Combinação')}</h4>
+      ${spoolRows || '<small class="hint">Selecione ao menos um rolo nesta combinação.</small>'}
+      <div class="recipe-timing"><label>Impressão (h)<input type="number" min="0.1" step="0.1" data-recipe-hours value="${old.hours ?? ''}" placeholder="ex.: 2.5"></label><label>Acabamento (min)<input type="number" min="0" step="1" data-recipe-labor value="${old.laborMinutes ?? 0}" placeholder="0"></label></div>
+    </div>`);
+  })));
+  host.innerHTML = rows.length ? rows.join('') : '<p class="hint">Adicione um modelo, marque tamanhos (ou use Único) e configure as combinações de filamento.</p>';
+}
+window.refreshProductRecipes = refreshProductRecipes;
+
+function loadProductConfiguration(conf = {}) {
+  $('#f_useConfig').checked = !!conf.enabled;
+  $('#f_comboMode').value = conf.mode === 'choices' ? 'choices' : 'fixed';
+  $('#f_giftEnabled').checked = !!conf.giftEnabled;
+  $('#f_giftExtra').value = Number(conf.giftExtra || 0);
+  $('#productModelEditor').innerHTML = '';
+  $('#productComboEditor').innerHTML = '';
+  (conf.models?.length ? conf.models : (conf.enabled ? [{name:'Modelo principal'}] : [])).forEach(m => addProductModel(m));
+  (conf.combos?.length ? conf.combos : (conf.enabled ? [{label:'Combinação fixa'}] : [])).forEach(c => addProductCombo(c));
+  handleComboModeChange();
+  $('#productConfigFields').style.display = conf.enabled ? 'block' : 'none';
+  document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = !!conf.enabled; });
+  // As chamadas add... constroem receitas e preservam o rascunho atual; re-render com os dados carregados.
+  document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
+    const saved = conf.recipes?.[card.dataset.recipeKey];
+    if (!saved) return;
+    card.querySelectorAll('[data-recipe-filament]').forEach(input => { input.value = saved.grams?.[input.dataset.recipeFilament] ?? ''; });
+    card.querySelector('[data-recipe-hours]').value = saved.hours ?? '';
+    card.querySelector('[data-recipe-labor]').value = saved.laborMinutes ?? 0;
+  });
+}
 
 function newProduct() {
   editingId = null;
@@ -2120,7 +2281,7 @@ function newProduct() {
   if ($('#photoUploadStatus')) { $('#photoUploadStatus').textContent = ''; $('#photoUploadStatus').className = 'photo-upload-status'; }
   showProductPhotoPreview('');
   setProductSizeOptions([]);
-  if ($('#f_colorOptionsEnabled')) { $('#f_colorOptionsEnabled').checked = false; toggleProductFilamentOptions(); renderProductFilamentOptions(); }
+  loadProductConfiguration({});
   renderCategoryOptions((categories[0] || DEFAULT_CATEGORIES[0]).id);
   $('#f_id').value = '';
   $('#specsEditor').innerHTML = '';
@@ -2155,7 +2316,7 @@ function editProduct(id) {
   showProductPhotoPreview(p.image || '');
   if ($('#photoUploadStatus')) { $('#photoUploadStatus').textContent = ''; $('#photoUploadStatus').className = 'photo-upload-status'; }
   setProductSizeOptions(p.sizeOptions || []);
-  if ($('#f_colorOptionsEnabled')) { $('#f_colorOptionsEnabled').checked = !!(p.filamentOptions || []).length; renderProductFilamentOptions(p.filamentOptions || []); toggleProductFilamentOptions(); }
+  loadProductConfiguration(p.productConfiguration || {});
   $('#f_featured').checked = !!p.featured;
   if ($('#f_active')) $('#f_active').checked = p.active !== false;
   if ($('#f_trackStock')) {
@@ -2243,7 +2404,25 @@ $('#productForm')?.addEventListener('submit', async (e) => {
     if (k) specs[k] = v;
   });
   const sizeOptions = getProductSizeOptions();
-  if (sizeOptions.some(o => o.price <= 0)) { alert('Informe um preço maior que zero para cada tamanho marcado.'); return; }
+  const productConfiguration = readProductConfiguration();
+  if (!productConfiguration.enabled && sizeOptions.some(o => o.price <= 0)) { alert('Informe um preço maior que zero para cada tamanho marcado.'); return; }
+  if (productConfiguration.enabled) {
+    const combosToCheck = productConfiguration.mode === 'fixed' ? productConfiguration.combos.slice(0, 1) : productConfiguration.combos;
+    if (!productConfiguration.models.length) { alert('Adicione ao menos um modelo com nome.'); return; }
+    if (!combosToCheck.length) { alert('Adicione a combinação de filamento usada neste produto.'); return; }
+    for (const combo of combosToCheck) {
+      if (!combo.filamentIds.length) { alert(`Selecione ao menos um rolo para “${combo.label || 'a combinação'}”.`); return; }
+      if (productConfiguration.mode === 'choices' && !combo.label) { alert('Dê um nome a cada combinação de filamentos.'); return; }
+      for (const model of productConfiguration.models) for (const size of productConfiguration.sizes) {
+        const key = `${model.id}::${size}::${combo.id}`;
+        const recipe = productConfiguration.recipes[key];
+        if (!recipe || recipe.hours <= 0 || combo.filamentIds.some(fid => !(recipe.grams[fid] > 0))) {
+          alert(`Preencha gramas de cada rolo e tempo de impressão para ${model.name} · ${size} · ${combo.label || 'combinação fixa'}.`); return;
+        }
+      }
+    }
+  }
+  const previousProduct = editingId ? products.find(x => String(x.id) === String(editingId)) : null;
   const data = {
     id: editingId || 'p' + Date.now(),
     name: $('#f_name').value.trim(),
@@ -2256,8 +2435,9 @@ $('#productForm')?.addEventListener('submit', async (e) => {
     priceLabel: $('#f_priceLabel').value.trim(),
     description: $('#f_desc').value.trim(),
     image: $('#f_image').value.trim(),
-    filamentOptions: $('#f_colorOptionsEnabled')?.checked ? [...document.querySelectorAll('#productFilamentOptions input[type=checkbox]:checked')].map(el => Number(el.value)) : [],
+    filamentOptions: productConfiguration.enabled ? [] : (previousProduct?.filamentOptions || []),
     sizeOptions,
+    productConfiguration: productConfiguration.enabled ? productConfiguration : {},
     featured: $('#f_featured').checked,
     active: $('#f_active') ? $('#f_active').checked : true,
     specs,

@@ -96,14 +96,11 @@ registrar a marca no INPI (~R$ 355) e garantir o nome nacionalmente.
 ## 📦 Cadastrar produtos — 2 formas
 
 ### Forma A — Painel visual (mais fácil)
-1. Abra `admin/` no navegador (ex.: `.../admin/index.html`).
-2. Senha padrão: **`admin123`** → troque em `admin/admin.js` (linha `const ADMIN_PASS`).
-3. Clique em **"+ Novo produto"**, preencha, salve.
-4. Quando terminar, clique em **"⬇ Exportar products.js"**.
-5. Baixe o arquivo e **substitua** `js/products.js` do site. Publique de novo. ✅
+1. Abra `admin/` no navegador do site publicado e entre com a senha configurada para o painel.
+2. Clique em **“+ Novo produto”**, preencha as informações e salve.
+3. Em **Modelos, combinações e preço automático**, você pode registrar modelos, receitas de filamentos, tamanhos e embalagem para presente.
 
-> As alterações do painel ficam salvas **no seu navegador** (localStorage) para você testar rápido.
-> Para valer para todo mundo, sempre **exporte** o `products.js` e substitua o arquivo do site.
+> Com o banco conectado, produtos e ajustes são salvos no MySQL e aparecem no site sem exportar `products.js`. O arquivo `products.js` é apenas catálogo de reserva para quando a API não está disponível.
 
 ### Forma B — Direto no arquivo
 Abra `js/products.js` e copie/cole um bloco dentro de `PRODUCTS`:
@@ -309,15 +306,23 @@ conforme a produção pede: **Natal**, **Maternidade**, **Dia dos Pais**,
 Ficam guardadas em `settings.categories` (JSON), então não há tabela nova nem
 migração para rodar.
 
-### Cores e filamentos permitidos por peça
+### Modelos, tamanhos, filamentos e embalagem
 
-Ao editar um produto no painel, marque **“Cliente pode escolher a cor da impressão”** e selecione os rolos cadastrados em **Estoque de filamento** que você aceita usar naquela peça. O site oferece no seletor apenas as combinações cor/material marcadas que ainda tenham saldo no rolo. A escolha acompanha o pedido de orçamento no carrinho e na mensagem de WhatsApp. Se o saldo daquele rolo zerar, a opção deixa de aparecer no catálogo público; quando cadastrar outro rolo dessa cor/material, marque-o no produto.
+No formulário do produto, ative **Configurar modelos, combinações e preço automático** para cadastrar:
 
-Também é possível marcar **Pequeno, Médio e/ou Grande** por produto, definindo um preço para cada tamanho. O cliente escolhe tamanho e cor no detalhe da peça, vê o valor correspondente e ambos acompanham o pedido de orçamento. O catálogo mostra o preço inicial como “A partir de”. As cores são apresentadas como amostras visuais, não como um menu suspenso.
+- Um ou mais modelos, com nome e foto própria.
+- Tamanhos Pequeno, Médio e Grande (ou tamanho único).
+- Uma combinação fixa de filamentos ou várias combinações prontas para o cliente escolher. Cada combinação pode usar vários rolos ao mesmo tempo.
+- Para cada combinação/modelo/tamanho, os gramas de cada rolo e as horas de impressão estimadas pelo fatiador; o acabamento em minutos pode variar.
+- Opcionalmente, embalagem para presente com adicional de venda específico daquele produto. A embalagem normal fica incluída.
 
-No formulário do produto, use **Enviar foto do produto** para carregar uma imagem. Em celulares, o seletor solicita câmera traseira ou galeria. São aceitos JPG, PNG e WebP de até 8 MB; o painel precisa estar publicado e conectado para gravar a imagem no servidor.
+O preço automático segue a calculadora atual: soma o custo/kg dos rolos escolhidos com energia, desgaste, falhas, acabamento e embalagem normal, e aplica o multiplicador configurado. O site mostra o menor preço como “A partir de” e recalcula quando a pessoa escolhe modelo, tamanho, combinação ou embalagem. A escolha completa vai no carrinho e na mensagem do WhatsApp. Combinações com rolos sem saldo não são oferecidas ao cliente.
 
-A atualização de estrutura do banco é a versão 6 e é aplicada automaticamente ao abrir o painel/site atualizado; não apaga seus produtos nem movimentos existentes.
+Sem configuração avançada, o produto continua usando preço e opções manuais antigos. As cores/filamentos são apresentadas em combinações visuais, não em um menu suspenso.
+
+No formulário do produto, use **Enviar foto do produto** para carregar uma imagem. Em celulares, o seletor solicita câmera traseira ou galeria. São aceitos JPG, PNG e WebP de até 8 MB; o painel precisa estar publicado e conectado para gravar a imagem no servidor. As fotos de modelos também podem ser enviadas pelo cadastro avançado.
+
+A atualização de estrutura do banco é a versão 7 e é aplicada automaticamente ao abrir o painel/site atualizado; não apaga seus produtos nem movimentos existentes.
 
 ### Estoque de filamento
 

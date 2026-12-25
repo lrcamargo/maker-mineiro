@@ -1246,6 +1246,21 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 .color-choice-text b { font-size: .82rem; line-height: 1.1; }
 .color-choice-text small { font-size: .69rem; color: var(--muted); }
 .color-choice:focus-visible { outline: 3px solid rgba(53,72,57,.3); outline-offset: 2px; }
+.product-config-options { margin: 12px 0; }
+.variant-section { margin: 13px 0; }
+.variant-section > b { display: block; margin-bottom: 8px; color: var(--ink); font-size: .9rem; }
+.variant-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.variant-chip { border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; background: #fff; color: var(--ink); cursor: pointer; }
+.variant-chip.selected { border: 2px solid var(--terra); padding: 8px 12px; box-shadow: 0 0 0 2px rgba(170,79,53,.12); }
+.combo-choice-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 8px; }
+.combo-choice { display: flex; align-items: center; gap: 9px; padding: 10px; text-align: left; border: 1px solid var(--line); border-radius: 9px; background: #fff; cursor: pointer; color: var(--ink); }
+.combo-choice.selected { border: 2px solid var(--terra); padding: 9px; }
+.combo-dots { display: flex; min-width: 32px; }
+.combo-dots .color-dot { width: 20px; height: 20px; flex: 0 0 20px; margin-left: -5px; }
+.combo-dots .color-dot:first-child { margin-left: 0; }
+.combo-choice-label b,.combo-choice-label small { display:block; }
+.combo-choice-label b { font-size:.82rem; }
+.combo-choice-label small { font-size:.68rem; color:var(--muted); margin-top:2px; }
 
 /* =============================== TOAST ================================== */
 .toast {

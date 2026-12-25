@@ -80,6 +80,7 @@ function mm_schema(): array
             specs LONGTEXT NULL,
             filament_options LONGTEXT NULL,
             size_options LONGTEXT NULL,
+            product_configuration LONGTEXT NULL,
             sort_order INT NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -156,7 +157,7 @@ function mm_schema(): array
 }
 
 /** Versão da estrutura — sobe quando há migração nova */
-const MM_SCHEMA_VERSION = 6;
+const MM_SCHEMA_VERSION = 7;
 
 /**
  * Atualiza tabelas antigas sem apagar dados.
@@ -257,6 +258,15 @@ function mm_migrate(): void
             }
         } catch (Throwable $e) {
             error_log('[maker-mineiro] v6: ' . $e->getMessage());
+        }
+
+        // v7: modelos, combinações de filamentos e receita de precificação por produto
+        try {
+            if (!mm_column_exists('products', 'product_configuration')) {
+                db()->exec('ALTER TABLE products ADD COLUMN product_configuration LONGTEXT NULL');
+            }
+        } catch (Throwable $e) {
+            error_log('[maker-mineiro] v7: ' . $e->getMessage());
         }
 
         // categorias do catálogo existem? (cria padrão na primeira vez)
@@ -468,6 +478,7 @@ function mm_product_row(array $p): array
             return in_array($size, ['Pequeno', 'Médio', 'Grande'], true)
                 ? ['size' => $size, 'price' => round(max(0, (float)($o['price'] ?? 0)), 2)] : null;
         }, (array)($p['sizeOptions'] ?? $p['size_options'] ?? [])))),
+        'productConfiguration' => is_array($p['productConfiguration'] ?? null) ? $p['productConfiguration'] : [],
     ];
 }
 

@@ -154,6 +154,7 @@ function fetch_products(): array
             'specs'       => json_decode((string)$r['specs'], true) ?: new stdClass(),
             'filamentOptions' => array_values(array_map('intval', json_decode((string)($r['filament_options'] ?? '[]'), true) ?: [])),
             'sizeOptions' => json_decode((string)($r['size_options'] ?? '[]'), true) ?: [],
+            'productConfiguration' => json_decode((string)($r['product_configuration'] ?? '[]'), true) ?: [],
         ];
     }, $rows);
 }
@@ -395,15 +396,16 @@ switch ($action) {
 
         $st = db()->prepare(
             'INSERT INTO products (id, name, category, type, price, price_label, description, image, featured, active, specs,
-                                   track_stock, stock_qty, stock_min, filament_options, size_options)
+                                   track_stock, stock_qty, stock_min, filament_options, size_options, product_configuration)
              VALUES (:id, :name, :category, :type, :price, :price_label, :description, :image, :featured, :active, :specs,
-                     :track, :qty, :min, :filament_options, :size_options)
+                     :track, :qty, :min, :filament_options, :size_options, :product_configuration)
              ON DUPLICATE KEY UPDATE
                name=VALUES(name), category=VALUES(category), type=VALUES(type), price=VALUES(price),
                price_label=VALUES(price_label), description=VALUES(description), image=VALUES(image),
                featured=VALUES(featured), active=VALUES(active), specs=VALUES(specs),
                track_stock=VALUES(track_stock), stock_min=VALUES(stock_min),
-               filament_options=VALUES(filament_options), size_options=VALUES(size_options)'
+               filament_options=VALUES(filament_options), size_options=VALUES(size_options),
+               product_configuration=VALUES(product_configuration)'
         );
         $st->execute([
             ':id' => $p['id'], ':name' => $p['name'], ':category' => $p['category'],
@@ -416,6 +418,7 @@ switch ($action) {
             ':min' => max(0, (int)$p['stockMin']),
             ':filament_options' => json_encode($p['filamentOptions'], JSON_UNESCAPED_UNICODE),
             ':size_options' => json_encode($p['sizeOptions'], JSON_UNESCAPED_UNICODE),
+            ':product_configuration' => json_encode($p['productConfiguration'], JSON_UNESCAPED_UNICODE),
         ]);
 
         // quantidade inicial (produto novo ou estoque recém-ligado).
