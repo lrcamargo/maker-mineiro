@@ -312,25 +312,31 @@ No formulário do produto, ative **Configurar modelos, combinações e preço au
 
 - Um ou mais modelos, com nome e foto própria.
 - Tamanhos Pequeno, Médio e Grande (ou tamanho único).
-- Uma combinação fixa de filamentos ou várias combinações prontas para o cliente escolher. Cada combinação pode usar vários rolos ao mesmo tempo.
-- Para cada combinação/modelo/tamanho, os gramas de cada rolo e as horas de impressão estimadas pelo fatiador; o acabamento em minutos pode variar.
+- Três jeitos de tratar a cor:
+  - **Combinação fixa**: o cliente não escolhe; a peça sai com os rolos definidos.
+  - **Cliente escolhe uma combinação pronta**: cada opção pode usar vários rolos ao mesmo tempo (ex.: preto + dourado).
+  - **Cliente escolhe a cor**: uma cor por peça. Cada cor é um rolo cadastrado no estoque, e o preço usa o custo daquele rolo — então preto e vermelho podem ter preços diferentes.
+- Para cada modelo/tamanho/opção, os gramas de cada rolo e o tempo de impressão do fatiador em **horas, minutos e segundos** (não precisa converter para decimal); o acabamento em minutos pode variar.
+- Um campo **Arquivo para reimprimir** por modelo/tamanho (ex.: `suporte_v2.3mf`). Ele aparece na lista de produtos e na baixa por teste, para você saber qual arquivo abrir.
 - Opcionalmente, embalagem para presente com adicional de venda específico daquele produto. A embalagem normal fica incluída.
 
-O preço automático segue a calculadora atual: soma o custo/kg dos rolos escolhidos com energia, desgaste, falhas, acabamento e embalagem normal, e aplica o multiplicador configurado. O site mostra o menor preço como “A partir de” e recalcula quando a pessoa escolhe modelo, tamanho, combinação ou embalagem. A escolha completa vai no carrinho e na mensagem do WhatsApp. Combinações com rolos sem saldo não são oferecidas ao cliente.
+O preço automático segue a calculadora atual: soma o custo/kg dos rolos escolhidos com energia, desgaste, falhas, acabamento e embalagem normal, e aplica o multiplicador configurado. O site mostra o menor preço como “A partir de” e recalcula quando a pessoa escolhe modelo, tamanho, cor/combinação ou embalagem. A escolha completa vai no carrinho e na mensagem do WhatsApp. Opções com rolos sem saldo não são oferecidas ao cliente.
 
-Sem configuração avançada, o produto continua usando preço e opções manuais antigos. As cores/filamentos são apresentadas em combinações visuais, não em um menu suspenso.
+Na tela do produto, o **tamanho** e a **cor/combinação** aparecem como cartões com o preço de cada opção (atualiza conforme o modelo escolhido). O ícone de cada cor usa a **cor real do rolo**: ela é calculada pelo nome (inclui combinações como “preto e dourado”) ou escolhida no seletor de cor do formulário do rolo. Se um rolo foi cadastrado com nome que o sistema não reconhece, basta abrir o rolo e escolher a cor no seletor.
+
+Sem configuração avançada, o produto continua usando preço e opções manuais antigos; nessa tela o tamanho também virou cartões com o preço de cada um e a embalagem para presente aparece do mesmo jeito.
 
 No formulário do produto, use **Enviar foto do produto** para carregar uma imagem. Em celulares, o seletor solicita câmera traseira ou galeria. São aceitos JPG, PNG e WebP de até 8 MB; o painel precisa estar publicado e conectado para gravar a imagem no servidor. As fotos de modelos também podem ser enviadas pelo cadastro avançado.
 
-A atualização de estrutura do banco é a versão 8 e é aplicada automaticamente ao abrir o painel/site atualizado; não apaga seus produtos nem movimentos existentes.
+A atualização de estrutura do banco é a versão 9 e é aplicada automaticamente ao abrir o painel/site atualizado; não apaga seus produtos nem movimentos existentes.
 
 ### Baixa de filamento em impressões de teste
 
-Em **Estoque de filamento**, use **Baixar por produto/teste**. Escolha o produto, modelo, tamanho, combinação de filamentos e número de impressões. Quando houver receita salva, o painel baixa os gramas de cada rolo multiplicados pela quantidade. Para um produto sem receita, informe os gramas usados por peça na hora. A baixa é registrada no histórico; ela não altera o estoque de peças prontas.
+Em **Estoque de filamento**, use **Baixar por produto/teste**. Escolha o produto, modelo, tamanho, cor/combinação e número de impressões. Quando houver receita salva, o painel baixa os gramas de cada rolo multiplicados pela quantidade e mostra o **arquivo para reimprimir**. Para um produto sem receita, informe os gramas usados por peça na hora. A baixa é registrada no histórico; ela não altera o estoque de peças prontas.
 
 ### Versão do site
 
-O painel mostra a versão de release lida de `version.json` (atualmente `1.4.0`). A versão do banco é independente: `MM_SCHEMA_VERSION` em `api/db.php` (atualmente `8`). Para cada release, atualize `version.json`, registre o resumo em `CHANGELOG.md` e crie uma tag Git `vMAJOR.MINOR.PATCH`.
+O painel mostra a versão de release lida de `version.json` (atualmente `1.4.1`). A versão do banco é independente: `MM_SCHEMA_VERSION` em `api/db.php` (atualmente `9`). Para cada release, atualize `version.json`, registre o resumo em `CHANGELOG.md` e crie uma tag Git `vMAJOR.MINOR.PATCH`.
 
 ### Estoque de filamento
 
@@ -398,6 +404,19 @@ LUCRO/MARGEM   = preço − custo
 O multiplicador vai de **3× a 5×** no mercado. Ele existe para cobrir o que a conta não vê: tempo de atendimento, retrabalho, peças que encalham, taxas.
 
 **“Usar este preço em um pedido”** já abre o pedido com o item e o valor calculados, com um resumo nas anotações.
+
+O tempo de impressão é digitado em **horas, minutos e segundos**, como aparece no fatiador (2h 35min 20s) — o painel converte sozinho. O tempo das receitas dos produtos usa os mesmos campos.
+
+### Calculadora Mercado Livre
+
+No fim da aba **Calculadora**, a **Calculadora Mercado Livre** ajuda a definir o preço de anúncio:
+
+- **Custo da peça**: digitado ou puxado de um produto do catálogo (usa o custo da receita — filamento, energia, desgaste, falha, acabamento e embalagem — sem o multiplicador).
+- **Tipo de anúncio**: Clássico (~12%) ou Premium (~19%), ou comissão personalizada.
+- **Taxa fixa do ML**: automática pelas faixas de referência para vendas abaixo de R$ 79 (R$ 6,25 até R$ 29; R$ 6,50 até R$ 50; R$ 6,75 até R$ 79; e 50% do valor abaixo de R$ 12,50), sem taxa ou valor informado.
+- **Frete pago por você**, **impostos/outros (%)** e a **margem líquida desejada (%)**.
+
+O painel mostra o **preço sugerido**, o detalhamento (comissão, taxa fixa, frete, custo, impostos, lucro e margem) e permite **conferir um preço** específico. As taxas mudam por categoria e campanha: confira no simulador do vendedor antes de publicar. O botão **Usar o preço sugerido em um pedido** abre um pedido com o canal Mercado Livre. Os valores padrão ficam salvos junto com os custos padrão.
 
 ### Onde ficam os dados
 

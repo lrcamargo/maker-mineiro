@@ -18,6 +18,8 @@ const KEYS = {
   expenses: 'mm_expenses',
   filaments: 'mm_filaments',
   settings: 'mm_costs',
+  testimonials: 'mm_testimonials',
+  testimonialsEnabled: 'mm_testimonials_enabled',
 };
 
 /* ------------------------------- Conexão ---------------------------------- */
@@ -97,6 +99,8 @@ let orders = [];
 let expenses = [];
 let filaments = [];
 let settings = {};
+let testimonials = [];
+let testimonialsEnabled = false;
 let stats = null;
 let editingId = null;
 let editingOrderId = null;
@@ -117,6 +121,7 @@ const DEFAULT_SETTINGS = {
   pla: 120, petg: 140, other: 150,
   tariff: 0.95, watts: 120, dep: 0.40,
   labor: 40, pack: 2.50, fail: 10, mult: 3,
+  ml: { adType: '12', commission: 12, fixedMode: 'auto', fixedFee: 0, tax: 0, margin: 20, rounding: 'none' },
 };
 
 const EXPENSE_CATEGORIES = [
@@ -275,6 +280,8 @@ async function loadAll() {
     orders = d.orders || [];
     expenses = d.expenses || [];
     filaments = d.filaments || [];
+    testimonials = Array.isArray(d.testimonials) ? d.testimonials : [];
+    testimonialsEnabled = !!d.testimonialsEnabled;
     settings = { ...DEFAULT_SETTINGS, ...(d.settings?.costs || {}) };
     categories = (Array.isArray(d.categories) && d.categories.length)
       ? d.categories
@@ -312,12 +319,18 @@ function loadLocal() {
     const raw = store.get(KEYS.settings, '');
     settings = raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
   } catch (e) { settings = { ...DEFAULT_SETTINGS }; }
+  try { testimonials = JSON.parse(store.get(KEYS.testimonials, '[]')) || []; } catch (e) { testimonials = []; }
+  testimonialsEnabled = store.get(KEYS.testimonialsEnabled, 'false') === 'true';
 }
 
 function saveLocalOrders() { store.set(KEYS.orders, JSON.stringify(orders)); }
 function saveLocalExpenses() { store.set(KEYS.expenses, JSON.stringify(expenses)); }
 function saveLocalSettings() { store.set(KEYS.settings, JSON.stringify(settings)); }
 function saveLocalFilaments() { store.set(KEYS.filaments, JSON.stringify(filaments)); }
+function saveLocalTestimonials() {
+  store.set(KEYS.testimonials, JSON.stringify(testimonials));
+  store.set(KEYS.testimonialsEnabled, String(testimonialsEnabled));
+}
 
 function updateModeBadge() {
   const el = $('#modeBadge');
@@ -420,6 +433,7 @@ const VIEW_META = {
   'estoque-produtos': ['Estoque de produtos', 'peças prontas para sair na hora'],
   calculadora: ['Calculadora de preço', 'custo real da peça + preço de venda'],
   produtos: ['Produtos', 'catálogo que aparece no site'],
+  depoimentos: ['Opiniões de clientes', 'adicione avaliações reais quando tiver autorização'],
   ajustes: ['Ajustes', 'dados da loja, custos padrão e backup'],
 };
 
@@ -657,6 +671,9 @@ function openOrderForm(id = null, preset = null) {
     $('#o_id').value = '';
     if (preset) {
       $('#o_customer').value = preset.customer || '';
+      if (preset.channel && [...($('#o_channel')?.options || [])].some(o => o.text === preset.channel)) {
+        $('#o_channel').value = preset.channel;
+      }
       addItemRow(preset.item || { name: '', qty: 1, price: 0 });
       if (preset.notes) $('#o_notes').value = preset.notes;
     } else {
@@ -1072,20 +1089,51 @@ window.deleteExpense = deleteExpense;
 /* ============================ ESTOQUE DE FILAMENTO ======================== */
 
 const COLOR_HEX = {
-  preto: '#1A1613', branco: '#F6F1E4', cinza: '#8A8378', prata: '#B9BCC0',
-  vermelho: '#B3241B', laranja: '#D9631F', amarelo: '#E0B325', dourado: '#C79A2E',
-  verde: '#2A6B4A', azul: '#245A8D', roxo: '#5B3E7A', rosa: '#C86A8A',
-  transparente: '#DCE3E1', natural: '#E8DFC9', bege: '#D8C6A5', marrom: '#6B4A2F',
+  preto: '#1A1613', branco: '#F6F1E4', 'branco gelo': '#F1EEE5', cinza: '#8A8378',
+  'cinza claro': '#BAB5AD', 'cinza escuro': '#55524C', prata: '#B9BCC0',
+  vermelho: '#B3241B', vinho: '#6E1B2A', bordo: '#641D2C', laranja: '#D9631F',
+  amarelo: '#E0B325', dourado: '#C79A2E', gold: '#C79A2E', verde: '#2A6B4A',
+  'verde claro': '#63A97F', 'verde escuro': '#1F4D36', 'verde agua': '#6FC3B5',
+  azul: '#245A8D', 'azul claro': '#7FAFD4', 'azul escuro': '#173F63',
+  turquesa: '#2AA6A0', ciano: '#22A8C4', roxo: '#5B3E7A', lilas: '#B49BD1',
+  violeta: '#6C4FA1', rosa: '#C86A8A', 'rosa claro': '#E7B3C4', 'rosa choque': '#E4368F',
+  marrom: '#6B4A2F', bege: '#D8C6A5', creme: '#EFE6D2', transparente: '#DCE3E1',
+  natural: '#E8DFC9', 'madeira': '#C09A6B', terracota: '#B45B3E',
 };
+const COLOR_FALLBACK = '#C9BFA9';
+const COLOR_ENTRIES = Object.entries(COLOR_HEX).sort((a, b) => b[0].length - a[0].length);
+const normalizeColorName = (name) => String(name || '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
+/** Cor CSS a partir do nome: aceita combinações como "preto e dourado" (vira degradê). */
 function colorHex(name) {
-  const key = String(name || '').toLowerCase().trim();
+  const key = normalizeColorName(name);
+  if (!key) return COLOR_FALLBACK;
   if (COLOR_HEX[key]) return COLOR_HEX[key];
-  const parts = key.split(/[\s/+-]+/).map(p => COLOR_HEX[p]).filter(Boolean);
-  if (parts.length >= 2) {
-    return `linear-gradient(135deg, ${parts[0]} 0 50%, ${parts[1]} 50% 100%)`;
+  const found = [];
+  let rest = key;
+  for (const [k, v] of COLOR_ENTRIES) {
+    if (rest.includes(k)) {
+      found.push(v);
+      rest = rest.replace(k, ' ');
+      if (found.length === 2) break;
+    }
   }
-  return '#C9BFA9';
+  if (found.length === 1) return found[0];
+  if (found.length >= 2) return `linear-gradient(135deg, ${found[0]} 0 50%, ${found[1]} 50% 100%)`;
+  return COLOR_FALLBACK;
+}
+
+/** Só aceita valores de cor seguros para ir dentro de um style. */
+function safeColorCss(value) {
+  const v = String(value || '').replace(/[^#0-9a-zA-Z(),.% -]/g, '').trim();
+  return (v.startsWith('#') || v.startsWith('linear-gradient(')) ? v : '';
+}
+
+/** Cor sólida (para o seletor de cor do formulário) */
+function colorHexPlain(name) {
+  const css = colorHex(name);
+  return /^#[0-9a-fA-F]{3,8}$/.test(css) ? css : '#C9BFA9';
 }
 
 const pricePerKg = (f) => {
@@ -1138,7 +1186,7 @@ function renderFilaments() {
     const left = weightLeft(f);
     const pct = num(f.weightTotalG) > 0 ? (left / num(f.weightTotalG)) * 100 : 0;
     const cls = left <= 0 ? 'empty' : pct < 20 ? 'low' : '';
-    const bg = colorHex(f.color);
+    const bg = safeColorCss(f.colorHex) || colorHex(f.color);
     return `
       <div class="roll-card" data-id="${f.dbId ?? ''}">
         <div class="roll-top">
@@ -1182,12 +1230,37 @@ function openFilamentForm(id = null) {
     $('#f_fil_brand').value = f.brand || '';
     $('#f_fil_used').value = num(f.weightUsedG);
     $('#f_fil_notes').value = f.notes || '';
+    const savedHex = safeColorCss(f.colorHex);
+    const auto = !savedHex || savedHex === colorHex(f.color || '');
+    if ($('#f_fil_autohex')) $('#f_fil_autohex').checked = auto;
+    if ($('#f_fil_hex')) $('#f_fil_hex').value = (!auto && /^#[0-9a-fA-F]{6}$/.test(savedHex)) ? savedHex : colorHexPlain(f.color);
+  } else {
+    if ($('#f_fil_autohex')) $('#f_fil_autohex').checked = true;
+    if ($('#f_fil_hex')) $('#f_fil_hex').value = colorHexPlain('');
   }
+  syncFilamentHex();
   updateFilamentModalCalc();
   $('#filamentModal').classList.add('open');
   setTimeout(() => $('#f_fil_color')?.focus(), 120);
 }
 window.openFilamentForm = openFilamentForm;
+
+/** Cor exibida no site: automática pelo nome ou escolhida no seletor */
+function syncFilamentHex() {
+  const input = $('#f_fil_hex');
+  if (!input) return;
+  const auto = !!$('#f_fil_autohex')?.checked;
+  input.disabled = auto;
+  const name = $('#f_fil_color')?.value || '';
+  if (auto) input.value = colorHexPlain(name);
+  const preview = $('#f_fil_hexPreview');
+  if (preview) preview.style.background = auto ? colorHex(name) : input.value;
+  const hint = $('#f_fil_hexHint');
+  if (hint) hint.textContent = auto
+    ? 'Calculada pelo nome da cor. Desmarque para escolher outra.'
+    : 'Cor fixa escolhida por você — é a que aparece nos ícones do site.';
+}
+window.syncFilamentHex = syncFilamentHex;
 
 function closeFilamentModal() {
   $('#filamentModal').classList.remove('open');
@@ -1209,10 +1282,13 @@ function updateFilamentModalCalc() {
 async function saveFilament(e) {
   e.preventDefault();
   const id = $('#f_fil_id').value;
+  const autoHex = $('#f_fil_autohex') ? $('#f_fil_autohex').checked : true;
+  const colorName = $('#f_fil_color').value.trim();
   const payload = {
     dbId: id ? Number(id) : undefined,
     material: $('#f_fil_mat').value,
-    color: $('#f_fil_color').value.trim(),
+    color: colorName,
+    colorHex: autoHex ? colorHex(colorName) : (safeColorCss($('#f_fil_hex')?.value) || colorHex(colorName)),
     brand: $('#f_fil_brand').value.trim(),
     weightTotalG: num($('#f_fil_weight').value),
     weightUsedG: num($('#f_fil_used').value),
@@ -1249,10 +1325,11 @@ window.saveFilament = saveFilament;
 let testUseRecipe = null;
 let testUseProduct = null;
 let testUseRecipeKey = '';
+let testUseFile = '';
 function openTestUseModal() {
   const form = $('#productTestUseForm');
   form.reset();
-  testUseRecipe = null; testUseProduct = null; testUseRecipeKey = '';
+  testUseRecipe = null; testUseProduct = null; testUseRecipeKey = ''; testUseFile = '';
   $('#ptuProduct').innerHTML = '<option value="">Escolha um produto…</option>' + products.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
   $('#ptuVariantFields').style.display = 'none';
   $('#ptuManualSection').style.display = 'none';
@@ -1268,7 +1345,7 @@ function prepareTestUseProduct() {
   const previousId = testUseProduct?.id;
   testUseProduct = products.find(p => String(p.id) === String($('#ptuProduct').value)) || null;
   if (String(previousId ?? '') !== String(testUseProduct?.id ?? '')) $('#ptuManualRows').innerHTML = '';
-  testUseRecipe = null; testUseRecipeKey = '';
+  testUseRecipe = null; testUseRecipeKey = ''; testUseFile = '';
   const conf = testUseProduct?.productConfiguration;
   if (!testUseProduct || !conf?.enabled) {
     $('#ptuVariantFields').style.display = 'none';
@@ -1281,10 +1358,12 @@ function prepareTestUseProduct() {
   $('#ptuVariantFields').style.display = 'grid';
   $('#ptuModel').innerHTML = models.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join('');
   $('#ptuSize').innerHTML = sizes.map(size => `<option value="${escapeHtml(size)}">${escapeHtml(size)}</option>`).join('');
-  $('#ptuCombo').innerHTML = combos.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label || 'Combinação fixa')}</option>`).join('');
+  $('#ptuCombo').innerHTML = combos.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label || (conf.mode === 'color' ? 'Cor' : 'Combinação fixa'))}</option>`).join('');
   $('#ptuModelWrap').style.display = models.length > 1 ? '' : 'none';
   $('#ptuSizeWrap').style.display = sizes.length > 1 || sizes[0] !== 'Único' ? '' : 'none';
-  $('#ptuComboWrap').style.display = conf.mode === 'choices' && combos.length > 1 ? '' : 'none';
+  const chooseable = conf.mode === 'choices' || conf.mode === 'color';
+  $('#ptuComboWrap').style.display = chooseable && combos.length > 1 ? '' : 'none';
+  if ($('#ptuComboLabel')) $('#ptuComboLabel').textContent = conf.mode === 'color' ? 'Cor' : 'Combinação';
   renderTestUseOptions();
 }
 window.prepareTestUseProduct = prepareTestUseProduct;
@@ -1302,8 +1381,9 @@ function renderTestUseOptions() {
     const comboId = $('#ptuCombo').value || conf.combos?.[0]?.id || '';
     testUseRecipeKey = `${modelId}::${size}::${comboId}`;
     testUseRecipe = conf.recipes?.[testUseRecipeKey] || null;
+    testUseFile = String(conf.files?.[`${modelId}::${size}`] || '');
   } else {
-    testUseRecipe = null; testUseRecipeKey = '';
+    testUseRecipe = null; testUseRecipeKey = ''; testUseFile = '';
   }
   if (testUseRecipe?.grams && Object.keys(testUseRecipe.grams).length) {
     $('#ptuManualSection').style.display = 'none';
@@ -1346,9 +1426,10 @@ function renderTestUsePreview() {
     const f = filaments.find(x => String(x.dbId ?? x.id) === String(id));
     return `${f ? `${f.color} ${f.material}` : `Rolo #${id}`}: ${g.toFixed(1)} g`;
   });
+  const fileLine = testUseFile ? `<div class="test-use-file">📄 Arquivo para reimprimir: <b>${escapeHtml(testUseFile)}</b></div>` : '';
   $('#ptuRecipeSummary').innerHTML = lines.length
-    ? `<b>Baixa prevista para ${count} impressão(ões)</b><br>${lines.map(escapeHtml).join('<br>')}`
-    : 'Informe ou selecione o consumo por peça para calcular a baixa.';
+    ? `<b>Baixa prevista para ${count} impressão(ões)</b><br>${lines.map(escapeHtml).join('<br>')}${fileLine}`
+    : `Informe ou selecione o consumo por peça para calcular a baixa.${fileLine}`;
 }
 
 async function submitTestUse(e) {
@@ -1524,10 +1605,28 @@ function applyFilamentPrice() {
   if ($('#calcFilament')) $('#calcFilament').value = price;
 }
 
+/** Horas decimais a partir dos campos horas / minutos / segundos */
+function calcTimeHours() {
+  return num($('#calcTimeH')?.value) + num($('#calcTimeM')?.value) / 60 + num($('#calcTimeS')?.value) / 3600;
+}
+
+/** 2.588 h -> "2 h 35 min 17 s" (para textos e anotações) */
+function formatDuration(hours) {
+  const totalSeconds = Math.max(0, Math.round(Number(hours || 0) * 3600));
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  const parts = [];
+  if (h) parts.push(`${h} h`);
+  if (m) parts.push(`${m} min`);
+  if (s || !parts.length) parts.push(`${s} s`);
+  return parts.join(' ');
+}
+
 function calcValues() {
   const qty = Math.max(1, Math.round(num($('#calcQty').value) || 1));
   const weight = num($('#calcWeight').value);
-  const time = num($('#calcTime').value);
+  const time = calcTimeHours();
   const filament = num($('#calcFilament').value);
   const failPct = num($('#calcFail').value);
   const watts = num($('#calcWatts').value);
@@ -1635,6 +1734,7 @@ async function saveCalcDefaults() {
     pack: num($('#calcPack').value),
     fail: num($('#calcFail').value),
     mult: num($('#calcMult').value),
+    ml: mlSettingsFromForm(),
   };
   const mat = $('#calcMat').value;
   if (mat === 'pla') settings.pla = num($('#calcFilament').value);
@@ -1663,7 +1763,7 @@ function orderFromCalc() {
   const v = calcValues();
   const name = ($('#c_name_piece').value || '').trim() || 'Peça personalizada';
   const mat = $('#calcMat').options[$('#calcMat').selectedIndex].text;
-  const notes = `Calculado no painel — ${v.weight} g, ${v.time} h, ${mat}. Custo ${money(v.cost)} · preço ${money(v.priceTotal)} · margem ${v.margin.toFixed(0)}%.`;
+  const notes = `Calculado no painel — ${v.weight} g, ${formatDuration(v.time)}, ${mat}. Custo ${money(v.cost)} · preço ${money(v.priceTotal)} · margem ${v.margin.toFixed(0)}%.`;
   closeOrderModal();
   openOrderForm(null, { item: { name, qty: v.qty, price: v.priceUnit }, notes });
   showStatus('Pedido aberto com o preço calculado. Preencha o cliente e salve.', 'ok');
@@ -1671,7 +1771,7 @@ function orderFromCalc() {
 window.orderFromCalc = orderFromCalc;
 
 function bindCalc() {
-  const ids = ['calcMat', 'calcFilament', 'calcWeight', 'calcTime', 'calcQty', 'calcFail',
+  const ids = ['calcMat', 'calcFilament', 'calcWeight', 'calcTimeH', 'calcTimeM', 'calcTimeS', 'calcQty', 'calcFail',
     'calcWatts', 'calcTariff', 'calcDep', 'calcLaborMin', 'calcLaborRate', 'calcPack',
     'calcModel', 'calcOther', 'calcMult', 'calcRound'];
   ids.forEach(id => {
@@ -1684,6 +1784,226 @@ function bindCalc() {
   ['#calcWatts', '#calcTariff', '#calcDep', '#calcLaborRate', '#calcPack', '#calcFail', '#calcMult']
     .forEach(sel => $(sel)?.addEventListener('input', syncSettingsFromCalc));
 }
+
+/* ------------------------ CALCULADORA MERCADO LIVRE ----------------------- */
+/* Taxas de referência (2025): anúncio Clássico ~12%, Premium ~19%; abaixo de
+   R$ 79 existe taxa fixa por faixa (e 50% do valor abaixo de R$ 12,50).
+   Tudo é editável — o Mercado Livre muda as regras por categoria e campanha. */
+const DEFAULT_ML_SETTINGS = {
+  adType: '12', commission: 12, fixedMode: 'auto', fixedFee: 0,
+  tax: 0, margin: 20, rounding: 'none',
+};
+let mlLastSuggested = null;
+
+function mlConfig() {
+  const ml = { ...DEFAULT_ML_SETTINGS, ...(settings.ml || {}) };
+  return {
+    cost: Math.max(0, num($('#mlCost')?.value)),
+    shipping: Math.max(0, num($('#mlShipping')?.value)),
+    commissionPct: Math.max(0, num($('#mlCommission')?.value)),
+    taxPct: Math.max(0, num($('#mlTax')?.value)),
+    marginPct: Math.max(0, num($('#mlMargin')?.value)),
+    fixedMode: $('#mlFixedMode')?.value || ml.fixedMode || 'auto',
+    manualFixed: Math.max(0, num($('#mlFixedFee')?.value)),
+    rounding: $('#mlRound')?.value || 'none',
+  };
+}
+
+/** Taxa fixa do ML conforme o preço de venda */
+function mlFixedFeeFor(price, mode = 'auto', manual = 0) {
+  if (mode === 'none') return 0;
+  if (mode === 'manual') return Math.max(0, Number(manual) || 0);
+  const p = Math.max(0, Number(price) || 0);
+  if (p < 12.5) return p * 0.5;
+  if (p < 29) return 6.25;
+  if (p < 50) return 6.50;
+  if (p < 79) return 6.75;
+  return 0;
+}
+
+function mlFixedFeeText(price, cfg) {
+  if (cfg.fixedMode === 'none') return 'sem taxa fixa';
+  if (cfg.fixedMode === 'manual') return 'valor informado';
+  if (price < 12.5) return '50% do valor (abaixo de R$ 12,50)';
+  if (price < 79) return 'faixa até R$ 79';
+  return 'isenta acima de R$ 79';
+}
+
+function mlRoundPrice(value, mode) {
+  const p = Math.max(0, Number(value) || 0);
+  if (mode === 'up1') return Math.ceil(p);
+  if (mode === 'end90') {
+    const base = Math.floor(p);
+    const candidate = base + 0.9;
+    return candidate >= p ? candidate : base + 1.9;
+  }
+  return p;
+}
+
+/** Preço que sobra a margem desejada depois de todas as taxas */
+function mlSuggestedPrice(cfg) {
+  const c = cfg.commissionPct / 100;
+  const t = cfg.taxPct / 100;
+  const m = cfg.marginPct / 100;
+  const denom = 1 - c - t - m;
+  const baseCost = cfg.cost + cfg.shipping;
+  if (denom <= 0.01) return null;
+  let fixed = mlFixedFeeFor(Math.max(baseCost * 1.5, 20), cfg.fixedMode, cfg.manualFixed);
+  let price = 0;
+  for (let i = 0; i < 15; i++) {
+    price = (baseCost + fixed) / denom;
+    const nextFixed = mlFixedFeeFor(price, cfg.fixedMode, cfg.manualFixed);
+    if (Math.abs(nextFixed - fixed) < 0.005) { fixed = nextFixed; break; }
+    fixed = nextFixed;
+  }
+  return mlRoundPrice(price, cfg.rounding);
+}
+
+function mlBreakdown(price, cfg) {
+  const commission = price * cfg.commissionPct / 100;
+  const fixed = mlFixedFeeFor(price, cfg.fixedMode, cfg.manualFixed);
+  const tax = price * cfg.taxPct / 100;
+  const profit = price - cfg.cost - cfg.shipping - commission - fixed - tax;
+  return {
+    price, commission, fixed, tax,
+    profit, margin: price > 0 ? (profit / price) * 100 : 0,
+  };
+}
+
+function mlRows(b, cfg) {
+  return [
+    ['Preço de venda', b.price, true],
+    ['Custo da peça', -cfg.cost],
+    ['Frete pago por você', -cfg.shipping],
+    [`Comissão ML (${cfg.commissionPct.toLocaleString('pt-BR')}%)`, -b.commission],
+    [`Taxa fixa ML (${mlFixedFeeText(b.price, cfg)})`, -b.fixed],
+    [`Impostos / outros (${cfg.taxPct.toLocaleString('pt-BR')}%)`, -b.tax],
+    ['Lucro líquido', b.profit, true],
+  ];
+}
+
+function mlRowsHtml(rows) {
+  return rows.map(([label, value, strong]) => `<div class="ml-row${strong ? ' strong' : ''}">
+      <span>${label}</span>
+      <span class="${value < 0 ? 'neg' : strong ? 'pos' : ''}">${money(value)}</span>
+    </div>`).join('');
+}
+
+function recalcML() {
+  const host = $('#mlResult');
+  if (!host) return;
+  const cfg = mlConfig();
+  const suggested = mlSuggestedPrice(cfg);
+  const checkPrice = Math.max(0, num($('#mlPrice')?.value));
+  mlLastSuggested = suggested;
+
+  if (suggested === null || !Number.isFinite(suggested)) {
+    mlLastSuggested = null;
+    host.innerHTML = `<div class="ml-alert">Comissão + impostos + margem passam de 100%. Diminua a margem desejada ou confira a comissão do anúncio.</div>`;
+    return;
+  }
+  const b = mlBreakdown(suggested, cfg);
+  let html = `
+    <div class="calc-total big ml-total">
+      <span class="lbl">Preço sugerido no ML</span>
+      <span class="val" id="mlSuggestedPrice">${money(suggested)}</span>
+    </div>
+    <div class="ml-break">${mlRowsHtml(mlRows(b, cfg))}
+      <div class="ml-row strong"><span>Margem líquida</span><span class="pos">${b.margin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</span></div>
+    </div>`;
+
+  if (checkPrice > 0) {
+    const c = mlBreakdown(checkPrice, cfg);
+    html += `
+      <div class="ml-check">
+        <h3>Conferindo ${money(checkPrice)}</h3>
+        <div class="ml-break">${mlRowsHtml(mlRows(c, cfg))}
+          <div class="ml-row strong"><span>Margem líquida</span><span class="${c.profit >= 0 ? 'pos' : 'neg'}">${c.margin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</span></div>
+        </div>
+      </div>`;
+  }
+  html += `<p class="calc-note" style="margin-top:14px;">Taxa fixa automática usa as faixas de referência para vendas abaixo de R$ 79: R$ 6,25 (até R$ 29), R$ 6,50 (até R$ 50) e R$ 6,75 (até R$ 79), além de 50% do valor abaixo de R$ 12,50. Confira as taxas da sua categoria no painel do Mercado Livre.</p>`;
+  host.innerHTML = html;
+}
+window.recalcML = recalcML;
+
+function syncMLFields() {
+  const mode = $('#mlFixedMode')?.value || 'auto';
+  const fee = $('#mlFixedFee');
+  if (fee) fee.disabled = mode !== 'manual';
+  recalcML();
+}
+window.syncMLFields = syncMLFields;
+
+function applyMLAdType() {
+  const type = $('#mlAdType')?.value;
+  if (type === '12') $('#mlCommission').value = 12;
+  if (type === '19') $('#mlCommission').value = 19;
+  recalcML();
+}
+window.applyMLAdType = applyMLAdType;
+
+function fillMLProducts() {
+  const sel = $('#mlProduct');
+  if (!sel) return;
+  const current = sel.value;
+  const list = products
+    .map(p => ({ p, cost: productMinCost(p) }))
+    .filter(x => x.cost !== null);
+  sel.innerHTML = '<option value="">Usar o custo digitado abaixo</option>' + list.map(({ p, cost }) =>
+    `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — custo ${money(cost)}</option>`).join('');
+  if (current && list.some(x => String(x.p.id) === current)) sel.value = current;
+  else sel.value = '';
+}
+
+function applyMLProductCost() {
+  const id = $('#mlProduct')?.value;
+  if (!id) { recalcML(); return; }
+  const p = products.find(x => String(x.id) === String(id));
+  const cost = productMinCost(p);
+  if (cost === null) { recalcML(); return; }
+  $('#mlCost').value = cost.toFixed(2);
+  if ($('#mlPrice')) $('#mlPrice').value = '';
+  recalcML();
+}
+window.applyMLProductCost = applyMLProductCost;
+
+function fillMLFromSettings() {
+  const ml = { ...DEFAULT_ML_SETTINGS, ...(settings.ml || {}) };
+  if ($('#mlAdType')) $('#mlAdType').value = ['12', '19', 'custom'].includes(String(ml.adType)) ? String(ml.adType) : '12';
+  if ($('#mlCommission')) $('#mlCommission').value = ml.commission;
+  if ($('#mlFixedMode')) $('#mlFixedMode').value = ['auto', 'none', 'manual'].includes(ml.fixedMode) ? ml.fixedMode : 'auto';
+  if ($('#mlFixedFee')) $('#mlFixedFee').value = ml.fixedFee;
+  if ($('#mlTax')) $('#mlTax').value = ml.tax;
+  if ($('#mlMargin')) $('#mlMargin').value = ml.margin;
+  if ($('#mlRound')) $('#mlRound').value = ['none', 'up1', 'end90'].includes(ml.rounding) ? ml.rounding : 'none';
+  syncMLFields();
+}
+
+function mlSettingsFromForm() {
+  return {
+    adType: $('#mlAdType')?.value || '12',
+    commission: num($('#mlCommission')?.value),
+    fixedMode: $('#mlFixedMode')?.value || 'auto',
+    fixedFee: num($('#mlFixedFee')?.value),
+    tax: num($('#mlTax')?.value),
+    margin: num($('#mlMargin')?.value),
+    rounding: $('#mlRound')?.value || 'none',
+  };
+}
+
+function orderFromML() {
+  if (!mlLastSuggested) { showStatus('Calcule um preço no Mercado Livre primeiro.', 'warn'); return; }
+  const picked = $('#mlProduct')?.value;
+  const p = picked ? products.find(x => String(x.id) === String(picked)) : null;
+  const name = p ? `${p.name} (anúncio Mercado Livre)` : 'Peça para Mercado Livre';
+  const cfg = mlConfig();
+  const notes = `Preço para Mercado Livre: ${money(mlLastSuggested)} · custo ${money(cfg.cost)} + frete ${money(cfg.shipping)} · comissão ${cfg.commissionPct}% · margem desejada ${cfg.marginPct}%.`;
+  closeOrderModal();
+  openOrderForm(null, { item: { name, qty: 1, price: mlLastSuggested }, notes, channel: 'Mercado Livre' });
+  showStatus('Pedido aberto com o preço do Mercado Livre. Preencha o cliente e salve.', 'ok');
+}
+window.orderFromML = orderFromML;
 
 function syncSettingsFromCalc() {
   const pairs = [
@@ -2120,31 +2440,64 @@ window.syncStockOpFields = syncStockOpFields;
 
 /* ------------------------- fim do estoque de produtos -------------------- */
 
+/* Custo de uma receita (filamento + energia + desgaste + falha + acabamento + embalagem),
+   sem o multiplicador. É a mesma conta usada no site e na calculadora. */
+function recipeUnitCost(recipe) {
+  if (!recipe) return null;
+  const hours = Number(recipe.hours || 0);
+  if (!(hours > 0)) return null;
+  const grams = recipe.grams || {};
+  const ids = Object.keys(grams);
+  if (!ids.length) return null;
+  let material = 0;
+  for (const fid of ids) {
+    const g = Number(grams[fid]);
+    const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
+    if (!f || !(g > 0)) return null;
+    material += (g / 1000) * pricePerKg(f);
+  }
+  const energy = (Number(settings.watts ?? 120) / 1000) * Number(settings.tariff ?? .95) * hours;
+  const wear = Number(settings.dep ?? .4) * hours;
+  const fail = (material + energy + wear) * Number(settings.fail ?? 10) / 100;
+  const labor = Number(recipe.laborMinutes || 0) / 60 * Number(settings.labor ?? 40);
+  return material + energy + wear + fail + labor + Number(settings.pack ?? 2.5);
+}
+
+function productRecipeCosts(p) {
+  const conf = p?.productConfiguration;
+  if (!conf?.enabled) return [];
+  return Object.values(conf.recipes || {}).map(recipeUnitCost).filter(v => v !== null);
+}
+
+/** Menor custo de receita do produto (null quando não há receita completa) */
+function productMinCost(p) {
+  const costs = productRecipeCosts(p);
+  return costs.length ? Math.min(...costs) : null;
+}
+
 function productAdminPriceLabel(p) {
   const conf = p.productConfiguration;
   if (!conf?.enabled) return money(p.price);
-  const prices = [];
-  Object.values(conf.recipes || {}).forEach(recipe => {
-    let material = 0, valid = true;
-    Object.entries(recipe.grams || {}).forEach(([fid, grams]) => {
-      const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
-      if (!f || !(Number(grams) > 0)) { valid = false; return; }
-      material += Number(grams) / 1000 * pricePerKg(f);
-    });
-    const hours = Number(recipe.hours || 0);
-    if (!valid || hours <= 0) return;
-    const energy = (Number(settings.watts ?? 120) / 1000) * Number(settings.tariff ?? .95) * hours;
-    const wear = Number(settings.dep ?? .4) * hours;
-    const fail = (material + energy + wear) * Number(settings.fail ?? 10) / 100;
-    const labor = Number(recipe.laborMinutes || 0) / 60 * Number(settings.labor ?? 40);
-    const cost = material + energy + wear + fail + labor + Number(settings.pack ?? 2.5);
-    prices.push(cost * Math.max(1, Number(settings.mult ?? 3)));
-  });
-  return prices.length ? `A partir de ${money(Math.min(...prices))}` : 'Receita incompleta';
+  const costs = productRecipeCosts(p);
+  return costs.length
+    ? `A partir de ${money(Math.min(...costs) * Math.max(1, Number(settings.mult ?? 3)))}`
+    : 'Receita incompleta';
+}
+
+/** Nomes dos arquivos de impressão salvos no produto (para reimprimir) */
+function productFilesList(p) {
+  const files = p?.productConfiguration?.files || {};
+  return [...new Set(Object.values(files).map(f => String(f || '').trim()).filter(Boolean))];
+}
+
+/** Rótulo de um rolo: "Preto · PLA" */
+function rollLabel(f) {
+  return `${f?.color || 'Sem cor'} · ${f?.material || 'PLA'}`;
 }
 
 function renderTable() {
   const tbody = $('#productTable');
+  fillMLProducts();
   const filterEl = $('#productFilter');
   const filter = filterEl ? filterEl.value : 'todos';
 
@@ -2169,11 +2522,13 @@ function renderTable() {
 
   tbody.innerHTML = list.map(p => {
     const ativo = p.active !== false;
+    const files = productFilesList(p);
     return `
     <tr class="${ativo ? '' : 'inactive'}">
       <td>
         <div class="strong">${escapeHtml(p.name)}</div>
         <div class="muted">${escapeHtml((p.description || '').slice(0, 64))}${(p.description || '').length > 64 ? '…' : ''}</div>
+        ${files.length ? `<div class="product-file-tag" title="Arquivo para reimprimir">📄 ${escapeHtml(files.join(' · '))}</div>` : ''}
       </td>
       <td>${escapeHtml(categoryLabel(p.category))}</td>
       <td>${p.type === 'stock' ? 'Em estoque' : p.type === 'custom' ? 'Personalizado' : 'Sob encomenda'}</td>
@@ -2274,7 +2629,18 @@ function toggleProductConfig() {
   if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = on ? 'none' : '';
   if (on && !$('#productModelEditor')?.children.length) {
     addProductModel({ name: 'Modelo principal' });
-    addProductCombo({ label: 'Combinação fixa' });
+    // produto antigo com cores já marcadas? já abre no modo "cliente escolhe a cor"
+    const previous = editingId ? products.find(x => String(x.id) === String(editingId)) : null;
+    const oldColors = (previous?.filamentOptions || []).map(Number).filter(Boolean);
+    if (oldColors.length) {
+      $('#f_comboMode').value = 'color';
+      oldColors.forEach(fid => {
+        const f = filaments.find(x => Number(x.dbId ?? x.id) === fid);
+        addProductCombo({ label: f ? rollLabel(f) : '', filamentIds: [fid] });
+      });
+    } else {
+      addProductCombo({ label: '', filamentIds: [] });
+    }
   }
   if (on) handleComboModeChange();
 }
@@ -2314,29 +2680,112 @@ async function uploadModelPhoto(event) {
 window.uploadModelPhoto = uploadModelPhoto;
 
 function handleComboModeChange() {
-  const fixed = ($('#f_comboMode')?.value || 'fixed') === 'fixed';
+  const mode = $('#f_comboMode')?.value || 'fixed';
+  const fixed = mode === 'fixed';
   const rows = [...document.querySelectorAll('#productComboEditor .config-combo-row')];
-  rows.forEach((row, i) => { row.style.display = fixed && i > 0 ? 'none' : ''; });
+  rows.forEach((row, i) => {
+    row.style.display = fixed && i > 0 ? 'none' : '';
+    const colorField = row.querySelector('.combo-color-field');
+    const rolls = row.querySelector('.combo-rolls');
+    const label = row.querySelector('.combo-name-label');
+    if (colorField) colorField.style.display = mode === 'color' ? '' : 'none';
+    if (rolls) rolls.style.display = mode === 'color' ? 'none' : '';
+    if (label) label.textContent = mode === 'color' ? 'Nome da cor (aparece no site)' : 'Nome da combinação';
+    const select = row.querySelector('.combo-color-select');
+    if (mode === 'color') {
+      const checked = row.querySelector('[data-filament-id]:checked');
+      if (select && !select.value && checked) select.value = checked.dataset.filamentId;
+      if (select && !select.value) {
+        const first = [...select.options].find(o => o.value && !o.disabled);
+        if (first) select.value = first.value;
+      }
+      paintComboDot(row);
+      const name = row.querySelector('.combo-name');
+      const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(select?.value || 0));
+      if (name && f && !name.value.trim()) {
+        name.value = rollLabel(f);
+        row.dataset.autoLabel = name.value;
+      }
+    } else if (select && select.value) {
+      // ao voltar para combinações, mantém o rolo escolhido marcado
+      row.querySelectorAll('[data-filament-id]').forEach(cb => {
+        if (Number(cb.dataset.filamentId) === Number(select.value)) cb.checked = true;
+      });
+    }
+  });
   const add = $('#addProductComboButton');
-  if (add) add.style.display = fixed ? 'none' : '';
+  if (add) { add.style.display = fixed ? 'none' : ''; add.textContent = mode === 'color' ? '+ Cor' : '+ Combinação'; }
+  const title = $('#comboSectionTitle');
+  if (title) title.textContent = mode === 'color' ? 'Cores disponíveis (uma por peça)' : 'Combinações de filamento';
   refreshProductRecipes();
 }
 window.handleComboModeChange = handleComboModeChange;
 
+/** No modo "uma cor por peça", escolher o rolo já sugere o nome da cor no site */
+function paintComboDot(row) {
+  const dot = row?.querySelector('[data-color-dot]');
+  if (!dot) return;
+  const id = Number(row.querySelector('.combo-color-select')?.value || 0);
+  const f = filaments.find(x => Number(x.dbId ?? x.id) === id);
+  dot.style.background = f ? (safeColorCss(f.colorHex) || colorHex(f.color)) : 'transparent';
+}
+
+function onComboColorPick(select) {
+  const row = select.closest('.config-combo-row');
+  if (!row) return;
+  const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(select.value));
+  paintComboDot(row);
+  const name = row.querySelector('.combo-name');
+  if (f && name) {
+    const prevAuto = row.dataset.autoLabel || '';
+    if (!name.value.trim() || name.value.trim() === prevAuto) {
+      name.value = rollLabel(f);
+      row.dataset.autoLabel = name.value;
+    }
+  }
+  row.querySelectorAll('[data-filament-id]').forEach(cb => { cb.checked = Number(cb.dataset.filamentId) === Number(select.value); });
+  refreshProductRecipes();
+}
+window.onComboColorPick = onComboColorPick;
+
 function addProductCombo(combo = {}) {
   const id = combo.id || newOptionId('c');
   const chosen = new Set((combo.filamentIds || []).map(Number));
+  const firstChosen = [...chosen][0] || 0;
+  const mode = $('#f_comboMode')?.value || 'fixed';
   const row = document.createElement('div');
   row.className = 'config-combo-row';
   row.dataset.comboId = id;
-  row.innerHTML = `<div class="config-combo-head"><label class="fld"><span>Nome da combinação</span><input class="combo-name" value="${escapeHtml(combo.label || '')}" placeholder="Ex.: Preto + dourado" onchange="refreshProductRecipes()"></label><button type="button" class="rm" aria-label="Remover combinação" onclick="removeProductConfigRow(this)">×</button></div>
-    <div class="combo-rolls">${filaments.length ? filaments.map(f => {
+  if (combo.label) row.dataset.autoLabel = combo.label;
+  const rollOptions = filaments.map(f => {
+    const fid = Number(f.dbId ?? f.id);
+    const left = weightLeft(f);
+    const text = `${f.color || 'Sem cor'} · ${f.material || 'Outro'}${f.brand ? ' · ' + f.brand : ''}`;
+    return `<option value="${fid}" ${firstChosen === fid ? 'selected' : ''} ${left <= 0 && firstChosen !== fid ? 'disabled' : ''}>${escapeHtml(text)} — ${left > 0 ? `${left.toFixed(0)} g` : 'sem saldo'}</option>`;
+  }).join('');
+  row.innerHTML = `<div class="config-combo-head"><label class="fld"><span class="combo-name-label">${mode === 'color' ? 'Nome da cor (aparece no site)' : 'Nome da combinação'}</span><input class="combo-name" value="${escapeHtml(combo.label || '')}" placeholder="${mode === 'color' ? 'Ex.: Preto' : 'Ex.: Preto + dourado'}" onchange="refreshProductRecipes()"></label><button type="button" class="rm" aria-label="Remover opção" onclick="removeProductConfigRow(this)">×</button></div>
+    <label class="fld combo-color-field" style="${mode === 'color' ? '' : 'display:none;'}"><span>Rolo / cor desta opção</span><span class="combo-color-pick"><i class="swatch-dot" data-color-dot></i><select class="combo-color-select" onchange="onComboColorPick(this)"><option value="">Escolha o rolo…</option>${rollOptions}</select></span></label>
+    <div class="combo-rolls" style="${mode === 'color' ? 'display:none;' : ''}">${filaments.length ? filaments.map(f => {
       const fid = Number(f.dbId ?? f.id);
-      const left = Number(f.weightLeftG ?? (Number(f.weightTotalG||0)-Number(f.weightUsedG||0)));
-      const text = `${f.color || 'Sem cor'} · ${f.material || 'Outro'}${f.brand ? ' · '+f.brand : ''}`;
-      return `<label class="combo-roll"><input type="checkbox" data-filament-id="${fid}" ${chosen.has(fid)?'checked':''} ${left<=0&&!chosen.has(fid)?'disabled':''} onchange="refreshProductRecipes()"><span>${escapeHtml(text)}</span><small>${left>0?`${left.toFixed(0)} g`:'sem saldo'}</small></label>`;
+      const left = weightLeft(f);
+      const text = `${f.color || 'Sem cor'} · ${f.material || 'Outro'}${f.brand ? ' · ' + f.brand : ''}`;
+      return `<label class="combo-roll"><input type="checkbox" data-filament-id="${fid}" ${chosen.has(fid)?'checked':''} ${left<=0&&!chosen.has(fid)?'disabled':''} onchange="refreshProductRecipes()"><i class="swatch-dot" style="background:${safeColorCss(f.colorHex) || colorHex(f.color)}"></i><span>${escapeHtml(text)}</span><small>${left>0?`${left.toFixed(0)} g`:'sem saldo'}</small></label>`;
     }).join('') : '<small class="hint">Cadastre primeiro os rolos em Estoque de filamento.</small>'}</div>`;
   $('#productComboEditor').appendChild(row);
+  if (mode === 'color') {
+    const sel = row.querySelector('.combo-color-select');
+    if (sel && !sel.value) {
+      const first = [...sel.options].find(o => o.value && !o.disabled);
+      if (first) sel.value = first.value;
+    }
+    paintComboDot(row);
+    const name = row.querySelector('.combo-name');
+    const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(sel?.value || 0));
+    if (name && f && !name.value.trim()) {
+      name.value = rollLabel(f);
+      row.dataset.autoLabel = name.value;
+    }
+  }
   refreshProductRecipes();
 }
 window.addProductCombo = addProductCombo;
@@ -2356,11 +2805,20 @@ function readProductConfiguration() {
   const sizes = getProductSizeOptions().map(o => o.size);
   if (!sizes.length) sizes.push('Único');
   const mode = $('#f_comboMode')?.value || 'fixed';
-  let combos = [...document.querySelectorAll('#productComboEditor .config-combo-row')].map(row => ({
-    id: row.dataset.comboId,
-    label: row.querySelector('.combo-name')?.value.trim() || '',
-    filamentIds: [...row.querySelectorAll('[data-filament-id]:checked')].map(x => Number(x.dataset.filamentId)),
-  }));
+  let combos = [...document.querySelectorAll('#productComboEditor .config-combo-row')].map(row => {
+    const name = row.querySelector('.combo-name')?.value.trim() || '';
+    let filamentIds;
+    if (mode === 'color') {
+      const picked = Number(row.querySelector('.combo-color-select')?.value || 0);
+      filamentIds = picked ? [picked] : [];
+    } else {
+      filamentIds = [...row.querySelectorAll('[data-filament-id]:checked')].map(x => Number(x.dataset.filamentId));
+    }
+    const label = name || (mode === 'color' && filamentIds.length
+      ? rollLabel(filaments.find(f => Number(f.dbId ?? f.id) === filamentIds[0]))
+      : '');
+    return { id: row.dataset.comboId, label, filamentIds };
+  });
   if (mode === 'fixed') combos = combos.slice(0, 1);
   const recipes = {};
   document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
@@ -2368,64 +2826,105 @@ function readProductConfiguration() {
     card.querySelectorAll('[data-recipe-filament]').forEach(input => { grams[input.dataset.recipeFilament] = num(input.value); });
     recipes[card.dataset.recipeKey] = {
       grams,
-      hours: num(card.querySelector('[data-recipe-hours]')?.value),
+      hours: readRecipeHours(card),
       laborMinutes: num(card.querySelector('[data-recipe-labor]')?.value),
     };
   });
+  const files = {};
+  document.querySelectorAll('#productRecipeEditor .recipe-group').forEach(group => {
+    files[group.dataset.groupKey] = group.querySelector('[data-recipe-file]')?.value.trim() || '';
+  });
   return {
     enabled: !!$('#f_useConfig')?.checked,
-    mode, models, sizes, combos, recipes,
+    mode, models, sizes, combos, recipes, files,
     giftEnabled: !!$('#f_giftEnabled')?.checked,
     giftExtra: num($('#f_giftExtra')?.value),
   };
 }
 
+/** Horas decimais a partir dos campos h / min / seg de um cartão de receita */
+function readRecipeHours(card) {
+  const h = num(card.querySelector('[data-recipe-hours-h]')?.value);
+  const m = num(card.querySelector('[data-recipe-hours-m]')?.value);
+  const s = num(card.querySelector('[data-recipe-hours-s]')?.value);
+  return Math.round((h + m / 60 + s / 3600) * 10000) / 10000;
+}
+
+/* Durante loadProductConfiguration as receitas salvas ficam aqui para não se
+   perderem enquanto os editores de modelo/combinação são remontados. */
+let recipeSeed = null;
+
 function refreshProductRecipes() {
   const host = $('#productRecipeEditor');
   if (!host) return;
   const conf = readProductConfiguration();
-  const combos = conf.mode === 'fixed' ? conf.combos.slice(0,1) : conf.combos;
-  const rows = [];
-  conf.models.forEach(model => conf.sizes.forEach(size => combos.forEach(combo => {
-    const key = `${model.id}::${size}::${combo.id}`;
-    const old = conf.recipes[key] || {};
-    const grams = old.grams || {};
-    const spoolRows = combo.filamentIds.map(fid => {
-      const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
-      if (!f) return '';
-      return `<label class="recipe-filament-row"><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><span><input type="number" min="0.1" step="0.1" data-recipe-filament="${fid}" value="${grams[fid] ?? ''}" placeholder="g"> g</span></label>`;
+  const recipes = recipeSeed ? (recipeSeed.recipes || {}) : conf.recipes;
+  const files = recipeSeed ? (recipeSeed.files || {}) : conf.files;
+  const combos = conf.mode === 'fixed' ? conf.combos.slice(0, 1) : conf.combos;
+  const groups = [];
+  conf.models.forEach(model => conf.sizes.forEach(size => {
+    const groupKey = `${model.id}::${size}`;
+    const cards = combos.map(combo => {
+      const key = `${model.id}::${size}::${combo.id}`;
+      const old = recipes[key] || {};
+      const grams = old.grams || {};
+      const spoolRows = combo.filamentIds.map(fid => {
+        const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
+        if (!f) return '';
+        return `<label class="recipe-filament-row"><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><span><input type="number" min="0.1" step="0.1" inputmode="decimal" data-recipe-filament="${fid}" value="${grams[fid] ?? ''}" placeholder="g"> g</span></label>`;
+      }).join('');
+      const totalSeconds = Math.round(Number(old.hours || 0) * 3600);
+      const hh = Math.floor(totalSeconds / 3600);
+      const mm = Math.floor((totalSeconds % 3600) / 60);
+      const ss = totalSeconds % 60;
+      const hasHours = Number(old.hours || 0) > 0;
+      const comboTitle = combo.label || (conf.mode === 'color' ? 'Cor' : 'Combinação');
+      return `<div class="recipe-card" data-recipe-key="${escapeHtml(key)}">
+        <h4>${escapeHtml(comboTitle)}</h4>
+        ${spoolRows || '<small class="hint">Selecione ao menos um rolo nesta opção.</small>'}
+        <div class="recipe-timing">
+          <div class="recipe-time-field"><span>Tempo de impressão</span>
+            <div class="time-inputs small">
+              <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-h value="${hasHours ? hh : ''}" placeholder="0"><span>h</span></label>
+              <label><input type="number" min="0" max="59" step="1" inputmode="numeric" data-recipe-hours-m value="${hasHours ? mm : ''}" placeholder="0"><span>min</span></label>
+              <label><input type="number" min="0" max="59" step="1" inputmode="numeric" data-recipe-hours-s value="${hasHours ? ss : ''}" placeholder="0"><span>seg</span></label>
+            </div>
+          </div>
+          <label class="recipe-labor-field">Acabamento (min)<input type="number" min="0" step="1" inputmode="numeric" data-recipe-labor value="${old.laborMinutes ?? 0}" placeholder="0"></label>
+        </div>
+      </div>`;
     }).join('');
-    rows.push(`<div class="recipe-card" data-recipe-key="${escapeHtml(key)}"><h4>${escapeHtml(model.name)} · ${escapeHtml(size)} · ${escapeHtml(combo.label || 'Combinação')}</h4>
-      ${spoolRows || '<small class="hint">Selecione ao menos um rolo nesta combinação.</small>'}
-      <div class="recipe-timing"><label>Impressão (h)<input type="number" min="0.1" step="0.1" data-recipe-hours value="${old.hours ?? ''}" placeholder="ex.: 2.5"></label><label>Acabamento (min)<input type="number" min="0" step="1" data-recipe-labor value="${old.laborMinutes ?? 0}" placeholder="0"></label></div>
+    groups.push(`<div class="recipe-group" data-group-key="${escapeHtml(groupKey)}">
+      <div class="recipe-group-head">
+        <h4>${escapeHtml(model.name)} · ${escapeHtml(size)}</h4>
+        <label class="fld recipe-file"><span>Arquivo para reimprimir</span><input type="text" data-recipe-file value="${escapeHtml(files[groupKey] || '')}" placeholder="ex.: suporte_v2.3mf" maxlength="120"></label>
+      </div>
+      <div class="recipe-cards">${cards || '<p class="hint">Configure ao menos uma cor/combinação de filamento.</p>'}</div>
     </div>`);
-  })));
-  host.innerHTML = rows.length ? rows.join('') : '<p class="hint">Adicione um modelo, marque tamanhos (ou use Único) e configure as combinações de filamento.</p>';
+  }));
+  host.innerHTML = groups.length
+    ? groups.join('')
+    : '<p class="hint">Adicione um modelo, marque os tamanhos (ou use Único) e configure as cores/combinações de filamento.</p>';
 }
 window.refreshProductRecipes = refreshProductRecipes;
 
 function loadProductConfiguration(conf = {}) {
   $('#f_useConfig').checked = !!conf.enabled;
-  $('#f_comboMode').value = conf.mode === 'choices' ? 'choices' : 'fixed';
+  const mode = ['choices', 'color'].includes(conf.mode) ? conf.mode : 'fixed';
+  $('#f_comboMode').value = mode;
   $('#f_giftEnabled').checked = !!conf.giftEnabled;
   $('#f_giftExtra').value = Number(conf.giftExtra || 0);
   $('#productModelEditor').innerHTML = '';
   $('#productComboEditor').innerHTML = '';
-  (conf.models?.length ? conf.models : (conf.enabled ? [{name:'Modelo principal'}] : [])).forEach(m => addProductModel(m));
-  (conf.combos?.length ? conf.combos : (conf.enabled ? [{label:'Combinação fixa'}] : [])).forEach(c => addProductCombo(c));
-  handleComboModeChange();
+  recipeSeed = { recipes: conf.recipes || {}, files: conf.files || {} };
+  (conf.models?.length ? conf.models : (conf.enabled ? [{ name: 'Modelo principal' }] : [])).forEach(m => addProductModel(m));
+  (conf.combos?.length ? conf.combos : (conf.enabled ? [{ label: '', filamentIds: [] }] : [])).forEach(c => addProductCombo(c));
+  recipeSeed = null;
   $('#productConfigFields').style.display = conf.enabled ? 'block' : 'none';
   document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = !!conf.enabled; });
   if ($('#manualPriceField')) $('#manualPriceField').style.display = conf.enabled ? 'none' : '';
   if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = conf.enabled ? 'none' : '';
-  // As chamadas add... constroem receitas e preservam o rascunho atual; re-render com os dados carregados.
-  document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
-    const saved = conf.recipes?.[card.dataset.recipeKey];
-    if (!saved) return;
-    card.querySelectorAll('[data-recipe-filament]').forEach(input => { input.value = saved.grams?.[input.dataset.recipeFilament] ?? ''; });
-    card.querySelector('[data-recipe-hours]').value = saved.hours ?? '';
-    card.querySelector('[data-recipe-labor]').value = saved.laborMinutes ?? 0;
-  });
+  handleComboModeChange();
 }
 
 function newProduct() {
@@ -2561,12 +3060,16 @@ $('#productForm')?.addEventListener('submit', async (e) => {
   const productConfiguration = readProductConfiguration();
   if (!productConfiguration.enabled && sizeOptions.some(o => o.price <= 0)) { alert('Informe um preço maior que zero para cada tamanho marcado.'); return; }
   if (productConfiguration.enabled) {
+    const colorMode = productConfiguration.mode === 'color';
     const combosToCheck = productConfiguration.mode === 'fixed' ? productConfiguration.combos.slice(0, 1) : productConfiguration.combos;
     if (!productConfiguration.models.length) { alert('Adicione ao menos um modelo com nome.'); return; }
-    if (!combosToCheck.length) { alert('Adicione a combinação de filamento usada neste produto.'); return; }
+    if (!combosToCheck.length) { alert(colorMode ? 'Adicione ao menos uma cor com o rolo usado.' : 'Adicione a combinação de filamento usada neste produto.'); return; }
     for (const combo of combosToCheck) {
-      if (!combo.filamentIds.length) { alert(`Selecione ao menos um rolo para “${combo.label || 'a combinação'}”.`); return; }
-      if (productConfiguration.mode === 'choices' && !combo.label) { alert('Dê um nome a cada combinação de filamentos.'); return; }
+      if (!combo.filamentIds.length) {
+        alert(colorMode ? 'Escolha o rolo de cada cor.' : `Selecione ao menos um rolo para “${combo.label || 'a combinação'}”.`);
+        return;
+      }
+      if (!colorMode && productConfiguration.mode === 'choices' && !combo.label) { alert('Dê um nome a cada combinação de filamentos.'); return; }
       for (const model of productConfiguration.models) for (const size of productConfiguration.sizes) {
         const key = `${model.id}::${size}::${combo.id}`;
         const recipe = productConfiguration.recipes[key];
@@ -2702,7 +3205,7 @@ function backupAll() {
     version: 3,
     exportedAt: new Date().toISOString(),
     origem: Server.online ? 'servidor' : 'navegador',
-    products, orders, expenses, settings,
+    products, orders, expenses, settings, testimonials, testimonialsEnabled,
     config: currentConfig,
   };
   downloadFile(`backup-maker-mineiro-${todayISO()}.json`, JSON.stringify(data, null, 2), 'application/json');
@@ -2752,6 +3255,7 @@ function importBackup() {
           }
           if (data.settings) await Server.call('settings_save', { costs: data.settings });
           if (data.config) await Server.call('settings_save', { config: data.config });
+          if (Array.isArray(data.testimonials)) await Server.call('settings_save', { testimonials: data.testimonials, testimonialsEnabled: !!data.testimonialsEnabled });
           await loadAll();
           renderAll();
         } else {
@@ -2763,6 +3267,7 @@ function importBackup() {
           if (Array.isArray(data.expenses)) { expenses = data.expenses; saveLocalExpenses(); }
           if (data.settings) { settings = { ...DEFAULT_SETTINGS, ...data.settings }; saveLocalSettings(); }
           if (data.config) store.set(KEYS.config, JSON.stringify(data.config));
+          if (Array.isArray(data.testimonials)) { testimonials = data.testimonials; testimonialsEnabled = !!data.testimonialsEnabled; saveLocalTestimonials(); }
           stats = computeLocalStats();
           renderAll();
         }
@@ -2822,6 +3327,110 @@ function fillSelects() {
   syncFilamentFields();
 }
 
+function renderTestimonialsAdmin() {
+  const list = $('#testimonialsAdminList');
+  if (!list) return;
+  $('#testimonialsEnabled').checked = testimonialsEnabled;
+  if (!testimonials.length) {
+    list.innerHTML = '<div class="panel"><p>Ainda não há opiniões cadastradas. Quando tiver uma avaliação real e autorização do cliente, adicione-a aqui.</p></div>';
+    return;
+  }
+  list.innerHTML = testimonials.map(t => `
+    <article class="testimonial-admin-card ${t.active ? '' : 'inactive'}">
+      <div class="testimonial-admin-main">
+        <div class="testimonial-admin-stars">${'★'.repeat(Math.max(1,Math.min(5,Number(t.rating)||5)))}${'☆'.repeat(5-Math.max(1,Math.min(5,Number(t.rating)||5)))}</div>
+        <blockquote>“${escapeHtml(t.text)}”</blockquote>
+        <b>${escapeHtml(t.name)}</b>${t.role ? `<small>${escapeHtml(t.role)}</small>` : ''}
+        <span class="testimonial-state">${t.active ? 'Ativa' : 'Desativada'}${testimonialsEnabled && t.active ? ' · aparece no site' : ''}</span>
+      </div>
+      <div class="row-actions">
+        <button type="button" onclick="editTestimonial('${escapeHtml(t.id)}')">Editar</button>
+        <button type="button" onclick="toggleTestimonial('${escapeHtml(t.id)}')">${t.active ? 'Desativar' : 'Ativar'}</button>
+        <button type="button" class="del" onclick="deleteTestimonial('${escapeHtml(t.id)}')">Excluir</button>
+      </div>
+    </article>`).join('');
+}
+window.renderTestimonialsAdmin = renderTestimonialsAdmin;
+
+async function persistTestimonials() {
+  if (Server.online) {
+    const r = await Server.call('settings_save', { testimonials, testimonialsEnabled });
+    testimonials = Array.isArray(r.settings?.testimonials) ? r.settings.testimonials : testimonials;
+    testimonialsEnabled = !!r.settings?.testimonials_enabled;
+  } else saveLocalTestimonials();
+  renderTestimonialsAdmin();
+}
+
+async function setTestimonialsEnabled() {
+  const next = $('#testimonialsEnabled').checked;
+  if (next && !testimonials.some(t => t.active && t.name && t.text)) {
+    $('#testimonialsEnabled').checked = false;
+    showStatus('Adicione e ative ao menos uma opinião real antes de exibir a seção.', 'warn');
+    return;
+  }
+  const old = testimonialsEnabled;
+  testimonialsEnabled = next;
+  try { await persistTestimonials(); showStatus(next ? 'Seção de opiniões ativada no site.' : 'Seção de opiniões ocultada no site.', 'ok'); }
+  catch (e) { testimonialsEnabled = old; $('#testimonialsEnabled').checked = old; showStatus('Não foi possível salvar: ' + e.message, 'warn'); }
+}
+window.setTestimonialsEnabled = setTestimonialsEnabled;
+
+function newTestimonial() {
+  $('#testimonialForm').reset();
+  $('#t_id').value = '';
+  $('#t_rating').value = '5';
+  $('#t_active').checked = true;
+  $('#testimonialFormTitle').textContent = 'Nova opinião';
+  $('#testimonialFormCard').style.display = 'block';
+  $('#testimonialFormCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+window.newTestimonial = newTestimonial;
+function editTestimonial(id) {
+  const t = testimonials.find(x => String(x.id) === String(id));
+  if (!t) return;
+  $('#t_id').value = t.id;
+  $('#t_name').value = t.name || '';
+  $('#t_role').value = t.role || '';
+  $('#t_text').value = t.text || '';
+  $('#t_rating').value = String(t.rating || 5);
+  $('#t_active').checked = !!t.active;
+  $('#testimonialFormTitle').textContent = 'Editar opinião';
+  $('#testimonialFormCard').style.display = 'block';
+  $('#testimonialFormCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+window.editTestimonial = editTestimonial;
+function cancelTestimonialForm() { $('#testimonialFormCard').style.display = 'none'; }
+window.cancelTestimonialForm = cancelTestimonialForm;
+
+$('#testimonialForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = $('#t_id').value || `review-${Date.now()}`;
+  const item = { id, name: $('#t_name').value.trim(), role: $('#t_role').value.trim(), text: $('#t_text').value.trim(), rating: Number($('#t_rating').value)||5, active: $('#t_active').checked };
+  if (!item.name || !item.text) { alert('Preencha nome e opinião do cliente.'); return; }
+  const index = testimonials.findIndex(t => String(t.id) === String(id));
+  if (index >= 0) testimonials[index] = item; else testimonials.unshift(item);
+  try { await persistTestimonials(); cancelTestimonialForm(); showStatus('Opinião salva.', 'ok'); }
+  catch (err) { showStatus('Não foi possível salvar a opinião: ' + err.message, 'warn'); }
+});
+
+async function toggleTestimonial(id) {
+  const t = testimonials.find(x => String(x.id) === String(id));
+  if (!t) return;
+  t.active = !t.active;
+  try { await persistTestimonials(); showStatus(t.active ? 'Opinião ativada.' : 'Opinião desativada.', 'ok'); }
+  catch (e) { t.active = !t.active; renderTestimonialsAdmin(); showStatus('Não foi possível salvar: ' + e.message, 'warn'); }
+}
+window.toggleTestimonial = toggleTestimonial;
+async function deleteTestimonial(id) {
+  const t = testimonials.find(x => String(x.id) === String(id));
+  if (!t || !confirm(`Excluir a opinião de ${t.name}?`)) return;
+  const old = testimonials;
+  testimonials = testimonials.filter(x => String(x.id) !== String(id));
+  try { await persistTestimonials(); showStatus('Opinião excluída.', 'ok'); }
+  catch (e) { testimonials = old; renderTestimonialsAdmin(); showStatus('Não foi possível excluir: ' + e.message, 'warn'); }
+}
+window.deleteTestimonial = deleteTestimonial;
+
 function renderAll() {
   renderDashboard();
   renderOrders();
@@ -2830,10 +3439,14 @@ function renderAll() {
   fillFilamentPick();
   renderCategoryOptions();
   renderTable();
+  renderTestimonialsAdmin();
   loadConfigForm();
   loadSettingsForm();
   fillCalcFromSettings();
   recalc();
+  fillMLProducts();
+  fillMLFromSettings();
+  recalcML();
 }
 
 /* --------------------------------- Eventos -------------------------------- */
@@ -2893,6 +3506,17 @@ document.addEventListener('keydown', e => {
 
 bindCalc();
 
+// calculadora Mercado Livre
+['mlCost', 'mlCommission', 'mlFixedFee', 'mlShipping', 'mlTax', 'mlMargin', 'mlPrice'].forEach(id => {
+  const el = $('#' + id);
+  if (!el) return;
+  el.addEventListener('input', recalcML);
+  el.addEventListener('change', recalcML);
+});
+
+// cor do rolo: acompanha o nome enquanto digita
+$('#f_fil_color')?.addEventListener('input', syncFilamentHex);
+
 // campos de filamento no modal de gasto
 $('#e_category')?.addEventListener('change', syncFilamentFields);
 $('#e_weight')?.addEventListener('input', updateFilamentFieldsCalc);
@@ -2924,7 +3548,10 @@ async function loadSiteVersion() {
   loadSettingsForm();
   fillCalcFromSettings();
   fillFilamentPick();
+  fillMLProducts();
+  fillMLFromSettings();
   recalc();
+  recalcML();
 
   const logged = await detectMode();
   updateModeBadge();

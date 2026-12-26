@@ -46,9 +46,12 @@ try {
 
     $rollsById = [];
     if (mm_table_exists('filaments')) {
-        foreach (db()->query('SELECT id, material, color, brand, weight_total_g, weight_used_g, price_total FROM filaments WHERE weight_total_g > weight_used_g') as $roll) {
+        $hasHex = mm_column_exists('filaments', 'color_hex');
+        $hexCol = $hasHex ? 'color_hex' : "'' AS color_hex";
+        foreach (db()->query("SELECT id, material, color, brand, weight_total_g, weight_used_g, price_total, $hexCol FROM filaments WHERE weight_total_g > weight_used_g") as $roll) {
             $rollsById[(int)$roll['id']] = [
                 'id' => (int)$roll['id'], 'material' => $roll['material'], 'color' => $roll['color'],
+                'colorHex' => (string)($roll['color_hex'] ?? ''),
                 'brand' => $roll['brand'], 'weightLeftG' => round((float)$roll['weight_total_g'] - (float)$roll['weight_used_g'], 1),
                 'pricePerKg' => mm_price_per_kg((float)$roll['price_total'], (float)$roll['weight_total_g']),
             ];
@@ -91,14 +94,15 @@ try {
             foreach ($sourceIds as $filamentId) {
                 if (!isset($rollsById[$filamentId])) { $rolls = []; break; }
                 $fr = $rollsById[$filamentId];
-                $rolls[] = ['id' => $fr['id'], 'material' => $fr['material'], 'color' => $fr['color']];
+                $rolls[] = ['id' => $fr['id'], 'material' => $fr['material'], 'color' => $fr['color'], 'colorHex' => $fr['colorHex']];
             }
             if (!$rolls || count($rolls) !== count($sourceIds)) continue;
             $comboOut[] = ['id' => $combo['id'] ?? '', 'label' => $combo['label'] ?? '', 'filamentIds' => array_column($rolls, 'id'), 'filaments' => $rolls];
         }
+        $mode = in_array($conf['mode'] ?? 'fixed', ['choices', 'color'], true) ? $conf['mode'] : 'fixed';
         $publicConf = [
             'enabled' => !empty($conf['enabled']),
-            'mode' => ($conf['mode'] ?? 'fixed') === 'choices' ? 'choices' : 'fixed',
+            'mode' => $mode,
             'models' => array_map(fn($m) => ['id' => $m['id'] ?? '', 'name' => $m['name'] ?? '', 'image' => $m['image'] ?? ''], $conf['models'] ?? []),
             'sizes' => array_values($conf['sizes'] ?? []),
             'combos' => $comboOut,
@@ -127,7 +131,7 @@ try {
                     $roll = $rollsById[(int)$id] ?? null;
                     if (!$roll) return $out;
                     $key = mb_strtolower(trim($roll['material'] . '|' . $roll['color']));
-                    $out[$key] = ['material' => $roll['material'], 'color' => $roll['color']];
+                    $out[$key] = ['material' => $roll['material'], 'color' => $roll['color'], 'colorHex' => $roll['colorHex']];
                     return $out;
                 }, []
             )),
@@ -136,9 +140,15 @@ try {
     }, $rows);
 
 
+    $testimonialsEnabled = (bool)mm_setting_get('testimonials_enabled', false);
+    $testimonials = $testimonialsEnabled ? (mm_setting_get('testimonials', []) ?: []) : [];
+    $testimonials = array_values(array_filter($testimonials, fn($review) => is_array($review) && !empty($review['active']) && trim((string)($review['name'] ?? '')) !== '' && trim((string)($review['text'] ?? '')) !== ''));
+
     mm_json([
         'ok'         => true,
         'products'   => $products,
+        'testimonials' => $testimonials,
+        'testimonialsEnabled' => $testimonialsEnabled && count($testimonials) > 0,
         'categories' => mm_categories(),
         'config'     => $settings['config'] ?? null,
     ]);

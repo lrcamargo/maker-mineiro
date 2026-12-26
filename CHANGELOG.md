@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## 1.4.1 — 26/12/2026
+- Painel para cadastrar, editar, ativar/desativar e excluir opiniões reais de clientes.
+- Opiniões públicas desativadas por padrão; seção e links aparecem somente quando habilitados e há avaliações ativas.
+
+- Calculadora e receitas com tempo em horas, minutos e segundos (sem converter para decimal).
+- Tela do produto: tamanho vira cartão com preço por opção; cores mostram a cor real do rolo (coluna `color_hex`, schema 9).
+- Campo “Arquivo para reimprimir” por modelo/tamanho, visível na lista de produtos e na baixa por teste.
+- Novo modo “Cliente escolhe a cor”: preço automático também para produtos de uma cor, usando o custo de cada rolo.
+- Calculadora Mercado Livre com comissão, taxa fixa por faixa, frete, impostos e margem desejada.
+- Embalagem para presente passa a aparecer também nos produtos sem configuração avançada.
+
 ## 1.4.0 — 15/10/2026
 
 - Mostra a versão do site/painel no login e no rodapé do admin via `version.json`.

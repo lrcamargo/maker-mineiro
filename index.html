@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261020-11">
+  <link rel="stylesheet" href="css/styles.css?v=20261226-1">
 </head>
 <body>
 
@@ -37,7 +37,7 @@
       <nav class="nav" id="mainNav">
         <a href="#catalogo">Catálogo</a>
         <a href="#como-funciona">Como funciona</a>
-        <a href="#depoimentos">Depoimentos</a>
+
         <a href="#faq">FAQ</a>
         <a href="#contato">Contato</a>
         <a href="#contato" class="nav-cta">Orçamento</a>
@@ -205,44 +205,14 @@
       </div>
     </section>
 
-    <!-- =========================== DEPOIMENTOS ===========================
-         ⚠️ Exemplos de preenchimento: substitua por depoimentos REAIS
-         de clientes (com autorização) antes de publicar o site. -->
-    <section class="section section-soft" id="depoimentos">
+    <!-- =========================== OPINIÕES ============================= -->
+    <section class="section section-soft" id="depoimentos" hidden>
       <div class="container">
         <div class="section-head">
-          <span class="sec-label"><span class="num">§ 04</span> Depoimentos</span>
-          <h2>Quem já levou uma peça.</h2>
+          <span class="sec-label"><span class="num">§ 04</span> Opiniões de clientes</span>
+          <h2>O que dizem nossos clientes.</h2>
         </div>
-        <div class="testimonials">
-          <div class="testimonial">
-            <div class="stars">★★★★★</div>
-            <span class="quote-mark">“</span>
-            <p>Encomendei uma maquete do meu projeto e ficou incrível. Detalhes impecáveis, superou a expectativa.</p>
-            <div class="who">
-              <div class="avatar">AC</div>
-              <div><div class="name">Ana Costa</div><div class="role">Arquiteta</div></div>
-            </div>
-          </div>
-          <div class="testimonial">
-            <div class="stars">★★★★★</div>
-            <span class="quote-mark">“</span>
-            <p>Protótipo funcional entregue em 5 dias. Me ajudou a validar a ideia antes de investir em produção.</p>
-            <div class="who">
-              <div class="avatar">RL</div>
-              <div><div class="name">Rafael Lima</div><div class="role">Empreendedor</div></div>
-            </div>
-          </div>
-          <div class="testimonial">
-            <div class="stars">★★★★★</div>
-            <span class="quote-mark">“</span>
-            <p>Chaveiros personalizados para minha empresa ficaram perfeitos. Atendimento rápido e preço justo.</p>
-            <div class="who">
-              <div class="avatar">MS</div>
-              <div><div class="name">Mariana Souza</div><div class="role">Designer</div></div>
-            </div>
-          </div>
-        </div>
+        <div class="testimonials" id="publicTestimonials"></div>
       </div>
     </section>
 
@@ -370,7 +340,7 @@
           <ul>
             <li><a href="#catalogo">Catálogo</a></li>
             <li><a href="#como-funciona">Como funciona</a></li>
-            <li><a href="#depoimentos">Depoimentos</a></li>
+
             <li><a href="#faq">FAQ</a></li>
           </ul>
         </div>
@@ -429,14 +399,14 @@
         <div class="modal-specs" id="modalSpecs"></div>
         <div id="modalAdvancedOptions" class="product-config-options" style="display:none;">
           <div id="modalModelPick" class="variant-section" style="display:none;"><b>Modelo</b><div id="modalModelOptions" class="variant-chips"></div></div>
-          <div id="modalAdvancedSizePick" class="variant-section" style="display:none;"><b>Tamanho</b><div id="modalAdvancedSizeOptions" class="variant-chips"></div></div>
-          <div id="modalComboPick" class="variant-section" style="display:none;"><b>Combinação de cores</b><div id="modalComboOptions" class="combo-choice-grid"></div></div>
+          <div id="modalAdvancedSizePick" class="variant-section" style="display:none;"><b>Tamanho</b><div id="modalAdvancedSizeOptions" class="option-grid"></div></div>
+          <div id="modalComboPick" class="variant-section" style="display:none;"><b>Escolha a combinação de cores</b><div id="modalComboOptions" class="option-grid combo-grid"></div></div>
           <div id="modalFixedCombo" class="variant-section" style="display:none;"></div>
-          <div id="modalPackagingPick" class="variant-section" style="display:none;"><b>Embalagem</b><div class="variant-chips"><button type="button" class="variant-chip selected" data-packaging="normal" aria-pressed="true">Normal · incluída</button><button type="button" class="variant-chip" data-packaging="gift" aria-pressed="false">Para presente</button></div></div>
           <small id="modalPriceHint" class="hint">O valor acompanha as opções escolhidas.</small>
         </div>
         <div id="modalFilamentChoice" class="choice-panel" style="display:none;"><div class="choice-title">Escolha a cor <small>Filamentos disponíveis</small></div><div id="modalFilamentOptions" class="color-options" role="group" aria-label="Cores de impressão"></div></div>
-        <div id="modalSizeChoice" style="display:none;margin:14px 0;"><label class="fld"><span>Escolha o tamanho</span><select id="modalSizeSelect"></select></label></div>
+        <div id="modalSizeChoice" class="variant-section" style="display:none;"><b>Tamanho</b><div id="modalSizeOptions" class="option-grid"></div></div>
+        <div id="modalPackagingPick" class="variant-section" style="display:none;"><b>Embalagem</b><div class="variant-chips"><button type="button" class="variant-chip selected" data-packaging="normal" aria-pressed="true">Normal · incluída</button><button type="button" class="variant-chip" data-packaging="gift" aria-pressed="false">Para presente</button></div></div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
           <div class="product-price" id="modalPrice" style="font-size:1.5rem;"></div>
         </div>
@@ -450,8 +420,8 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="js/products.js?v=20261020-11"></script>
-  <script src="js/app.js?v=20261020-11"></script>
+  <script src="js/products.js?v=20261226-1"></script>
+  <script src="js/app.js?v=20261226-1"></script>
   <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
 </body>
 </html>

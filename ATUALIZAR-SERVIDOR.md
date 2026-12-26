@@ -1,17 +1,18 @@
-# Atualização Maker Mineiro — versão 1.4.0
+# Atualização Maker Mineiro — versão 1.4.1
 
 O pacote `Maker-Mineiro-atualizacao.zip` reúne as mudanças recentes. Envie o conteúdo extraído mantendo a estrutura de pastas.
 
 ## O que esta versão inclui
 
-- **Categorias de produtos:** crie, renomeie e remova categorias no botão Categorias da aba Produtos.
-- **Filamentos de 1000 g:** corrigido o passo do campo de peso para aceitar 1000 corretamente.
-- **Baixa por produto/teste:** em Estoque de filamento, selecione produto, modelo, tamanho, combinação e número de impressões. O painel usa a receita salva; se não houver, permite informar gramas por peça. O saldo não pode ficar negativo e os consumos ficam registrados no histórico.
-- **Preço automático:** produtos com configuração avançada usam gramas por rolo, tempo do fatiador e minutos de acabamento, aplicando os custos e o multiplicador padrão da calculadora.
-- **Embalagem:** pessoa pode marcar embalagem normal ou para presente nos produtos em que isso estiver habilitado; normal incluída, presente com adicional por produto.
-- **Cores em estoque:** combinações são feitas com rolos cadastrados; só combinações com saldo aparecem no site.
-- **Versão visível no admin:** `version.json` mostra a versão do site/painel; versão 1.4.0. Banco em schema 8.
-- Login do admin sem a indicação de onde a senha é configurada.
+- **Tempo em horas, minutos e segundos:** a calculadora e as receitas dos produtos aceitam `h`, `min` e `seg` separados — não precisa converter para decimal.
+- **Tela do produto mais clara:** o tamanho virou cartões com o preço de cada opção e as cores/combinações mostram o preço de cada escolha, atualizando conforme o modelo.
+- **Ícones de cor com a cor real:** cada rolo pode guardar uma cor própria (seletor de cor no formulário do rolo). Sem escolher, a cor é deduzida pelo nome. A coluna `color_hex` entra na migração do banco (schema 9).
+- **Arquivo para reimprimir:** campo por modelo/tamanho no cadastro avançado do produto. Aparece na lista de produtos e na baixa por teste.
+- **Preço automático também para uma cor por peça:** novo modo “Cliente escolhe a cor”. Cada cor é um rolo do estoque e o preço usa o custo daquele rolo. Produtos antigos com cores marcadas já abrem nesse modo ao ativar a configuração avançada.
+- **Calculadora Mercado Livre:** na aba Calculadora, calcula o preço sugerido com comissão (Clássico/Premium ou personalizada), taxa fixa por faixa (ou sem/valor informado), frete pago por você, impostos e margem líquida desejada; permite conferir um preço e abrir um pedido com canal Mercado Livre.
+- **Embalagem para presente** agora aparece também nos produtos sem configuração avançada.
+- **Categorias de produtos**, rolo de **1000 g**, **baixa por produto/teste** e histórico de filamento seguem como na 1.4.0.
+- Versão do painel: **v1.4.1** (`version.json`). Banco em **schema 9**. A migração é automática.
 
 ## Envio para a Hostinger
 
@@ -20,13 +21,17 @@ O pacote `Maker-Mineiro-atualizacao.zip` reúne as mudanças recentes. Envie o c
 3. Envie os arquivos e pastas para a raiz do site, substituindo os arquivos do pacote.
 4. **Preserve o `api/config.php` existente no servidor** — ele guarda as credenciais reais e não está no pacote.
 5. Abra o painel e o site; pressione **Ctrl + Shift + R**.
-6. Confirme o painel mostrando **v1.4.0**. A migração do banco para schema 8 é automática.
+6. Confirme o painel mostrando **v1.4.1**. A migração do banco para schema 9 é automática.
 
-## Preço automático e receitas
+## Como usar o preço automático
 
-No formulário do produto, ative **Configurar modelos, combinações e preço automático**. Adicione modelos, tamanhos e combinação(ões) de rolos. Depois informe os gramas por rolo, horas do fatiador e minutos de acabamento para cada opção. A calculadora aplica custo de filamento pelo preço/kg atual, energia, desgaste, falhas, acabamento, embalagem normal e multiplicador.
+No formulário do produto, ative **Configurar modelos, combinações e preço automático**:
 
-Para uma combinação fixa, deixe o modo **Combinação fixa**. Para permitir que o cliente escolha uma opção fechada (como preto+dourado ou branco+vermelho), selecione **Cliente escolhe uma combinação pronta** e cadastre cada combinação. Embalagem de presente é configurada separadamente por produto.
+- **Combinação fixa** — o cliente não escolhe a cor.
+- **Cliente escolhe uma combinação pronta** — cada opção pode ter vários rolos (ex.: preto + dourado).
+- **Cliente escolhe a cor (uma por peça)** — cada opção é um rolo só; o preço de cada cor sai do custo daquele rolo.
+
+Em seguida, para cada modelo/tamanho/opção, informe os gramas de cada rolo, o tempo do fatiador (h/min/seg) e o acabamento em minutos. No cabeçalho de cada modelo/tamanho fica o campo **Arquivo para reimprimir** (ex.: `suporte_v2.3mf`). O preço aplica custo de filamento pelo preço/kg atual, energia, desgaste, falhas, acabamento, embalagem normal e o multiplicador configurado.
 
 ## Segurança
 

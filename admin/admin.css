@@ -735,6 +735,14 @@ tr.inactive .strong { text-decoration: line-through; text-decoration-color: rgba
 .sh-after { text-align: right; }
 
 .app-version { display:block; margin-top:12px; color:var(--muted); text-align:center; font-family:var(--font-mono); font-size:.72rem; letter-spacing:.08em; }
+.testimonials-admin-list { display:grid; gap:10px; margin-top:14px; }
+.testimonial-admin-card { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:16px; border:1px solid var(--line); background:var(--paper-2); }
+.testimonial-admin-card.inactive { opacity:.65; }
+.testimonial-admin-main { flex:1; }
+.testimonial-admin-main blockquote { margin:8px 0; font-family:var(--font-display); font-size:1.08rem; }
+.testimonial-admin-main small,.testimonial-state { display:block; color:var(--muted); font-size:.78rem; margin-top:3px; }
+.testimonial-admin-stars { color:var(--terra); letter-spacing:.12em; }
+@media(max-width:650px) { .testimonial-admin-card { flex-direction:column; } }
 
 .product-photo-upload { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(110px, 190px); gap: 10px; align-items: center; padding: 12px; border: 1px dashed var(--line); background: var(--paper-2); }
 .photo-pick { display: flex; align-items: center; gap: 11px; cursor: pointer; min-height: 54px; }
@@ -817,3 +825,93 @@ tr.inactive .strong { text-decoration: line-through; text-decoration-color: rgba
 .sa-line { font-size: .86rem; }
 .sa-line.zero { color: var(--terra); }
 .sa-line.low { color: #8f6408; }
+
+/* ======================= v1.4.1: tempo, cor, receitas, ML ================ */
+/* Tempo em horas / minutos / segundos */
+.time-inputs { display: flex; gap: 8px; }
+.time-inputs > label {
+  flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0;
+  padding: 0 9px; border: 1.5px solid var(--line); background: #FFFDF7; border-radius: 2px;
+}
+.time-inputs > label:focus-within { border-color: var(--terra); box-shadow: 0 0 0 3px rgba(192, 67, 42, .12); }
+.time-inputs input, .fld .time-inputs input {
+  border: 0; background: transparent; box-shadow: none;
+  padding: 9px 0; width: 100%; min-width: 0;
+  font-variant-numeric: tabular-nums; text-align: right; outline: none;
+}
+.time-inputs input:focus, .fld .time-inputs input:focus { box-shadow: none; border-color: transparent; }
+.time-inputs label span {
+  font-family: var(--font-mono); font-size: 8px; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--muted); white-space: nowrap;
+}
+.time-inputs.small > label { padding: 0 6px; gap: 4px; }
+.time-inputs.small input { padding: 6px 0; width: 36px; font-size: .8rem; }
+.time-inputs.small label span { font-size: 7px; letter-spacing: .06em; }
+.recipe-time-field .time-inputs { flex-wrap: wrap; }
+
+/* Cor real do rolo */
+.color-field { display: flex; align-items: center; gap: 10px; }
+.color-field-swatch {
+  width: 38px; height: 38px; flex: 0 0 38px; border-radius: 50%;
+  border: 1px solid rgba(39, 42, 37, .22);
+}
+.color-field input[type=color] {
+  width: 56px; height: 38px; padding: 2px; cursor: pointer;
+  border: 1.5px solid var(--line); background: #FFFDF7; border-radius: 2px;
+}
+.color-field input[type=color]:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Arquivo para reimprimir */
+.product-file-tag {
+  margin-top: 4px; font-family: var(--font-mono); font-size: 8px;
+  letter-spacing: .04em; color: var(--terra); word-break: break-word;
+}
+.test-use-file { margin-top: 8px; font-size: .82rem; color: var(--ink); }
+
+/* Receitas agrupadas por modelo + tamanho */
+.recipe-group { margin: 12px 0; padding: 11px; border: 1px solid var(--line); background: var(--paper-2); }
+.recipe-group-head {
+  display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between;
+  gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+}
+.recipe-group-head h4 { margin: 0; font-size: .92rem; }
+.recipe-file { flex: 1 1 220px; max-width: 340px; }
+.recipe-file input { width: 100%; padding: 7px 8px; border: 1px solid var(--line); background: #fff; font-size: .82rem; }
+.recipe-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin-top: 9px; }
+.recipe-cards .recipe-card { margin: 0; padding: 10px; border: 1px solid var(--line); background: #fff; }
+.recipe-time-field { display: flex; flex-direction: column; gap: 4px; font-size: .77rem; }
+.recipe-labor-field { display: flex; align-items: center; gap: 6px; font-size: .77rem; }
+.combo-color-field select { width: 100%; max-width: 360px; }
+
+/* Calculadora Mercado Livre */
+.ml-panel { margin-top: 18px; }
+.ml-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 18px; align-items: start; }
+.ml-result {
+  position: sticky; top: 22px; background: var(--ink); color: rgba(242, 233, 216, .72);
+  border: 1.5px solid var(--ink); padding: 20px;
+}
+.ml-total { border-bottom: 1px solid rgba(242, 233, 216, .18); }
+.ml-break { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.ml-row { display: flex; justify-content: space-between; gap: 10px; font-size: .83rem; }
+.ml-row span:first-child { color: rgba(242, 233, 216, .55); }
+.ml-row span:last-child { font-family: var(--font-mono); font-size: 9.5px; color: rgba(242, 233, 216, .9); letter-spacing: .02em; }
+.ml-row.strong { border-top: 1px solid rgba(242, 233, 216, .18); padding-top: 7px; margin-top: 3px; }
+.ml-row .pos { color: #8FD3AE; }
+.ml-row .neg { color: #E9A48F; }
+.ml-check { margin-top: 16px; padding-top: 12px; border-top: 1px dashed rgba(242, 233, 216, .25); }
+.ml-check h3 {
+  margin: 0 0 6px; font-family: var(--font-mono); font-size: 8px;
+  letter-spacing: .16em; text-transform: uppercase; color: var(--mostarda);
+}
+.ml-alert {
+  border: 1px solid rgba(222, 160, 44, .5); background: rgba(222, 160, 44, .1);
+  color: var(--mostarda); padding: 12px; font-size: .84rem; line-height: 1.5;
+}
+@media (max-width: 900px) { .ml-grid { grid-template-columns: 1fr; } .ml-result { position: static; } }
+.swatch-dot {
+  flex: 0 0 15px; width: 15px; height: 15px; border-radius: 50%;
+  background: #C9BFA9; border: 1px solid rgba(39, 42, 37, .22);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .3);
+}
+.combo-color-pick { display: flex; align-items: center; gap: 8px; }
+.combo-color-pick select { flex: 1; max-width: 340px; }

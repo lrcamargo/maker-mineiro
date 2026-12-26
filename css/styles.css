@@ -1261,6 +1261,21 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 .combo-choice-label b,.combo-choice-label small { display:block; }
 .combo-choice-label b { font-size:.82rem; }
 .combo-choice-label small { font-size:.68rem; color:var(--muted); margin-top:2px; }
+/* cartões de opção (tamanho, cor e combinação) com preço visível */
+.option-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 8px; }
+.combo-grid { grid-template-columns: repeat(auto-fit,minmax(225px,1fr)); }
+.option-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.option-card:hover { border-color: var(--verde); transform: translateY(-1px); }
+.option-card.selected { border: 2px solid var(--terra); padding: 11px 12px; box-shadow: 0 0 0 2px rgba(170,79,53,.12); }
+.option-card-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.option-card.combo-card .option-card-main { flex: 1; }
+.option-card-main b { font-size: .86rem; line-height: 1.15; }
+.option-card-main small { font-size: .68rem; color: var(--muted); }
+.option-card-price { font-family: var(--font-display); font-size: 1rem; color: var(--terra); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.option-card:focus-visible { outline: 3px solid rgba(53,72,57,.3); outline-offset: 2px; }
+.option-dots { display: flex; min-width: 32px; }
+.option-dots .color-dot { width: 21px; height: 21px; flex: 0 0 21px; margin-left: -5px; }
+.option-dots .color-dot:first-child { margin-left: 0; }
 
 /* =============================== TOAST ================================== */
 .toast {

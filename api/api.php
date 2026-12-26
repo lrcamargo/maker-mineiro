@@ -196,6 +196,7 @@ function fetch_filaments(): array
             'dbId'         => (int)$r['id'],
             'material'     => $r['material'],
             'color'        => $r['color'],
+            'colorHex'     => (string)($r['color_hex'] ?? ''),
             'brand'        => $r['brand'],
             'weightTotalG' => $total,
             'weightUsedG'  => $used,
@@ -376,6 +377,8 @@ switch ($action) {
             'filaments' => fetch_filaments(),
             'categories' => mm_categories(),
             'settings'  => mm_settings_all(),
+            'testimonials' => mm_setting_get('testimonials', []),
+            'testimonialsEnabled' => (bool)mm_setting_get('testimonials_enabled', false),
             'stats'    => mm_stats(),
         ]);
         break;
@@ -716,21 +719,21 @@ switch ($action) {
 
         if ($dbId > 0) {
             db()->prepare(
-                'UPDATE filaments SET material=:material, color=:color, brand=:brand,
+                'UPDATE filaments SET material=:material, color=:color, color_hex=:hex, brand=:brand,
                  weight_total_g=:total, weight_used_g=:used, price_total=:price, notes=:notes
                  WHERE id=:id'
             )->execute([
-                ':material' => $f['material'], ':color' => $f['color'], ':brand' => $f['brand'],
+                ':material' => $f['material'], ':color' => $f['color'], ':hex' => $f['color_hex'], ':brand' => $f['brand'],
                 ':total' => $f['weight_total_g'],
                 ':used'  => min($f['weight_used_g'], $f['weight_total_g']),
                 ':price' => $f['price_total'], ':notes' => $f['notes'], ':id' => $dbId,
             ]);
         } else {
             db()->prepare(
-                'INSERT INTO filaments (material, color, brand, weight_total_g, weight_used_g, price_total, notes)
-                 VALUES (:material, :color, :brand, :total, :used, :price, :notes)'
+                'INSERT INTO filaments (material, color, color_hex, brand, weight_total_g, weight_used_g, price_total, notes)
+                 VALUES (:material, :color, :hex, :brand, :total, :used, :price, :notes)'
             )->execute([
-                ':material' => $f['material'], ':color' => $f['color'], ':brand' => $f['brand'],
+                ':material' => $f['material'], ':color' => $f['color'], ':hex' => $f['color_hex'], ':brand' => $f['brand'],
                 ':total' => $f['weight_total_g'],
                 ':used'  => min($f['weight_used_g'], $f['weight_total_g']),
                 ':price' => $f['price_total'], ':notes' => $f['notes'],
@@ -762,11 +765,12 @@ switch ($action) {
         if ($cor === '') mm_fail('Informe a cor do filamento.');
 
         db()->prepare(
-            'INSERT INTO filaments (material, color, brand, weight_total_g, weight_used_g, price_total, expense_id, notes)
-             VALUES (:material, :color, :brand, :total, 0, :price, :expense, :notes)'
+            'INSERT INTO filaments (material, color, color_hex, brand, weight_total_g, weight_used_g, price_total, expense_id, notes)
+             VALUES (:material, :color, :hex, :brand, :total, 0, :price, :expense, :notes)'
         )->execute([
             ':material' => trim((string)($in['material'] ?? 'PLA')) ?: 'PLA',
             ':color'    => $cor,
+            ':hex'      => mb_substr(trim((string)($in['colorHex'] ?? $in['color_hex'] ?? '')), 0, 120),
             ':brand'    => trim((string)($in['brand'] ?? '')),
             ':total'    => $peso,
             ':price'    => round((float)$exp['amount'], 2),
@@ -880,6 +884,27 @@ switch ($action) {
         }
         if (isset($in['costs']) && is_array($in['costs'])) {
             mm_setting('costs', $in['costs']);
+        }
+        if (isset($in['testimonials']) && is_array($in['testimonials'])) {
+            $reviews = [];
+            foreach ($in['testimonials'] as $review) {
+                if (!is_array($review)) continue;
+                $text = trim((string)($review['text'] ?? ''));
+                $name = trim((string)($review['name'] ?? ''));
+                if ($name === '' || $text === '') continue;
+                $reviews[] = [
+                    'id' => preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($review['id'] ?? bin2hex(random_bytes(5)))),
+                    'name' => mb_substr($name, 0, 100),
+                    'role' => mb_substr(trim((string)($review['role'] ?? '')), 0, 120),
+                    'text' => mb_substr($text, 0, 1200),
+                    'rating' => max(1, min(5, (int)($review['rating'] ?? 5))),
+                    'active' => !empty($review['active']),
+                ];
+            }
+            mm_setting('testimonials', $reviews);
+        }
+        if (array_key_exists('testimonialsEnabled', $in)) {
+            mm_setting('testimonials_enabled', (bool)$in['testimonialsEnabled']);
         }
         mm_json(['ok' => true, 'settings' => mm_settings_all()]);
         break;

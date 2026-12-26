@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/styles.css?v=20261020-11">
-  <link rel="stylesheet" href="admin.css?v=20261020-11">
+  <link rel="stylesheet" href="../css/styles.css?v=20261226-1">
+  <link rel="stylesheet" href="admin.css?v=20261226-1">
 </head>
 <body class="admin-body">
 
@@ -30,7 +30,7 @@
         <input type="password" id="loginPass" placeholder="Digite a senha" autocomplete="current-password">
       </label>
       <button class="btn btn-primary" type="submit">Entrar</button>
-      <small class="app-version">Maker Mineiro v1.4.0</small>
+      <small class="app-version">Maker Mineiro v1.4.1</small>
     </form>
   </div>
 
@@ -54,13 +54,14 @@
         <button data-view="estoque-produtos">Estoque de produtos</button>
         <button data-view="calculadora">Calculadora</button>
         <button data-view="produtos">Produtos</button>
+        <button data-view="depoimentos">Opiniões de clientes</button>
         <button data-view="ajustes">Ajustes</button>
       </nav>
 
       <div class="side-foot">
         <a href="../index.html" class="btn btn-ghost btn-sm">Ver o site</a>
         <button class="btn btn-ghost btn-sm" onclick="doLogout()">Sair</button>
-        <span class="ver app-version" title="Versão do site e do painel">Maker Mineiro v1.4.0</span>
+        <span class="ver app-version" title="Versão do site e do painel">Maker Mineiro v1.4.1</span>
       </div>
     </aside>
 
@@ -299,11 +300,15 @@
                   <input type="number" id="calcWeight" step="0.1" min="0" value="80">
                   <span class="help">O fatiador mostra esse número.</span>
                 </label>
-                <label class="fld">
-                  <span>Tempo de impressão (h)</span>
-                  <input type="number" id="calcTime" step="0.1" min="0" value="3">
-                  <span class="help">Também aparece no fatiador.</span>
-                </label>
+                <div class="fld full">
+                  <span>Tempo de impressão</span>
+                  <div class="time-inputs">
+                    <label><input type="number" id="calcTimeH" min="0" step="1" value="3" inputmode="numeric"><span>horas</span></label>
+                    <label><input type="number" id="calcTimeM" min="0" max="59" step="1" value="0" inputmode="numeric"><span>min</span></label>
+                    <label><input type="number" id="calcTimeS" min="0" max="59" step="1" value="0" inputmode="numeric"><span>seg</span></label>
+                  </div>
+                  <span class="help">Copie do fatiador como aparece: 2h 35min 20s.</span>
+                </div>
                 <label class="fld">
                   <span>Quantidade de peças</span>
                   <input type="number" id="calcQty" step="1" min="1" value="1">
@@ -406,6 +411,86 @@
             <p class="calc-note">O cálculo considera energia, desgaste da máquina, falhas, seu tempo e embalagem. Ajuste os números com o uso real: na primeira semana, compare com o que a balança e o fatiador mostraram.</p>
           </div>
         </div>
+
+        <!-- ----------------------- CALCULADORA MERCADO LIVRE ----------------------- -->
+        <div class="panel ml-panel" id="mlPanel">
+          <h2>Calculadora Mercado Livre</h2>
+          <p class="hint-block" style="margin-bottom:16px;">
+            Descubra por quanto anunciar para receber a margem que você quer, já descontando a comissão do
+            Mercado Livre, a taxa fixa, o frete que você paga e os impostos. As taxas mudam por categoria e
+            campanha — confira os valores no simulador do vendedor e ajuste os campos abaixo.
+          </p>
+          <div class="ml-grid">
+            <div class="calc-fields ml-fields">
+              <label class="fld full">
+                <span>Puxar o custo de um produto do catálogo (opcional)</span>
+                <select id="mlProduct" onchange="applyMLProductCost()">
+                  <option value="">Usar o custo digitado abaixo</option>
+                </select>
+                <span class="help">Usa o custo da receita (filamento, energia, desgaste, falha, acabamento e embalagem), sem o multiplicador.</span>
+              </label>
+              <label class="fld">
+                <span>Custo da peça (R$)</span>
+                <input type="number" id="mlCost" min="0" step="0.01" value="0">
+              </label>
+              <label class="fld">
+                <span>Tipo de anúncio</span>
+                <select id="mlAdType" onchange="applyMLAdType()">
+                  <option value="12">Clássico (comissão ~12%)</option>
+                  <option value="19">Premium (comissão ~19%)</option>
+                  <option value="custom">Personalizado</option>
+                </select>
+              </label>
+              <label class="fld">
+                <span>Comissão ML (%)</span>
+                <input type="number" id="mlCommission" min="0" max="60" step="0.1" value="12">
+              </label>
+              <label class="fld">
+                <span>Taxa fixa do ML</span>
+                <select id="mlFixedMode" onchange="syncMLFields()">
+                  <option value="auto">Automática (produtos até R$ 79)</option>
+                  <option value="none">Sem taxa fixa</option>
+                  <option value="manual">Informar valor</option>
+                </select>
+              </label>
+              <label class="fld">
+                <span>Taxa fixa (R$)</span>
+                <input type="number" id="mlFixedFee" min="0" step="0.01" value="0" disabled>
+              </label>
+              <label class="fld">
+                <span>Frete pago por você (R$)</span>
+                <input type="number" id="mlShipping" min="0" step="0.01" value="0">
+                <span class="help">Se você oferece frete grátis, use o custo médio do envio.</span>
+              </label>
+              <label class="fld">
+                <span>Impostos / outros (%)</span>
+                <input type="number" id="mlTax" min="0" max="60" step="0.1" value="0">
+              </label>
+              <label class="fld">
+                <span>Margem líquida desejada (%)</span>
+                <input type="number" id="mlMargin" min="0" max="90" step="1" value="20">
+                <span class="help">Sobre o preço final, depois de todas as taxas.</span>
+              </label>
+              <label class="fld">
+                <span>Preço para conferir (R$) — opcional</span>
+                <input type="number" id="mlPrice" min="0" step="0.01" placeholder="deixe vazio para só sugerir">
+              </label>
+              <label class="fld">
+                <span>Arredondar o preço sugerido</span>
+                <select id="mlRound" onchange="recalcML()">
+                  <option value="none">Sem arredondar</option>
+                  <option value="up1">Para cima (R$ 1)</option>
+                  <option value="end90">Terminar em ,90</option>
+                </select>
+              </label>
+            </div>
+            <div class="ml-result" id="mlResult"></div>
+          </div>
+          <div class="calc-actions" style="margin-top:14px;">
+            <button class="btn btn-primary" onclick="orderFromML()">Usar o preço sugerido em um pedido</button>
+            <button class="btn btn-ghost" onclick="saveCalcDefaults()">Salvar como padrão</button>
+          </div>
+        </div>
       </section>
 
       <!-- ---------------------------- PRODUTOS -------------------------- -->
@@ -500,16 +585,16 @@
                   <div id="productModelEditor"></div>
                 </div>
                 <div class="row">
-                  <label class="fld"><span>Como tratar as cores/filamentos</span><select id="f_comboMode" onchange="handleComboModeChange()"><option value="fixed">Combinação fixa (cliente não escolhe)</option><option value="choices">Cliente escolhe uma combinação pronta</option></select></label>
+                  <label class="fld"><span>Como tratar as cores/filamentos</span><select id="f_comboMode" onchange="handleComboModeChange()"><option value="fixed">Combinação fixa (cliente não escolhe)</option><option value="choices">Cliente escolhe uma combinação pronta</option><option value="color">Cliente escolhe a cor (uma cor por peça)</option></select></label>
                 </div>
                 <div class="config-section">
-                  <div class="config-section-head"><b>Combinações de filamento</b><button type="button" class="btn btn-ghost btn-sm" id="addProductComboButton" onclick="addProductCombo()">+ Combinação</button></div>
-                  <small class="hint">Cada combinação pode ter um ou mais rolos. Em modo fixo, use uma combinação.</small>
+                  <div class="config-section-head"><b id="comboSectionTitle">Combinações de filamento</b><button type="button" class="btn btn-ghost btn-sm" id="addProductComboButton" onclick="addProductCombo()">+ Combinação</button></div>
+                  <small class="hint" id="comboSectionHint">Cada combinação pode ter um ou mais rolos. Em modo fixo, use uma combinação. No modo “cliente escolhe a cor”, cada opção usa um rolo só.</small>
                   <div id="productComboEditor"></div>
                 </div>
                 <div class="config-section">
-                  <b>Receita de impressão por modelo/tamanho/combinação</b>
-                  <small class="hint">Copie os gramas e o tempo estimados pelo fatiador para cada combinação.</small>
+                  <b>Receita de impressão por modelo/tamanho/opção</b>
+                  <small class="hint">Copie os gramas e o tempo do fatiador (h, min e seg) para cada opção. O campo “Arquivo para reimprimir” aparece na lista de produtos e na baixa por teste.</small>
                   <div id="productRecipeEditor"></div>
                 </div>
               </div>
@@ -541,6 +626,31 @@
               <button type="button" class="btn btn-ghost" onclick="cancelForm()">Cancelar</button>
               <button type="submit" class="btn btn-primary">Salvar produto</button>
             </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- -------------------------- DEPOIMENTOS ------------------------- -->
+      <section class="view" id="view-depoimentos">
+        <div class="toolbar">
+          <label class="check"><input type="checkbox" id="testimonialsEnabled" onchange="setTestimonialsEnabled()"> Exibir opiniões no site</label>
+          <span class="spacer"></span>
+          <button class="btn btn-primary btn-sm" onclick="newTestimonial()">+ Adicionar opinião</button>
+        </div>
+        <p class="hint-block">Deixe desligado até ter opiniões reais. Publique somente comentários verdadeiros, com autorização do cliente.</p>
+        <div id="testimonialsAdminList" class="testimonials-admin-list"></div>
+        <div class="panel" id="testimonialFormCard" style="display:none;margin-top:18px;">
+          <h2 id="testimonialFormTitle">Nova opinião</h2>
+          <form id="testimonialForm" class="modal-form">
+            <input type="hidden" id="t_id">
+            <div class="row three">
+              <label class="fld"><span>Nome exibido</span><input id="t_name" maxlength="100" required placeholder="Ex.: Ana C."></label>
+              <label class="fld"><span>Contexto opcional</span><input id="t_role" maxlength="120" placeholder="Ex.: cliente de chaveiro personalizado"></label>
+              <label class="fld"><span>Nota</span><select id="t_rating"><option value="5">5 estrelas</option><option value="4">4 estrelas</option><option value="3">3 estrelas</option><option value="2">2 estrelas</option><option value="1">1 estrela</option></select></label>
+            </div>
+            <label class="fld"><span>Opinião do cliente</span><textarea id="t_text" maxlength="1200" required placeholder="Use as palavras reais do cliente, com autorização."></textarea></label>
+            <label class="check"><input type="checkbox" id="t_active" checked> Ativa (pode aparecer no site)</label>
+            <div class="modal-actions"><button type="button" class="btn btn-ghost" onclick="cancelTestimonialForm()">Cancelar</button><button type="submit" class="btn btn-primary">Salvar opinião</button></div>
           </form>
         </div>
       </section>
@@ -614,7 +724,7 @@
             <label class="fld"><span>Canal</span>
               <select id="o_channel">
                 <option>WhatsApp</option><option>Instagram</option><option>Formulário do site</option>
-                <option>Indicação</option><option>Boca a boca</option><option>Outro</option>
+                <option>Indicação</option><option>Boca a boca</option><option>Mercado Livre</option><option>Outro</option>
               </select>
             </label>
             <label class="fld"><span>Status</span>
@@ -683,6 +793,16 @@
             <label class="fld"><span>Peso total (g)</span><input type="number" id="f_fil_weight" min="1" step="1" required placeholder="1000"></label>
           </div>
           <div class="row">
+            <label class="fld"><span>Ícone de cor no site</span>
+              <div class="color-field">
+                <span id="f_fil_hexPreview" class="roll-swatch color-field-swatch"></span>
+                <input type="color" id="f_fil_hex" value="#c9bfa9" oninput="syncFilamentHex()">
+              </div>
+              <span class="help" id="f_fil_hexHint">Calculada pelo nome da cor. Desmarque para escolher outra.</span>
+            </label>
+            <label class="check" style="align-self:end;padding-bottom:10px;"><input type="checkbox" id="f_fil_autohex" checked onchange="syncFilamentHex()"> Usar a cor automática pelo nome</label>
+          </div>
+          <div class="row">
             <label class="fld"><span>Valor pago (R$)</span><input type="number" id="f_fil_price" min="0" step="0.01" placeholder="120,00"></label>
             <label class="fld"><span>Marca / fornecedor</span><input type="text" id="f_fil_brand" placeholder="Opcional"></label>
           </div>
@@ -708,7 +828,7 @@
           <div id="ptuVariantFields" class="row three" style="display:none">
             <label class="fld" id="ptuModelWrap"><span>Modelo</span><select id="ptuModel" onchange="renderTestUseOptions()"></select></label>
             <label class="fld" id="ptuSizeWrap"><span>Tamanho</span><select id="ptuSize" onchange="renderTestUseOptions()"></select></label>
-            <label class="fld" id="ptuComboWrap"><span>Combinação</span><select id="ptuCombo" onchange="renderTestUseOptions()"></select></label>
+            <label class="fld" id="ptuComboWrap"><span id="ptuComboLabel">Combinação</span><select id="ptuCombo" onchange="renderTestUseOptions()"></select></label>
           </div>
           <label class="fld"><span>Quantidade de impressões</span><input type="number" id="ptuPrints" min="1" step="1" value="1" required oninput="renderTestUsePreview()"></label>
           <div id="ptuRecipeSummary" class="test-use-summary"></div>
@@ -868,7 +988,7 @@
     </div>
   </div>
 
-  <script src="../js/products.js?v=20261020-11"></script>
-  <script src="admin.js?v=20261020-11"></script>
+  <script src="../js/products.js?v=20261226-1"></script>
+  <script src="admin.js?v=20261226-1"></script>
 </body>
 </html>

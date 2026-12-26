@@ -27,15 +27,43 @@ const $ = (sel, ctx = document) => ctx.querySelector(sel);
 const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
 const fmt = (n) => STORE_CONFIG.currency + ' ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 const safeText = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function filamentSwatch(color) {
-  const name = String(color || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const swatches = [
-    ['branco','#f7f3ea'],['preto','#292a27'],['cinza','#858783'],['prata','#b8b9b5'],
-    ['vermelho','#b94b3c'],['laranja','#dc7742'],['amarelo','#e3bd58'],['verde','#698264'],
-    ['azul','#587b9a'],['roxo','#85719b'],['rosa','#d58c9c'],['marrom','#795744'],
-    ['natural','#d6c4a2'],['transparente','#e7eee8'],['dourado','#c09a51'],['gold','#c09a51'],
-  ];
-  return swatches.find(([key]) => name.includes(key))?.[1] || '#a65a40';
+const SWATCH_HEX = {
+  preto: '#1A1613', branco: '#F6F1E4', 'branco gelo': '#F1EEE5', cinza: '#8A8378',
+  'cinza claro': '#BAB5AD', 'cinza escuro': '#55524C', prata: '#B9BCC0',
+  vermelho: '#B3241B', vinho: '#6E1B2A', bordo: '#641D2C', laranja: '#D9631F',
+  amarelo: '#E0B325', dourado: '#C79A2E', gold: '#C79A2E', verde: '#2A6B4A',
+  'verde claro': '#63A97F', 'verde escuro': '#1F4D36', 'verde agua': '#6FC3B5',
+  azul: '#245A8D', 'azul claro': '#7FAFD4', 'azul escuro': '#173F63',
+  turquesa: '#2AA6A0', ciano: '#22A8C4', roxo: '#5B3E7A', lilas: '#B49BD1',
+  violeta: '#6C4FA1', rosa: '#C86A8A', 'rosa claro': '#E7B3C4', 'rosa choque': '#E4368F',
+  marrom: '#6B4A2F', bege: '#D8C6A5', creme: '#EFE6D2', transparente: '#DCE3E1',
+  natural: '#E8DFC9', madeira: '#C09A6B', terracota: '#B45B3E',
+};
+const SWATCH_ENTRIES = Object.entries(SWATCH_HEX).sort((a, b) => b[0].length - a[0].length);
+// só deixa passar valores de cor seguros para ir dentro de um style
+function safeCssColor(value) {
+  const v = String(value || '').replace(/[^#0-9a-zA-Z(),.% -]/g, '').trim();
+  return (v.startsWith('#') || v.startsWith('linear-gradient(')) ? v : '';
+}
+// cor guardada no rolo tem prioridade; senão, deduz pelo nome (aceita "preto e dourado")
+function filamentSwatch(color, hex) {
+  const saved = safeCssColor(hex);
+  if (saved) return saved;
+  const name = String(color || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  if (!name) return '#C9BFA9';
+  if (SWATCH_HEX[name]) return SWATCH_HEX[name];
+  const found = [];
+  let rest = name;
+  for (const [key, value] of SWATCH_ENTRIES) {
+    if (rest.includes(key)) {
+      found.push(value);
+      rest = rest.replace(key, ' ');
+      if (found.length === 2) break;
+    }
+  }
+  if (found.length === 1) return found[0];
+  if (found.length >= 2) return `linear-gradient(135deg, ${found[0]} 0 50%, ${found[1]} 50% 100%)`;
+  return '#C9BFA9';
 }
 
 function toast(msg) {
@@ -161,6 +189,16 @@ function openProduct(id) {
   ).join('');
 
   const conf = p.productConfiguration || {};
+  const giftPick = $('#modalPackagingPick');
+  giftPick.style.display = conf.giftEnabled ? 'block' : 'none';
+  const paintGift = (isGift) => {
+    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
+      const active = (btn.dataset.packaging === 'gift') === isGift;
+      btn.classList.toggle('selected', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  };
+
   if (conf.enabled) {
     $('#modalAdvancedOptions').style.display = 'block';
     $('#modalFilamentChoice').style.display = 'none';
@@ -168,113 +206,167 @@ function openProduct(id) {
     const models = conf.models?.length ? conf.models : [{ id: 'main', name: 'Modelo principal', image: '' }];
     const sizes = conf.sizes?.length ? conf.sizes : ['Único'];
     const combos = conf.combos?.length ? conf.combos : [];
+    const mode = conf.mode === 'choices' ? 'choices' : conf.mode === 'color' ? 'color' : 'fixed';
     let modelIndex = 0, sizeIndex = 0, comboIndex = 0, isGift = false;
-    const modalImage = () => {
-      const src = models[modelIndex]?.image || p.image;
-      $('#modalImg').innerHTML = src ? `<img src="${src}" alt="${safeText(models[modelIndex]?.name || p.name)}">` : `<div class="placeholder">sem foto · sob encomenda</div>`;
-    };
+
     const modelWrap = $('#modalModelOptions');
     const modelPick = $('#modalModelPick');
-    modelPick.style.display = models.length > 1 ? 'block' : 'none';
-    modelWrap.innerHTML = models.map((m,i) => `<button type="button" class="variant-chip ${i===0?'selected':''}" data-model-index="${i}" aria-pressed="${i===0}">${safeText(m.name)}</button>`).join('');
     const sizeWrap = $('#modalAdvancedSizeOptions');
     const sizePick = $('#modalAdvancedSizePick');
-    sizePick.style.display = sizes.length > 1 || sizes[0] !== 'Único' ? 'block' : 'none';
-    sizeWrap.innerHTML = sizes.map((label,i) => `<button type="button" class="variant-chip ${i===0?'selected':''}" data-size-index="${i}" aria-pressed="${i===0}">${safeText(label)}</button>`).join('');
     const comboWrap = $('#modalComboOptions');
     const comboPick = $('#modalComboPick');
     const fixedWrap = $('#modalFixedCombo');
-    if (conf.mode === 'choices') {
-      comboPick.style.display = 'block'; fixedWrap.style.display = 'none';
-      comboWrap.innerHTML = combos.map((c,i) => `<button type="button" class="combo-choice ${i===0?'selected':''}" data-combo-index="${i}" aria-pressed="${i===0}"><span class="combo-dots">${(c.filaments||[]).map(f=>`<span class="color-dot" style="--swatch:${filamentSwatch(f.color)}"></span>`).join('')}</span><span class="combo-choice-label"><b>${safeText(c.label)}</b><small>${(c.filaments||[]).map(f=>safeText(`${f.color} ${f.material}`)).join(' + ')}</small></span></button>`).join('');
-    } else {
+
+    modelPick.style.display = models.length > 1 ? 'block' : 'none';
+    sizePick.style.display = sizes.length > 1 || sizes[0] !== 'Único' ? 'block' : 'none';
+    if (mode === 'fixed') {
       comboPick.style.display = 'none';
-      const fixed = combos[0];
-      fixedWrap.style.display = fixed ? 'block' : 'none';
-      fixedWrap.innerHTML = fixed ? `<b>Filamentos desta peça</b><div class="fixed-combo-label">${(fixed.filaments||[]).map(f=>`<span><i class="color-dot" style="--swatch:${filamentSwatch(f.color)}"></i>${safeText(f.color)} · ${safeText(f.material)}</span>`).join('')}</div>` : '';
+      fixedWrap.style.display = combos[0] ? 'block' : 'none';
+    } else {
+      comboPick.style.display = combos.length ? 'block' : 'none';
+      fixedWrap.style.display = 'none';
+      const comboTitle = comboPick.querySelector('b');
+      if (comboTitle) {
+        comboTitle.textContent = mode === 'color'
+          ? 'Escolha a cor'
+          : (combos.length > 1 ? 'Escolha a combinação de cores' : 'Cores desta peça');
+      }
     }
-    const giftPick = $('#modalPackagingPick');
-    giftPick.style.display = conf.giftEnabled ? 'block' : 'none';
-    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
-      btn.classList.toggle('selected', btn.dataset.packaging === 'normal');
-      btn.setAttribute('aria-pressed', String(btn.dataset.packaging === 'normal'));
-      btn.onclick = () => {
-        isGift = btn.dataset.packaging === 'gift';
-        giftPick.querySelectorAll('[data-packaging]').forEach(b => {
-          const active = b === btn; b.classList.toggle('selected',active); b.setAttribute('aria-pressed',String(active));
+
+    const basePrice = (mi, si, ci) => {
+      const key = `${models[mi].id}::${sizes[si]}::${combos[ci]?.id || ''}`;
+      const v = conf.prices?.[key];
+      return v === undefined || v === null || !Number.isFinite(Number(v)) ? null : Number(v);
+    };
+    const comboDots = (combo) => `<span class="option-dots">${(combo?.filaments || []).map(f => `<span class="color-dot" style="--swatch:${filamentSwatch(f.color, f.colorHex)}"></span>`).join('')}</span>`;
+    const comboColors = (combo) => (combo?.filaments || []).map(f => `${safeText(f.color)} ${safeText(f.material)}`).join(' + ');
+
+    function renderAdvanced() {
+      const src = models[modelIndex]?.image || p.image;
+      $('#modalImg').innerHTML = src
+        ? `<img src="${src}" alt="${safeText(models[modelIndex]?.name || p.name)}">`
+        : `<div class="placeholder">sem foto · sob encomenda</div>`;
+
+      modelWrap.innerHTML = models.map((m, i) => `<button type="button" class="variant-chip ${i === modelIndex ? 'selected' : ''}" data-model-index="${i}" aria-pressed="${i === modelIndex}">${safeText(m.name)}</button>`).join('');
+      modelWrap.querySelectorAll('[data-model-index]').forEach(btn => btn.onclick = () => {
+        modelIndex = Number(btn.dataset.modelIndex);
+        renderAdvanced();
+      });
+
+      sizeWrap.innerHTML = sizes.map((label, i) => {
+        const price = basePrice(modelIndex, i, comboIndex);
+        return `<button type="button" class="option-card ${i === sizeIndex ? 'selected' : ''}" data-size-index="${i}" aria-pressed="${i === sizeIndex}">
+          <span class="option-card-main"><b>${safeText(label)}</b></span>
+          <span class="option-card-price">${price === null ? '—' : fmt(price)}</span>
+        </button>`;
+      }).join('');
+      sizeWrap.querySelectorAll('[data-size-index]').forEach(btn => btn.onclick = () => {
+        sizeIndex = Number(btn.dataset.sizeIndex);
+        renderAdvanced();
+      });
+
+      if (mode !== 'fixed') {
+        comboWrap.innerHTML = combos.map((c, i) => {
+          const price = basePrice(modelIndex, sizeIndex, i);
+          return `<button type="button" class="option-card combo-card ${i === comboIndex ? 'selected' : ''}" data-combo-index="${i}" aria-pressed="${i === comboIndex}">
+            ${comboDots(c)}
+            <span class="option-card-main"><b>${safeText(c.label || 'Opção')}</b><small>${comboColors(c)}</small></span>
+            <span class="option-card-price">${price === null ? '—' : fmt(price)}</span>
+          </button>`;
+        }).join('');
+        comboWrap.querySelectorAll('[data-combo-index]').forEach(btn => btn.onclick = () => {
+          comboIndex = Number(btn.dataset.comboIndex);
+          renderAdvanced();
         });
-        updateAdvancedPrice();
-      };
-    });
-    function optionKey() { return `${models[modelIndex].id}::${sizes[sizeIndex]}::${combos[comboIndex]?.id || ''}`; }
-    function getAdvancedChoice() {
-      const model = models[modelIndex], size = sizes[sizeIndex], combo = combos[comboIndex];
-      const base = conf.prices?.[optionKey()];
-      const price = base === undefined ? null : Number(base) + (isGift ? Number(conf.giftExtra || 0) : 0);
-      const parts = [];
-      if (models.length > 1 || model.name !== 'Modelo principal') parts.push(`Modelo: ${model.name}`);
-      if (size !== 'Único') parts.push(`Tamanho: ${size}`);
-      if (combo?.label) parts.push(`Filamentos: ${combo.label}`);
-      if (isGift) parts.push('Embalagem para presente');
-      return { model, size, combo, isGift, price, variant: parts.join(' · ') };
-    }
-    function updateAdvancedPrice() {
-      modalImage();
-      const pick = getAdvancedChoice();
-      if (pick.price === null || !Number.isFinite(pick.price)) {
+      } else {
+        const fixed = combos[0];
+        fixedWrap.innerHTML = fixed
+          ? `<b>Filamentos desta peça</b><div class="fixed-combo-label">${(fixed.filaments || []).map(f => `<span><i class="color-dot" style="--swatch:${filamentSwatch(f.color, f.colorHex)}"></i>${safeText(f.color)} · ${safeText(f.material)}</span>`).join('')}</div>`
+          : '';
+      }
+
+      paintGift(isGift);
+
+      const base = basePrice(modelIndex, sizeIndex, comboIndex);
+      if (base === null) {
         $('#modalPrice').textContent = 'Preço sob consulta';
         $('#modalPriceHint').textContent = 'Esta configuração ainda não tem uma receita completa no painel.';
         $('#modalCart').disabled = true;
       } else {
-        $('#modalPrice').textContent = fmt(pick.price);
-        $('#modalPriceHint').textContent = conf.giftEnabled && isGift ? `Inclui R$ ${Number(conf.giftExtra||0).toFixed(2)} pela embalagem de presente.` : 'Valor calculado com os filamentos e as regras atuais de precificação.';
+        const total = base + (isGift ? Number(conf.giftExtra || 0) : 0);
+        $('#modalPrice').textContent = fmt(total);
+        $('#modalPriceHint').textContent = conf.giftEnabled && isGift
+          ? `Inclui ${fmt(Number(conf.giftExtra || 0))} pela embalagem de presente.`
+          : 'Valor calculado com os filamentos e as regras atuais de precificação.';
         $('#modalCart').disabled = false;
       }
     }
-    modelWrap.querySelectorAll('[data-model-index]').forEach(btn => btn.onclick = () => {
-      modelIndex = Number(btn.dataset.modelIndex); modelWrap.querySelectorAll('.variant-chip').forEach(b=>{const a=b===btn;b.classList.toggle('selected',a);b.setAttribute('aria-pressed',String(a));}); updateAdvancedPrice();
+
+    function chosenOptions() {
+      const model = models[modelIndex], size = sizes[sizeIndex], combo = combos[comboIndex] || null;
+      const base = basePrice(modelIndex, sizeIndex, comboIndex);
+      const price = base === null ? null : base + (isGift ? Number(conf.giftExtra || 0) : 0);
+      const parts = [];
+      if (models.length > 1 || model.name !== 'Modelo principal') parts.push(`Modelo: ${model.name}`);
+      if (size !== 'Único') parts.push(`Tamanho: ${size}`);
+      if (combo?.label) parts.push(mode === 'color' ? `Cor: ${combo.label}` : `Filamentos: ${combo.label}`);
+      if (isGift) parts.push('Embalagem para presente');
+      return { model, size, combo, isGift, price, variant: parts.join(' · ') };
+    }
+
+    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
+      btn.onclick = () => {
+        isGift = btn.dataset.packaging === 'gift';
+        renderAdvanced();
+      };
     });
-    sizeWrap.querySelectorAll('[data-size-index]').forEach(btn => btn.onclick = () => {
-      sizeIndex = Number(btn.dataset.sizeIndex); sizeWrap.querySelectorAll('.variant-chip').forEach(b=>{const a=b===btn;b.classList.toggle('selected',a);b.setAttribute('aria-pressed',String(a));}); updateAdvancedPrice();
-    });
-    comboWrap.querySelectorAll('[data-combo-index]').forEach(btn => btn.onclick = () => {
-      comboIndex = Number(btn.dataset.comboIndex); comboWrap.querySelectorAll('.combo-choice').forEach(b=>{const a=b===btn;b.classList.toggle('selected',a);b.setAttribute('aria-pressed',String(a));}); updateAdvancedPrice();
-    });
-    $('#modalWhats').onclick = () => {
-      const pick = getAdvancedChoice();
-      whatsProduct(p, pick);
-    };
+    $('#modalWhats').onclick = () => whatsProduct(p, chosenOptions());
     $('#modalCart').onclick = () => {
-      const pick = getAdvancedChoice();
+      const pick = chosenOptions();
       if (pick.price === null) return;
-      addToCart(p.id, { price: pick.price, variant: pick.variant }); closeModal();
+      addToCart(p.id, { price: pick.price, variant: pick.variant, model: pick.model });
+      closeModal();
     };
-    updateAdvancedPrice();
+    renderAdvanced();
   } else {
     $('#modalAdvancedOptions').style.display = 'none';
     $('#modalCart').disabled = false;
-    const opts = p.filamentOptions || [];
+    const opts = (p.filamentOptions || []).map(resolveFilamentOption).filter(Boolean);
     const sizes = p.sizeOptions || [];
-    $('#modalFilamentChoice').style.display = opts.length ? 'block' : 'none';
     let selectedFilamentIndex = opts.length ? 0 : -1;
+    let sizeIndex = 0;
+    let isGift = false;
+
+    $('#modalFilamentChoice').style.display = opts.length ? 'block' : 'none';
     const filamentChoices = $('#modalFilamentOptions');
-    filamentChoices.innerHTML = opts.map((o, i) => `<button type="button" class="color-choice ${i === 0 ? 'selected' : ''}" data-filament-index="${i}" aria-pressed="${i === 0}"><span class="color-dot" style="--swatch:${filamentSwatch(o.color)}"></span><span class="color-choice-text"><b>${safeText(o.color)}</b><small>${safeText(o.material)}</small></span></button>`).join('');
+    filamentChoices.innerHTML = opts.map((o, i) => `<button type="button" class="color-choice ${i === 0 ? 'selected' : ''}" data-filament-index="${i}" aria-pressed="${i === 0}"><span class="color-dot" style="--swatch:${filamentSwatch(o.color, o.colorHex)}"></span><span class="color-choice-text"><b>${safeText(o.color)}</b><small>${safeText(o.material)}</small></span></button>`).join('');
     filamentChoices.querySelectorAll('.color-choice').forEach(btn => btn.addEventListener('click', () => {
       selectedFilamentIndex = Number(btn.dataset.filamentIndex);
-      filamentChoices.querySelectorAll('.color-choice').forEach(item => {const active=item===btn;item.classList.toggle('selected',active);item.setAttribute('aria-pressed',String(active));});
+      filamentChoices.querySelectorAll('.color-choice').forEach(item => {
+        const active = item === btn;
+        item.classList.toggle('selected', active);
+        item.setAttribute('aria-pressed', String(active));
+      });
     }));
     const selectedFilament = () => selectedFilamentIndex >= 0 ? opts[selectedFilamentIndex] : null;
+
     $('#modalSizeChoice').style.display = sizes.length ? 'block' : 'none';
-    $('#modalSizeSelect').innerHTML = sizes.map((o, i) => `<option value="${i}">${safeText(o.size)} · ${fmt(o.price)}</option>`).join('');
-    const giftPick = $('#modalPackagingPick');
-    giftPick.style.display = conf.giftEnabled ? 'block' : 'none';
-    let isGift = false;
-    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
-      btn.classList.toggle('selected', btn.dataset.packaging === 'normal');
-      btn.setAttribute('aria-pressed', String(btn.dataset.packaging === 'normal'));
-      btn.onclick = () => { isGift = btn.dataset.packaging === 'gift'; giftPick.querySelectorAll('[data-packaging]').forEach(b=>{const a=b===btn;b.classList.toggle('selected',a);b.setAttribute('aria-pressed',String(a));}); updateLegacyPrice(); };
-    });
-    const selectedSize = () => sizes.length ? sizes[Number($('#modalSizeSelect').value)] : null;
+    const sizeHost = $('#modalSizeOptions');
+    sizeHost.innerHTML = sizes.map((o, i) => `<button type="button" class="option-card ${i === 0 ? 'selected' : ''}" data-size-index="${i}" aria-pressed="${i === 0}">
+        <span class="option-card-main"><b>${safeText(o.size)}</b></span>
+        <span class="option-card-price">${fmt(o.price)}</span>
+      </button>`).join('');
+    sizeHost.querySelectorAll('[data-size-index]').forEach(btn => btn.addEventListener('click', () => {
+      sizeIndex = Number(btn.dataset.sizeIndex);
+      sizeHost.querySelectorAll('.option-card').forEach(item => {
+        const active = item === btn;
+        item.classList.toggle('selected', active);
+        item.setAttribute('aria-pressed', String(active));
+      });
+      updateLegacyPrice();
+    }));
+
+    const selectedSize = () => sizes.length ? sizes[sizeIndex] : null;
     const legacyChoice = () => {
       const filament = selectedFilament(), size = selectedSize();
       const parts = [];
@@ -284,8 +376,18 @@ function openProduct(id) {
       const base = size ? Number(size.price) : Number(p.price);
       return { filament, size, isGift, price: base + (isGift ? Number(conf.giftExtra || 0) : 0), variant: parts.join(' · ') };
     };
-    function updateLegacyPrice() { const pick = legacyChoice(); $('#modalPrice').textContent = fmt(pick.price); }
-    $('#modalSizeSelect').onchange = updateLegacyPrice;
+    function updateLegacyPrice() {
+      const pick = legacyChoice();
+      $('#modalPrice').textContent = (p.priceLabel ? p.priceLabel + ' ' : '') + fmt(pick.price);
+    }
+    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
+      btn.onclick = () => {
+        isGift = btn.dataset.packaging === 'gift';
+        paintGift(isGift);
+        updateLegacyPrice();
+      };
+    });
+    paintGift(false);
     updateLegacyPrice();
     $('#modalWhats').onclick = () => whatsProduct(p, legacyChoice());
     $('#modalCart').onclick = () => { addToCart(p.id, legacyChoice()); closeModal(); };
@@ -293,6 +395,22 @@ function openProduct(id) {
   modal.classList.add('open');
   document.body.style.overflow = 'hidden';
 }
+/* Produtos antigos podem guardar as cores como IDs de rolo (no banco) ou como
+   objetos já resolvidos (catálogo público). Aqui os dois formatos funcionam. */
+function resolveFilamentOption(option) {
+  if (option && typeof option === 'object') {
+    return { color: option.color || '', material: option.material || '', colorHex: option.colorHex || '' };
+  }
+  const id = Number(option);
+  if (!id) return null;
+  try {
+    const saved = JSON.parse(store.get('mm_filaments', '[]'));
+    const roll = Array.isArray(saved) ? saved.find(f => Number(f.dbId ?? f.id) === id) : null;
+    if (roll) return { color: roll.color || '', material: roll.material || '', colorHex: roll.colorHex || '' };
+  } catch (e) { /* sem dados locais */ }
+  return null;
+}
+
 function closeModal() {
   $('#productModal').classList.remove('open');
   document.body.style.overflow = '';
@@ -481,7 +599,9 @@ async function loadRemoteCatalog() {
     });
     if (!r.ok) return false;
     const data = await r.json();
-    if (!data.ok || !Array.isArray(data.products) || !data.products.length) return false;
+    if (!data.ok) return false;
+    renderTestimonials(data.testimonialsEnabled ? data.testimonials : []);
+    if (!Array.isArray(data.products) || !data.products.length) return true;
 
     PRODUCTS.length = 0;
     data.products.forEach(p => PRODUCTS.push(p));
@@ -489,10 +609,39 @@ async function loadRemoteCatalog() {
       applyCategories(data.categories);
     }
     if (data.config) Object.assign(STORE_CONFIG, data.config);
+    renderTestimonials(data.testimonialsEnabled ? data.testimonials : []);
     return true;
   } catch (e) {
     return false;
   }
+}
+
+function renderTestimonials(reviews) {
+  const section = document.getElementById('depoimentos');
+  const target = document.getElementById('publicTestimonials');
+  if (!section || !target) return;
+  target.replaceChildren();
+  if (!Array.isArray(reviews) || reviews.length === 0) {
+    section.hidden = true;
+    document.querySelectorAll('a[href="#depoimentos"]').forEach(link => { const li = link.closest('li'); if (li) li.remove(); else link.remove(); });
+    return;
+  }
+  reviews.forEach(review => {
+    const card = document.createElement('article');
+    card.className = 'testimonial';
+    const stars = document.createElement('div');
+    stars.className = 'stars';
+    stars.textContent = '★'.repeat(Math.max(1, Math.min(5, Number(review.rating) || 5)));
+    const quote = document.createElement('span'); quote.className = 'quote-mark'; quote.textContent = '“';
+    const text = document.createElement('p'); text.textContent = review.text;
+    const who = document.createElement('div'); who.className = 'who';
+    const avatar = document.createElement('div'); avatar.className = 'avatar'; avatar.textContent = String(review.name || '?').trim().split(/\\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase();
+    const info = document.createElement('div');
+    const name = document.createElement('div'); name.className = 'name'; name.textContent = review.name;
+    const role = document.createElement('div'); role.className = 'role'; role.textContent = review.role || '';
+    info.append(name, role); who.append(avatar, info); card.append(stars, quote, text, who); target.append(card);
+  });
+  section.hidden = false;
 }
 
 // Troca a lista fixa de categorias pela do banco (painel → site).

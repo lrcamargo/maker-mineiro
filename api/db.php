@@ -126,6 +126,7 @@ function mm_schema(): array
             id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             material VARCHAR(20) NOT NULL DEFAULT 'PLA',
             color VARCHAR(60) NOT NULL DEFAULT '',
+            color_hex VARCHAR(120) NOT NULL DEFAULT '',
             brand VARCHAR(120) NOT NULL DEFAULT '',
             weight_total_g DECIMAL(10,1) NOT NULL DEFAULT 0,
             weight_used_g DECIMAL(10,1) NOT NULL DEFAULT 0,
@@ -171,7 +172,7 @@ function mm_schema(): array
 }
 
 /** Versão da estrutura — sobe quando há migração nova */
-const MM_SCHEMA_VERSION = 8;
+const MM_SCHEMA_VERSION = 9;
 
 /**
  * Atualiza tabelas antigas sem apagar dados.
@@ -304,6 +305,15 @@ function mm_migrate(): void
             }
         } catch (Throwable $e) {
             error_log('[maker-mineiro] v8: ' . $e->getMessage());
+        }
+
+        // v9: cor real do rolo (hex) para os ícones de cor do site
+        try {
+            if (!mm_column_exists('filaments', 'color_hex')) {
+                db()->exec("ALTER TABLE filaments ADD COLUMN color_hex VARCHAR(120) NOT NULL DEFAULT '' AFTER color");
+            }
+        } catch (Throwable $e) {
+            error_log('[maker-mineiro] v9: ' . $e->getMessage());
         }
 
         // categorias do catálogo existem? (cria padrão na primeira vez)
@@ -570,6 +580,7 @@ function mm_filament_row(array $f): array
         'material'       => in_array(mm_pick($f, ['material'], 'PLA'), ['PLA', 'PETG', 'Outro'], true)
                                 ? mm_pick($f, ['material'], 'PLA') : 'PLA',
         'color'          => trim((string)mm_pick($f, ['color', 'cor'], '')),
+        'color_hex'      => mb_substr(trim((string)mm_pick($f, ['color_hex', 'colorHex'], '')), 0, 120),
         'brand'          => trim((string)mm_pick($f, ['brand', 'marca'], '')),
         'weight_total_g' => round($total, 1),
         'weight_used_g'  => round($used, 1),
@@ -602,7 +613,8 @@ function mm_sync_expense_filament(int $expenseId, array $data, string $category,
         || trim((string)mm_pick($data, ['color', 'cor'], '')) !== ''
     );
 
-    $existing = db()->prepare('SELECT id, weight_used_g FROM filaments WHERE expense_id = :e LIMIT 1');
+    $hexSel = mm_column_exists('filaments', 'color_hex') ? ', color_hex' : '';
+    $existing = db()->prepare('SELECT id, weight_used_g' . $hexSel . ' FROM filaments WHERE expense_id = :e LIMIT 1');
     $existing->execute([':e' => $expenseId]);
     $row = $existing->fetch();
 
@@ -628,14 +640,20 @@ function mm_sync_expense_filament(int $expenseId, array $data, string $category,
         $f['weight_used_g'] = (float)$row['weight_used_g'];
     }
 
+    // mesma ideia para a cor real: o formulário de gasto não manda hex
+    $sentHex = array_key_exists('color_hex', $data) || array_key_exists('colorHex', $data);
+    if (!$sentHex && $row) {
+        $f['color_hex'] = (string)($row['color_hex'] ?? '');
+    }
+
     if ($row) {
         // não deixa o saldo usado passar do novo total
         db()->prepare(
-            'UPDATE filaments SET material=:material, color=:color, brand=:brand,
+            'UPDATE filaments SET material=:material, color=:color, color_hex=:hex, brand=:brand,
              weight_total_g=:total, weight_used_g=:used, price_total=:price, notes=:notes
              WHERE id=:id'
         )->execute([
-            ':material' => $f['material'], ':color' => $f['color'], ':brand' => $f['brand'],
+            ':material' => $f['material'], ':color' => $f['color'], ':hex' => $f['color_hex'], ':brand' => $f['brand'],
             ':total' => $f['weight_total_g'],
             ':used'  => min($f['weight_used_g'], $f['weight_total_g']),
             ':price' => $f['price_total'], ':notes' => $f['notes'], ':id' => $row['id'],
@@ -644,10 +662,10 @@ function mm_sync_expense_filament(int $expenseId, array $data, string $category,
     }
 
     db()->prepare(
-        'INSERT INTO filaments (material, color, brand, weight_total_g, weight_used_g, price_total, expense_id, notes)
-         VALUES (:material, :color, :brand, :total, 0, :price, :expense, :notes)'
+        'INSERT INTO filaments (material, color, color_hex, brand, weight_total_g, weight_used_g, price_total, expense_id, notes)
+         VALUES (:material, :color, :hex, :brand, :total, 0, :price, :expense, :notes)'
     )->execute([
-        ':material' => $f['material'], ':color' => $f['color'], ':brand' => $f['brand'],
+        ':material' => $f['material'], ':color' => $f['color'], ':hex' => $f['color_hex'], ':brand' => $f['brand'],
         ':total' => $f['weight_total_g'], ':price' => $f['price_total'],
         ':expense' => $expenseId, ':notes' => $f['notes'],
     ]);

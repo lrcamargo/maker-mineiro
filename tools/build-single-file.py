@@ -47,6 +47,17 @@ def img_to_data_uri(rel):
             uri = "data:image/svg+xml;base64," + base64.b64encode(f.read()).decode()
         _cache[rel] = uri
         return uri
+    if rel.lower().endswith(".png"):
+        from PIL import Image
+        img = Image.open(full)
+        if img.width > MAX_WIDTH:
+            h = int(img.height * MAX_WIDTH / img.width)
+            img = img.resize((MAX_WIDTH, h), Image.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, "PNG", optimize=True)
+        uri = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        _cache[rel] = uri
+        return uri
     from PIL import Image
     img = Image.open(full).convert("RGB")
     if img.width > MAX_WIDTH:

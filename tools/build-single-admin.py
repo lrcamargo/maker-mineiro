@@ -42,30 +42,44 @@ def build():
 
     # 2. CSS inline na ordem certa: site, depois painel
     html = re.sub(
-        r'<link[^>]*rel="stylesheet"[^>]*href="\.\./css/styles\.css"[^>]*>',
+        r'<link[^>]*rel="stylesheet"[^>]*href="\.\./css/styles\.css(?:\?[^"]*)?"[^>]*>',
         lambda m: "<style>\n/* ===== css/styles.css ===== */\n" + site_css + "\n</style>",
         html,
     )
     html = re.sub(
-        r'<link[^>]*rel="stylesheet"[^>]*href="admin\.css"[^>]*>',
+        r'<link[^>]*rel="stylesheet"[^>]*href="admin\.css(?:\?[^"]*)?"[^>]*>',
         lambda m: "<style>\n/* ===== admin/admin.css ===== */\n" + admin_css + "\n</style>",
         html,
     )
 
     # 3. JS inline
     html = re.sub(
-        r'<script[^>]*src="\.\./js/products\.js"[^>]*></script>',
+        r'<script[^>]*src="\.\./js/products\.js(?:\?[^"]*)?"[^>]*></script>',
         lambda m: "<script>\n" + products_js + "\n</script>",
         html,
     )
     html = re.sub(
-        r'<script[^>]*src="admin\.js"[^>]*></script>',
+        r'<script[^>]*src="admin\.js(?:\?[^"]*)?"[^>]*></script>',
         lambda m: "<script>\n" + admin_js + "\n</script>",
         html,
     )
 
     # 4. links relativos que não existem dentro de um arquivo solto
     html = html.replace('href="../index.html"', 'href="index.html"')
+
+    # 4b. imagens em base64 (para o painel em arquivo único não quebrar sem a pasta images)
+    import base64
+    def repl_img(m):
+        quote, rel = m.group(1), m.group(2)
+        clean = rel.replace('../', '')
+        full = os.path.join(ROOT, clean)
+        if os.path.isfile(full):
+            mime = "image/png" if full.lower().endswith(".png") else "image/jpeg"
+            with open(full, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode()
+            return f'{quote}data:{mime};base64,{b64}{quote}'
+        return m.group(0)
+    html = re.sub(r'(["\'])(\.\./images/[^"\']+)\1', repl_img, html)
 
     # 5. aviso no topo
     aviso = (
