@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/styles.css?v=20261020-9">
-  <link rel="stylesheet" href="admin.css?v=20261020-9">
+  <link rel="stylesheet" href="../css/styles.css?v=20261020-11">
+  <link rel="stylesheet" href="admin.css?v=20261020-11">
 </head>
 <body class="admin-body">
 
@@ -30,6 +30,7 @@
         <input type="password" id="loginPass" placeholder="Digite a senha" autocomplete="current-password">
       </label>
       <button class="btn btn-primary" type="submit">Entrar</button>
+      <small class="app-version">Maker Mineiro v1.4.0</small>
     </form>
   </div>
 
@@ -59,7 +60,7 @@
       <div class="side-foot">
         <a href="../index.html" class="btn btn-ghost btn-sm">Ver o site</a>
         <button class="btn btn-ghost btn-sm" onclick="doLogout()">Sair</button>
-        <span class="ver">painel v3 · Maker Mineiro</span>
+        <span class="ver app-version" title="Versão do site e do painel">Maker Mineiro v1.4.0</span>
       </div>
     </aside>
 
@@ -214,6 +215,7 @@
       <section class="view" id="view-estoque">
         <div class="toolbar">
           <button class="btn btn-primary btn-sm" onclick="openFilamentForm()">+ Rolo de filamento</button>
+          <button class="btn btn-ghost btn-sm" onclick="openTestUseModal()">Baixar por produto/teste</button>
           <button class="btn btn-ghost btn-sm" onclick="openPendingFilaments()">Puxar das compras</button>
           <select id="filamentFilter" onchange="renderFilaments()">
             <option value="todos">Todos os materiais</option>
@@ -459,10 +461,10 @@
                   <option value="custom">Personalizado</option>
                 </select>
               </label>
-              <label class="fld"><span>Preço (R$)</span><input type="number" id="f_price" step="0.01" min="0" placeholder="25.00"></label>
+              <label class="fld" id="manualPriceField"><span>Preço manual (R$)</span><input type="number" id="f_price" step="0.01" min="0" placeholder="25.00"></label>
             </div>
             <div class="row">
-              <label class="fld"><span>Etiqueta de preço</span><input type="text" id="f_priceLabel" placeholder="a partir de (opcional)"></label>
+              <label class="fld" id="manualPriceLabelField"><span>Etiqueta de preço</span><input type="text" id="f_priceLabel" placeholder="a partir de (opcional)"></label>
               <label class="fld"><span>Caminho da foto (opcional)</span><input type="text" id="f_image" oninput="previewProductPhotoPath()" placeholder="Será preenchido ao enviar uma foto"></label>
             </div>
             <div class="product-photo-upload">
@@ -499,9 +501,7 @@
                 </div>
                 <div class="row">
                   <label class="fld"><span>Como tratar as cores/filamentos</span><select id="f_comboMode" onchange="handleComboModeChange()"><option value="fixed">Combinação fixa (cliente não escolhe)</option><option value="choices">Cliente escolhe uma combinação pronta</option></select></label>
-                  <label class="fld"><span>Embalagem de presente (adicional R$)</span><input type="number" id="f_giftExtra" min="0" step="0.01" value="0"></label>
                 </div>
-                <label class="check"><input type="checkbox" id="f_giftEnabled"> Oferecer embalagem de presente (normal sem adicional)</label>
                 <div class="config-section">
                   <div class="config-section-head"><b>Combinações de filamento</b><button type="button" class="btn btn-ghost btn-sm" id="addProductComboButton" onclick="addProductCombo()">+ Combinação</button></div>
                   <small class="hint">Cada combinação pode ter um ou mais rolos. Em modo fixo, use uma combinação.</small>
@@ -512,6 +512,14 @@
                   <small class="hint">Copie os gramas e o tempo estimados pelo fatiador para cada combinação.</small>
                   <div id="productRecipeEditor"></div>
                 </div>
+              </div>
+            </div>
+
+            <div class="stock-fieldset">
+              <label class="check"><input type="checkbox" id="f_giftEnabled"> Permitir embalagem para presente</label>
+              <div class="row">
+                <label class="fld"><span>Adicional de presente (R$)</span><input type="number" id="f_giftExtra" min="0" step="0.01" value="0"></label>
+                <small class="hint">A embalagem normal fica incluída. Esse adicional pode variar por produto.</small>
               </div>
             </div>
 
@@ -672,7 +680,7 @@
               <select id="f_fil_mat"><option>PLA</option><option>PETG</option><option>Outro</option></select>
             </label>
             <label class="fld"><span>Cor</span><input type="text" id="f_fil_color" list="colorList" required placeholder="Ex.: Preto"></label>
-            <label class="fld"><span>Peso total (g)</span><input type="number" id="f_fil_weight" min="1" step="10" required placeholder="1000"></label>
+            <label class="fld"><span>Peso total (g)</span><input type="number" id="f_fil_weight" min="1" step="1" required placeholder="1000"></label>
           </div>
           <div class="row">
             <label class="fld"><span>Valor pago (R$)</span><input type="number" id="f_fil_price" min="0" step="0.01" placeholder="120,00"></label>
@@ -685,6 +693,27 @@
             <button type="button" class="btn btn-ghost" onclick="closeFilamentModal()">Cancelar</button>
             <button type="submit" class="btn btn-primary">Salvar rolo</button>
           </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============== BAIXA DE FILAMENTO POR PRODUTO/TESTE ============== -->
+  <div class="modal-overlay" id="productTestUseModal">
+    <div class="modal admin-modal" role="dialog" aria-modal="true" style="max-width:650px">
+      <div class="modal-head"><h3>Baixar filamento por produto</h3><button type="button" onclick="closeTestUseModal()" aria-label="Fechar">✕</button></div>
+      <div class="modal-body">
+        <form id="productTestUseForm" class="modal-form">
+          <label class="fld"><span>Produto testado / impresso</span><select id="ptuProduct" required onchange="prepareTestUseProduct()"><option value="">Escolha um produto…</option></select></label>
+          <div id="ptuVariantFields" class="row three" style="display:none">
+            <label class="fld" id="ptuModelWrap"><span>Modelo</span><select id="ptuModel" onchange="renderTestUseOptions()"></select></label>
+            <label class="fld" id="ptuSizeWrap"><span>Tamanho</span><select id="ptuSize" onchange="renderTestUseOptions()"></select></label>
+            <label class="fld" id="ptuComboWrap"><span>Combinação</span><select id="ptuCombo" onchange="renderTestUseOptions()"></select></label>
+          </div>
+          <label class="fld"><span>Quantidade de impressões</span><input type="number" id="ptuPrints" min="1" step="1" value="1" required oninput="renderTestUsePreview()"></label>
+          <div id="ptuRecipeSummary" class="test-use-summary"></div>
+          <div id="ptuManualSection" class="test-use-manual" style="display:none"><b>Consumo por peça</b><small class="hint">Sem receita salva para essa opção. Marque os rolos usados e informe os gramas por impressão.</small><div id="ptuManualRows"></div></div>
+          <div class="modal-actions"><button type="button" class="btn btn-ghost" onclick="closeTestUseModal()">Cancelar</button><button type="submit" class="btn btn-primary">Registrar baixa</button></div>
         </form>
       </div>
     </div>
@@ -839,7 +868,7 @@
     </div>
   </div>
 
-  <script src="../js/products.js?v=20261020-9"></script>
-  <script src="admin.js?v=20261020-9"></script>
+  <script src="../js/products.js?v=20261020-11"></script>
+  <script src="admin.js?v=20261020-11"></script>
 </body>
 </html>

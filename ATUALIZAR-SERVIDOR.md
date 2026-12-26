@@ -1,18 +1,17 @@
-# Atualização Maker Mineiro — configurações avançadas de produto
+# Atualização Maker Mineiro — versão 1.4.0
 
 O pacote `Maker-Mineiro-atualizacao.zip` reúne as mudanças recentes. Envie o conteúdo extraído mantendo a estrutura de pastas.
 
-## Novidades
+## O que esta versão inclui
 
-- Produtos com modelos selecionáveis e foto por modelo.
-- Produtos com combinação fixa de filamentos ou combinações prontas escolhidas pelo cliente; cada combinação pode usar vários rolos.
-- Receita por modelo, tamanho e combinação, com gramas de cada filamento, horas de impressão e minutos de acabamento.
-- Cálculo automático do preço usando o custo/kg dos rolos e os parâmetros de energia, desgaste, falhas, acabamento, embalagem normal e multiplicador da calculadora.
-- Embalagem de presente opcional, com adicional configurado por produto.
-- Escolhas e preços seguem no carrinho e no orçamento via WhatsApp.
-- Envio de imagem de produto e de modelo pelo painel. No celular, o seletor pode abrir câmera traseira ou galeria. Aceita JPG, PNG e WebP de até 8 MB.
-- A tela de login do painel não exibe mais a indicação de onde a senha está configurada.
-- Migração automática do banco para schema 7, sem apagar produtos, pedidos ou movimentos.
+- **Categorias de produtos:** crie, renomeie e remova categorias no botão Categorias da aba Produtos.
+- **Filamentos de 1000 g:** corrigido o passo do campo de peso para aceitar 1000 corretamente.
+- **Baixa por produto/teste:** em Estoque de filamento, selecione produto, modelo, tamanho, combinação e número de impressões. O painel usa a receita salva; se não houver, permite informar gramas por peça. O saldo não pode ficar negativo e os consumos ficam registrados no histórico.
+- **Preço automático:** produtos com configuração avançada usam gramas por rolo, tempo do fatiador e minutos de acabamento, aplicando os custos e o multiplicador padrão da calculadora.
+- **Embalagem:** pessoa pode marcar embalagem normal ou para presente nos produtos em que isso estiver habilitado; normal incluída, presente com adicional por produto.
+- **Cores em estoque:** combinações são feitas com rolos cadastrados; só combinações com saldo aparecem no site.
+- **Versão visível no admin:** `version.json` mostra a versão do site/painel; versão 1.4.0. Banco em schema 8.
+- Login do admin sem a indicação de onde a senha é configurada.
 
 ## Envio para a Hostinger
 
@@ -21,15 +20,14 @@ O pacote `Maker-Mineiro-atualizacao.zip` reúne as mudanças recentes. Envie o c
 3. Envie os arquivos e pastas para a raiz do site, substituindo os arquivos do pacote.
 4. **Preserve o `api/config.php` existente no servidor** — ele guarda as credenciais reais e não está no pacote.
 5. Abra o painel e o site; pressione **Ctrl + Shift + R**.
-6. Confira que os filamentos aparecem no painel. Edite um produto e ative **Configurar modelos, combinações e preço automático**.
+6. Confirme o painel mostrando **v1.4.0**. A migração do banco para schema 8 é automática.
 
-## Como configurar um produto avançado
+## Preço automático e receitas
 
-1. Cadastre os rolos de filamento em **Estoque de filamento**.
-2. No produto, adicione modelo(s), selecione os tamanhos e adicione combinação(ões). Para combinação fixa, deixe o modo fixo e configure uma combinação; para permitir escolha no site, selecione o modo de combinações prontas.
-3. Marque um ou mais rolos por combinação.
-4. Preencha, para cada modelo/tamanho/combinação, os gramas por rolo, horas do fatiador e minutos de acabamento.
-5. Se oferecer embalagem de presente, marque a opção e informe o adicional daquele produto. A embalagem normal fica incluída.
-6. Salve e confira o preço inicial e o seletor no site.
+No formulário do produto, ative **Configurar modelos, combinações e preço automático**. Adicione modelos, tamanhos e combinação(ões) de rolos. Depois informe os gramas por rolo, horas do fatiador e minutos de acabamento para cada opção. A calculadora aplica custo de filamento pelo preço/kg atual, energia, desgaste, falhas, acabamento, embalagem normal e multiplicador.
 
-Combinações com um ou mais rolos sem saldo não são exibidas no catálogo público até haver saldo disponível. O envio de fotos requer painel conectado ao servidor. Não publique `api/config.php`, senhas nem backups SQL no GitHub.
+Para uma combinação fixa, deixe o modo **Combinação fixa**. Para permitir que o cliente escolha uma opção fechada (como preto+dourado ou branco+vermelho), selecione **Cliente escolhe uma combinação pronta** e cadastre cada combinação. Embalagem de presente é configurada separadamente por produto.
+
+## Segurança
+
+Não envie nem substitua `api/config.php`. O pacote não contém esse arquivo. Nunca publique credenciais, dados de clientes ou backups SQL no GitHub.

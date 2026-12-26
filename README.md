@@ -322,7 +322,15 @@ Sem configuração avançada, o produto continua usando preço e opções manuai
 
 No formulário do produto, use **Enviar foto do produto** para carregar uma imagem. Em celulares, o seletor solicita câmera traseira ou galeria. São aceitos JPG, PNG e WebP de até 8 MB; o painel precisa estar publicado e conectado para gravar a imagem no servidor. As fotos de modelos também podem ser enviadas pelo cadastro avançado.
 
-A atualização de estrutura do banco é a versão 7 e é aplicada automaticamente ao abrir o painel/site atualizado; não apaga seus produtos nem movimentos existentes.
+A atualização de estrutura do banco é a versão 8 e é aplicada automaticamente ao abrir o painel/site atualizado; não apaga seus produtos nem movimentos existentes.
+
+### Baixa de filamento em impressões de teste
+
+Em **Estoque de filamento**, use **Baixar por produto/teste**. Escolha o produto, modelo, tamanho, combinação de filamentos e número de impressões. Quando houver receita salva, o painel baixa os gramas de cada rolo multiplicados pela quantidade. Para um produto sem receita, informe os gramas usados por peça na hora. A baixa é registrada no histórico; ela não altera o estoque de peças prontas.
+
+### Versão do site
+
+O painel mostra a versão de release lida de `version.json` (atualmente `1.4.0`). A versão do banco é independente: `MM_SCHEMA_VERSION` em `api/db.php` (atualmente `8`). Para cada release, atualize `version.json`, registre o resumo em `CHANGELOG.md` e crie uma tag Git `vMAJOR.MINOR.PATCH`.
 
 ### Estoque de filamento
 

@@ -1246,6 +1246,156 @@ async function saveFilament(e) {
 }
 window.saveFilament = saveFilament;
 
+let testUseRecipe = null;
+let testUseProduct = null;
+let testUseRecipeKey = '';
+function openTestUseModal() {
+  const form = $('#productTestUseForm');
+  form.reset();
+  testUseRecipe = null; testUseProduct = null; testUseRecipeKey = '';
+  $('#ptuProduct').innerHTML = '<option value="">Escolha um produto…</option>' + products.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+  $('#ptuVariantFields').style.display = 'none';
+  $('#ptuManualSection').style.display = 'none';
+  $('#ptuManualRows').innerHTML = '';
+  $('#ptuRecipeSummary').textContent = 'Escolha um produto para ver a receita e a baixa prevista.';
+  $('#productTestUseModal').classList.add('open');
+}
+window.openTestUseModal = openTestUseModal;
+function closeTestUseModal() { $('#productTestUseModal').classList.remove('open'); }
+window.closeTestUseModal = closeTestUseModal;
+
+function prepareTestUseProduct() {
+  const previousId = testUseProduct?.id;
+  testUseProduct = products.find(p => String(p.id) === String($('#ptuProduct').value)) || null;
+  if (String(previousId ?? '') !== String(testUseProduct?.id ?? '')) $('#ptuManualRows').innerHTML = '';
+  testUseRecipe = null; testUseRecipeKey = '';
+  const conf = testUseProduct?.productConfiguration;
+  if (!testUseProduct || !conf?.enabled) {
+    $('#ptuVariantFields').style.display = 'none';
+    renderTestUseOptions();
+    return;
+  }
+  const models = conf.models || [];
+  const sizes = conf.sizes?.length ? conf.sizes : ['Único'];
+  const combos = conf.combos || [];
+  $('#ptuVariantFields').style.display = 'grid';
+  $('#ptuModel').innerHTML = models.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join('');
+  $('#ptuSize').innerHTML = sizes.map(size => `<option value="${escapeHtml(size)}">${escapeHtml(size)}</option>`).join('');
+  $('#ptuCombo').innerHTML = combos.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label || 'Combinação fixa')}</option>`).join('');
+  $('#ptuModelWrap').style.display = models.length > 1 ? '' : 'none';
+  $('#ptuSizeWrap').style.display = sizes.length > 1 || sizes[0] !== 'Único' ? '' : 'none';
+  $('#ptuComboWrap').style.display = conf.mode === 'choices' && combos.length > 1 ? '' : 'none';
+  renderTestUseOptions();
+}
+window.prepareTestUseProduct = prepareTestUseProduct;
+
+function renderTestUseOptions() {
+  if (!testUseProduct) {
+    $('#ptuManualSection').style.display = 'none';
+    $('#ptuRecipeSummary').textContent = 'Escolha um produto para ver a receita e a baixa prevista.';
+    return;
+  }
+  const conf = testUseProduct.productConfiguration || {};
+  if (conf.enabled) {
+    const modelId = $('#ptuModel').value || conf.models?.[0]?.id || '';
+    const size = $('#ptuSize').value || conf.sizes?.[0] || 'Único';
+    const comboId = $('#ptuCombo').value || conf.combos?.[0]?.id || '';
+    testUseRecipeKey = `${modelId}::${size}::${comboId}`;
+    testUseRecipe = conf.recipes?.[testUseRecipeKey] || null;
+  } else {
+    testUseRecipe = null; testUseRecipeKey = '';
+  }
+  if (testUseRecipe?.grams && Object.keys(testUseRecipe.grams).length) {
+    $('#ptuManualSection').style.display = 'none';
+    renderTestUsePreview();
+  } else {
+    renderTestUseManualRows();
+    $('#ptuManualSection').style.display = 'block';
+    renderTestUsePreview();
+  }
+}
+window.renderTestUseOptions = renderTestUseOptions;
+
+function renderTestUseManualRows() {
+  const host = $('#ptuManualRows');
+  const previous = new Map([...host.querySelectorAll('.ptu-manual-row')].map(row => [row.dataset.filamentId, {
+    checked: row.querySelector('input[type=checkbox]').checked,
+    grams: row.querySelector('[data-ptu-grams]').value,
+  }]));
+  host.innerHTML = filaments.map(f => {
+    const id = Number(f.dbId ?? f.id), left = weightLeft(f);
+    const old = previous.get(String(id)) || {};
+    return `<label class="ptu-manual-row" data-filament-id="${id}"><input type="checkbox" ${old.checked?'checked':''} ${left<=0?'disabled':''}><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><input type="number" data-ptu-grams min="0.1" step="0.1" value="${escapeHtml(old.grams || '')}" placeholder="g/peça" ${left<=0?'disabled':''}><small>${left.toFixed(0)} g disponíveis</small></label>`;
+  }).join('') || '<p class="hint">Cadastre primeiro os rolos de filamento.</p>';
+  host.querySelectorAll('input').forEach(input => input.addEventListener('input', renderTestUsePreview));
+}
+
+function renderTestUsePreview() {
+  const count = Math.max(1, Math.round(num($('#ptuPrints').value) || 1));
+  const usage = {};
+  if (testUseRecipe?.grams) {
+    Object.entries(testUseRecipe.grams).forEach(([id, grams]) => usage[id] = num(grams) * count);
+  } else {
+    document.querySelectorAll('#ptuManualRows .ptu-manual-row').forEach(row => {
+      if (!row.querySelector('input[type=checkbox]').checked) return;
+      const id = row.dataset.filamentId;
+      usage[id] = num(row.querySelector('[data-ptu-grams]').value) * count;
+    });
+  }
+  const lines = Object.entries(usage).filter(([,g]) => g > 0).map(([id,g]) => {
+    const f = filaments.find(x => String(x.dbId ?? x.id) === String(id));
+    return `${f ? `${f.color} ${f.material}` : `Rolo #${id}`}: ${g.toFixed(1)} g`;
+  });
+  $('#ptuRecipeSummary').innerHTML = lines.length
+    ? `<b>Baixa prevista para ${count} impressão(ões)</b><br>${lines.map(escapeHtml).join('<br>')}`
+    : 'Informe ou selecione o consumo por peça para calcular a baixa.';
+}
+
+async function submitTestUse(e) {
+  e.preventDefault();
+  if (!testUseProduct) { alert('Escolha um produto.'); return; }
+  const prints = Math.max(1, Math.round(num($('#ptuPrints').value) || 1));
+  const payload = { productId: String(testUseProduct.id), prints };
+  let usage = {};
+  if (testUseRecipe?.grams && Object.keys(testUseRecipe.grams).length) {
+    payload.modelId = $('#ptuModel').value || testUseProduct.productConfiguration.models?.[0]?.id || '';
+    payload.size = $('#ptuSize').value || testUseProduct.productConfiguration.sizes?.[0] || 'Único';
+    payload.comboId = $('#ptuCombo').value || testUseProduct.productConfiguration.combos?.[0]?.id || '';
+    usage = Object.fromEntries(Object.entries(testUseRecipe.grams).map(([id,g]) => [id, num(g)*prints]));
+  } else {
+    document.querySelectorAll('#ptuManualRows .ptu-manual-row').forEach(row => {
+      if (row.querySelector('input[type=checkbox]').checked) {
+        const grams = num(row.querySelector('[data-ptu-grams]').value);
+        if (grams > 0) payload.manualGrams = { ...(payload.manualGrams || {}), [row.dataset.filamentId]: grams };
+      }
+    });
+    if (!payload.manualGrams || !Object.keys(payload.manualGrams).length) { alert('Marque um rolo e informe os gramas usados por peça.'); return; }
+    usage = Object.fromEntries(Object.entries(payload.manualGrams).map(([id,g]) => [id, num(g)*prints]));
+  }
+  try {
+    if (Server.online) {
+      const result = await Server.call('product_test_filament_use', payload);
+      filaments = result.filaments || filaments;
+    } else {
+      for (const [id, grams] of Object.entries(usage)) {
+        const f = filaments.find(x => String(x.dbId ?? x.id) === String(id));
+        if (!f || grams > weightLeft(f)) throw new Error(`Saldo insuficiente no rolo ${f?.color || id}.`);
+      }
+      for (const [id, grams] of Object.entries(usage)) {
+        const f = filaments.find(x => String(x.dbId ?? x.id) === String(id));
+        f.weightUsedG = num(f.weightUsedG) + grams;
+      }
+      saveLocalFilaments();
+    }
+    const usedText = Object.entries(usage).map(([id,g]) => {
+      const f = filaments.find(x => String(x.dbId ?? x.id) === String(id));
+      return `${f?.color || 'Filamento'} ${g.toFixed(1)} g`;
+    }).join(', ');
+    closeTestUseModal(); renderFilaments(); fillFilamentPick(); recalc();
+    showStatus(`Baixa de teste registrada (${prints} impressão(ões)): ${usedText}. Estoque de produtos prontos não foi alterado.`, 'ok');
+  } catch (err) { alert('Não foi possível registrar a baixa: ' + err.message); }
+}
+
 async function openFilamentUse(key) {
   const f = filaments.find(x => String(x.dbId ?? x.id) === String(key));
   if (!f) return;
@@ -2120,6 +2270,8 @@ function toggleProductConfig() {
   const fields = $('#productConfigFields');
   if (fields) fields.style.display = on ? 'block' : 'none';
   document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = on; });
+  if ($('#manualPriceField')) $('#manualPriceField').style.display = on ? 'none' : '';
+  if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = on ? 'none' : '';
   if (on && !$('#productModelEditor')?.children.length) {
     addProductModel({ name: 'Modelo principal' });
     addProductCombo({ label: 'Combinação fixa' });
@@ -2264,6 +2416,8 @@ function loadProductConfiguration(conf = {}) {
   handleComboModeChange();
   $('#productConfigFields').style.display = conf.enabled ? 'block' : 'none';
   document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = !!conf.enabled; });
+  if ($('#manualPriceField')) $('#manualPriceField').style.display = conf.enabled ? 'none' : '';
+  if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = conf.enabled ? 'none' : '';
   // As chamadas add... constroem receitas e preservam o rascunho atual; re-render com os dados carregados.
   document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
     const saved = conf.recipes?.[card.dataset.recipeKey];
@@ -2437,7 +2591,7 @@ $('#productForm')?.addEventListener('submit', async (e) => {
     image: $('#f_image').value.trim(),
     filamentOptions: productConfiguration.enabled ? [] : (previousProduct?.filamentOptions || []),
     sizeOptions,
-    productConfiguration: productConfiguration.enabled ? productConfiguration : {},
+    productConfiguration,
     featured: $('#f_featured').checked,
     active: $('#f_active') ? $('#f_active').checked : true,
     specs,
@@ -2746,10 +2900,25 @@ $('#e_amount')?.addEventListener('input', updateFilamentFieldsCalc);
 $('#f_fil_weight')?.addEventListener('input', updateFilamentModalCalc);
 $('#f_fil_price')?.addEventListener('input', updateFilamentModalCalc);
 $('#filamentForm')?.addEventListener('submit', saveFilament);
+$('#productTestUseForm')?.addEventListener('submit', submitTestUse);
 $('#filamentModal')?.addEventListener('click', e => { if (e.target.id === 'filamentModal') closeFilamentModal(); });
+
+/* --------------------------------- Versão --------------------------------- */
+async function loadSiteVersion() {
+  try {
+    const response = await fetch('../version.json?v=' + Date.now(), { cache: 'no-store' });
+    if (!response.ok) return;
+    const info = await response.json();
+    document.querySelectorAll('.app-version').forEach(el => {
+      el.textContent = `Maker Mineiro v${info.appVersion || '—'}`;
+      el.title = `Versão do site ${info.appVersion || '—'} · banco ${info.schemaVersion ?? '—'} · ${info.releaseDate || ''}`;
+    });
+  } catch (e) { /* mantém o número de reserva mostrado no HTML */ }
+}
 
 /* --------------------------------- Partida -------------------------------- */
 (async function boot() {
+  await loadSiteVersion();
   loadLocal();               // dados de reserva, para a tela nunca ficar vazia
   settings = settings || { ...DEFAULT_SETTINGS };
   loadSettingsForm();

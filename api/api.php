@@ -789,11 +789,80 @@ switch ($action) {
         $row = $st->fetch();
         if (!$row) mm_fail('Rolo não encontrado.', 404);
 
-        $newUsed = min((float)$row['weight_total_g'], (float)$row['weight_used_g'] + $grams);
+        $available = max(0, (float)$row['weight_total_g'] - (float)$row['weight_used_g']);
+        if ($grams > $available) mm_fail('O rolo não tem saldo suficiente para essa baixa.');
+        $newUsed = (float)$row['weight_used_g'] + $grams;
         db()->prepare('UPDATE filaments SET weight_used_g=:u WHERE id=:id')
             ->execute([':u' => $newUsed, ':id' => $dbId]);
+        db()->prepare("INSERT INTO filament_moves (filament_id, grams, reason) VALUES (:id, :grams, 'Manual')")
+            ->execute([':id' => $dbId, ':grams' => $grams]);
 
         mm_json(['ok' => true, 'filaments' => fetch_filaments()]);
+        break;
+
+    case 'product_test_filament_use':
+        if ($method !== 'POST') mm_fail('Use POST.', 405);
+        $in = body();
+        $productId = trim((string)($in['productId'] ?? ''));
+        $prints = max(1, (int)($in['prints'] ?? 1));
+        if ($productId === '') mm_fail('Escolha um produto.');
+        if ($prints > 5000) mm_fail('Informe no máximo 5.000 impressões por baixa.');
+
+        $stProduct = db()->prepare('SELECT id, name, product_configuration FROM products WHERE id=:id');
+        $stProduct->execute([':id' => $productId]);
+        $product = $stProduct->fetch();
+        if (!$product) mm_fail('Produto não encontrado.', 404);
+
+        $conf = json_decode((string)$product['product_configuration'], true) ?: [];
+        $modelId = trim((string)($in['modelId'] ?? ''));
+        $size = trim((string)($in['size'] ?? 'Único'));
+        $comboId = trim((string)($in['comboId'] ?? ''));
+        $key = $modelId . '::' . $size . '::' . $comboId;
+        $recipe = ($conf['recipes'][$key] ?? null);
+        $gramsPerPrint = [];
+        $variant = '';
+
+        if (is_array($recipe) && !empty($recipe['grams'])) {
+            foreach ($recipe['grams'] as $fid => $grams) {
+                $fid = (int)$fid; $grams = round((float)$grams, 1);
+                if ($fid > 0 && $grams > 0) $gramsPerPrint[$fid] = $grams;
+            }
+            $modelName = '';
+            foreach (($conf['models'] ?? []) as $model) if ((string)($model['id'] ?? '') === $modelId) $modelName = (string)($model['name'] ?? '');
+            $comboLabel = '';
+            foreach (($conf['combos'] ?? []) as $combo) if ((string)($combo['id'] ?? '') === $comboId) $comboLabel = (string)($combo['label'] ?? '');
+            $variant = trim(implode(' · ', array_filter([$modelName, $size !== 'Único' ? $size : '', $comboLabel])));
+        } else {
+            foreach (($in['manualGrams'] ?? []) as $fid => $grams) {
+                $fid = (int)$fid; $grams = round((float)$grams, 1);
+                if ($fid > 0 && $grams > 0) $gramsPerPrint[$fid] = $grams;
+            }
+            $variant = 'Consumo informado na hora';
+        }
+        if (!$gramsPerPrint) mm_fail('Não há receita de filamento para essa opção. Informe os gramas por peça ou configure a receita no produto.');
+
+        $toUse = [];
+        foreach ($gramsPerPrint as $fid => $g) $toUse[$fid] = round($g * $prints, 1);
+        $pdo = db();
+        $pdo->beginTransaction();
+        $rows = [];
+        foreach ($toUse as $fid => $gramsTotal) {
+            $stRoll = $pdo->prepare('SELECT id, weight_total_g, weight_used_g FROM filaments WHERE id=:id FOR UPDATE');
+            $stRoll->execute([':id' => $fid]);
+            $roll = $stRoll->fetch();
+            if (!$roll) mm_fail('Um dos rolos da receita não existe mais. Atualize o produto.');
+            $available = max(0, (float)$roll['weight_total_g'] - (float)$roll['weight_used_g']);
+            if ($gramsTotal > $available) mm_fail("Saldo insuficiente no rolo #{$fid}: precisa {$gramsTotal} g, há {$available} g.");
+            $rows[$fid] = ['roll' => $roll, 'grams' => $gramsTotal];
+        }
+        foreach ($rows as $fid => $entry) {
+            $used = (float)$entry['roll']['weight_used_g'] + $entry['grams'];
+            $pdo->prepare('UPDATE filaments SET weight_used_g=:used WHERE id=:id')->execute([':used' => $used, ':id' => $fid]);
+            $pdo->prepare("INSERT INTO filament_moves (filament_id, grams, reason, product_id, product_name, variant, prints) VALUES (:fid,:grams,'Teste',:pid,:pname,:variant,:prints)")
+                ->execute([':fid' => $fid, ':grams' => $entry['grams'], ':pid' => $productId, ':pname' => $product['name'], ':variant' => $variant, ':prints' => $prints]);
+        }
+        $pdo->commit();
+        mm_json(['ok' => true, 'filaments' => fetch_filaments(), 'prints' => $prints, 'variant' => $variant]);
         break;
 
     case 'filament_delete':

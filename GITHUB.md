@@ -16,6 +16,14 @@ Use este projeto como repositório **privado** enquanto ele contiver informaçõ
 4. Envie os arquivos da pasta do projeto, ou use GitHub Desktop: **Add an Existing Repository** → selecione a pasta → **Publish repository**.
 5. Faça um primeiro commit com uma mensagem clara, por exemplo: `Atualiza identidade visual e estoque de produtos`.
 
+## Versionamento de releases
+
+- A versão do site fica em `version.json`; o painel lê esse arquivo e mostra a versão instalada.
+- A versão do banco é separada e controlada por `MM_SCHEMA_VERSION` em `api/db.php`.
+- A cada pacote publicado, atualize `version.json` e registre as mudanças em `CHANGELOG.md`.
+- No GitHub, crie uma tag correspondente, por exemplo `v1.4.0`, apontando para o commit da release. A tag identifica aquele conjunto exato de arquivos.
+- Use SemVer: `MAJOR.MINOR.PATCH` — novos recursos aumentam MINOR; correções isoladas aumentam PATCH; mudanças incompatíveis aumentam MAJOR.
+
 ## Fluxo simples de atualização
 
 - Faça mudanças pequenas e teste antes de enviar.

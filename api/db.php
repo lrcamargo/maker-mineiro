@@ -149,6 +149,20 @@ function mm_schema(): array
             KEY idx_date (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
+        "CREATE TABLE IF NOT EXISTS filament_moves (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            filament_id INT UNSIGNED NOT NULL,
+            grams DECIMAL(10,1) NOT NULL DEFAULT 0,
+            reason VARCHAR(40) NOT NULL DEFAULT 'Manual',
+            product_id VARCHAR(40) NOT NULL DEFAULT '',
+            product_name VARCHAR(160) NOT NULL DEFAULT '',
+            variant VARCHAR(255) NOT NULL DEFAULT '',
+            prints INT UNSIGNED NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_filament (filament_id),
+            KEY idx_date (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
         "CREATE TABLE IF NOT EXISTS settings (
             k VARCHAR(60) NOT NULL PRIMARY KEY,
             v LONGTEXT NULL
@@ -157,7 +171,7 @@ function mm_schema(): array
 }
 
 /** Versão da estrutura — sobe quando há migração nova */
-const MM_SCHEMA_VERSION = 7;
+const MM_SCHEMA_VERSION = 8;
 
 /**
  * Atualiza tabelas antigas sem apagar dados.
@@ -267,6 +281,29 @@ function mm_migrate(): void
             }
         } catch (Throwable $e) {
             error_log('[maker-mineiro] v7: ' . $e->getMessage());
+        }
+
+        // v8: histórico de consumo de filamento (manual e por teste de produto)
+        try {
+            if (!mm_table_exists('filament_moves')) {
+                db()->exec(
+                    "CREATE TABLE IF NOT EXISTS filament_moves (
+                        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        filament_id INT UNSIGNED NOT NULL,
+                        grams DECIMAL(10,1) NOT NULL DEFAULT 0,
+                        reason VARCHAR(40) NOT NULL DEFAULT 'Manual',
+                        product_id VARCHAR(40) NOT NULL DEFAULT '',
+                        product_name VARCHAR(160) NOT NULL DEFAULT '',
+                        variant VARCHAR(255) NOT NULL DEFAULT '',
+                        prints INT UNSIGNED NOT NULL DEFAULT 0,
+                        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        KEY idx_filament (filament_id),
+                        KEY idx_date (created_at)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+                );
+            }
+        } catch (Throwable $e) {
+            error_log('[maker-mineiro] v8: ' . $e->getMessage());
         }
 
         // categorias do catálogo existem? (cria padrão na primeira vez)

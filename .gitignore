@@ -4,3 +4,8 @@ api/config.php
 # backups e arquivos gerados
 backup-*.json
 *.sql
+
+# fotos enviadas pelo painel ficam no servidor; não enviar uploads ao GitHub
+uploads/products/*
+!uploads/products/.htaccess
+!uploads/products/index.html

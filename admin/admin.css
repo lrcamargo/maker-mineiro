@@ -734,6 +734,8 @@ tr.inactive .strong { text-decoration: line-through; text-decoration-color: rgba
 .sh-delta.out { color: var(--terra); }
 .sh-after { text-align: right; }
 
+.app-version { display:block; margin-top:12px; color:var(--muted); text-align:center; font-family:var(--font-mono); font-size:.72rem; letter-spacing:.08em; }
+
 .product-photo-upload { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(110px, 190px); gap: 10px; align-items: center; padding: 12px; border: 1px dashed var(--line); background: var(--paper-2); }
 .photo-pick { display: flex; align-items: center; gap: 11px; cursor: pointer; min-height: 54px; }
 .photo-pick-icon { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--terra); border-radius: 50%; color: var(--terra); font-size: 1.5rem; }

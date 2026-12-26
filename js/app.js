@@ -91,7 +91,7 @@ function renderProducts() {
     const sizeOptions = p.sizeOptions || [];
     const config = p.productConfiguration || {};
     const computedPrices = Object.values(config.prices || {}).map(Number).filter(v => Number.isFinite(v) && v > 0);
-    const hasChoices = !!config.enabled || sizeOptions.length || (p.filamentOptions || []).length;
+    const hasChoices = !!config.enabled || !!config.giftEnabled || sizeOptions.length || (p.filamentOptions || []).length;
     const cardPrice = config.enabled ? (computedPrices.length ? Math.min(...computedPrices) : Number(p.price)) : (sizeOptions.length ? Math.min(...sizeOptions.map(o => Number(o.price))) : Number(p.price));
     return `
     <article class="product-card" data-id="${p.id}">
@@ -266,16 +266,29 @@ function openProduct(id) {
     const selectedFilament = () => selectedFilamentIndex >= 0 ? opts[selectedFilamentIndex] : null;
     $('#modalSizeChoice').style.display = sizes.length ? 'block' : 'none';
     $('#modalSizeSelect').innerHTML = sizes.map((o, i) => `<option value="${i}">${safeText(o.size)} · ${fmt(o.price)}</option>`).join('');
-    if (sizes.length) $('#modalPrice').textContent = fmt(Number(sizes[0].price));
-    $('#modalSizeSelect').onchange = () => { const selected=sizes[Number($('#modalSizeSelect').value)]; if(selected) $('#modalPrice').textContent=fmt(Number(selected.price)); };
-    $('#modalWhats').onclick = () => {
-      const filament=selectedFilament(), size=sizes.length?sizes[Number($('#modalSizeSelect').value)]:null;
-      whatsProduct(p,{filament,size});
+    const giftPick = $('#modalPackagingPick');
+    giftPick.style.display = conf.giftEnabled ? 'block' : 'none';
+    let isGift = false;
+    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
+      btn.classList.toggle('selected', btn.dataset.packaging === 'normal');
+      btn.setAttribute('aria-pressed', String(btn.dataset.packaging === 'normal'));
+      btn.onclick = () => { isGift = btn.dataset.packaging === 'gift'; giftPick.querySelectorAll('[data-packaging]').forEach(b=>{const a=b===btn;b.classList.toggle('selected',a);b.setAttribute('aria-pressed',String(a));}); updateLegacyPrice(); };
+    });
+    const selectedSize = () => sizes.length ? sizes[Number($('#modalSizeSelect').value)] : null;
+    const legacyChoice = () => {
+      const filament = selectedFilament(), size = selectedSize();
+      const parts = [];
+      if (size) parts.push(`Tamanho: ${size.size}`);
+      if (filament) parts.push(`Filamento: ${filament.color} · ${filament.material}`);
+      if (isGift) parts.push('Embalagem para presente');
+      const base = size ? Number(size.price) : Number(p.price);
+      return { filament, size, isGift, price: base + (isGift ? Number(conf.giftExtra || 0) : 0), variant: parts.join(' · ') };
     };
-    $('#modalCart').onclick = () => {
-      const filament=selectedFilament(), size=sizes.length?sizes[Number($('#modalSizeSelect').value)]:null;
-      addToCart(p.id,{filament,size,price:size?Number(size.price):Number(p.price)}); closeModal();
-    };
+    function updateLegacyPrice() { const pick = legacyChoice(); $('#modalPrice').textContent = fmt(pick.price); }
+    $('#modalSizeSelect').onchange = updateLegacyPrice;
+    updateLegacyPrice();
+    $('#modalWhats').onclick = () => whatsProduct(p, legacyChoice());
+    $('#modalCart').onclick = () => { addToCart(p.id, legacyChoice()); closeModal(); };
   }
   modal.classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -291,7 +304,7 @@ window.closeModal = closeModal;
 function addToCart(id, filament = null) {
   const p = PRODUCTS.find(x => x.id === id);
   if (!p) return;
-  const hasChoices = !!p.productConfiguration?.enabled || (p.filamentOptions || []).length || (p.sizeOptions || []).length;
+  const hasChoices = !!p.productConfiguration?.enabled || !!p.productConfiguration?.giftEnabled || (p.filamentOptions || []).length || (p.sizeOptions || []).length;
   if (hasChoices && !filament) return openProduct(id);
   const picked = filament || {};
   const variantParts = picked.variant ? [picked.variant] : [];
