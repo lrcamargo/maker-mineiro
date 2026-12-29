@@ -1,0 +1,7 @@
+#!/bin/sh
+# Monta a demonstração em uma pasta única (sem servidor). Uso: sh montar.sh /pasta/destino
+set -e; R=$(cd "$(dirname "$0")/../.." && pwd); D=${1:?informe a pasta}; mkdir -p "$D/css" "$D/images" "$D/volta-as-aulas" "$D/api" "$D/ferramentas-loja/demo"
+cp -r "$R/geradores" "$D/"; rm -f "$D/geradores/motor/exportar.js"; cp -r "$R/volta-as-aulas/fotos" "$R"/volta-as-aulas/*.js "$R/volta-as-aulas/loja.css" "$D/volta-as-aulas/"
+cp "$R/css/styles.css" "$D/css/"; cp "$R/images/logo-horizontal.png" "$R/images/favicon.png" "$D/images/"; cp "$R/api/loja_padrao.json" "$D/api/"; cp "$R"/ferramentas-loja/demo/*.js "$D/ferramentas-loja/demo/"
+sed -e 's#"\.\./#"#g' -e 's#href="loja.css#href="volta-as-aulas/loja.css#' -e 's#href="index.html[^"]*"#href="\#produtos"#g' -e 's#<title>[^<]*</title>#<title>Demonstração da loja Maker Mineiro</title><meta name="claude:search" content="Demonstração da loja de produtos escolares personalizados: a pessoa escolhe nome, desenho, cores e tamanho de mochilinhas, chaveiros e identificadores, gira a peça em 3D e vê o preço. Fundo creme, verde e terracota.">#' \
+ -e 's#<div id="faixa-parceiro"#<p class="lj-faixa">Demonstração: preços com premissas iniciais e nenhum pedido é enviado.</p><div id="faixa-parceiro"#' -e 's#<script type="module" src="loja.js[^>]*></script>#<script type="module">await import("./ferramentas-loja/demo/api-demo.js"); await import("./volta-as-aulas/loja.js");</script>#' "$R/volta-as-aulas/index.html" > "$D/index.html"
