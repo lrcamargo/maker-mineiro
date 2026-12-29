@@ -138,6 +138,7 @@
 .lj-cupom{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin-top:18px}.lj-cupom label{grid-column:1/-1}
 .lj-caixa .btn-primary{width:100%;margin:6px 0 12px}
 .loja .lj-radio{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1.5px solid var(--line);background:var(--white-warm);margin-bottom:8px;font-size:1rem;letter-spacing:0;text-transform:none;color:var(--ink);cursor:pointer}
+.loja fieldset .lj-radio{display:flex;padding:12px;margin-bottom:8px}.lj-radio b{white-space:nowrap}
 .lj-radio input{width:20px;height:20px;margin:3px 0 0;accent-color:var(--terra);flex:none}
 .lj-radio span{flex:1}
 .lj-isca{position:absolute;left:-9999px}
@@ -171,3 +172,4 @@
   .lj-item{grid-template-columns:auto minmax(0,1fr)}.lj-item-fotos{width:88px}.lj-item-fotos img{width:84px}.lj-item-fotos img:not(:only-child){width:42px}
   .lj-item-fim{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
 }
+.lj-tabela { overflow-x: auto; margin: 18px 0; } .lj-tabela table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .lj-tabela th, .lj-tabela td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }

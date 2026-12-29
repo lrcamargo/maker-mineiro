@@ -41,7 +41,7 @@ export async function tresMF(pecas, { titulo = 'Maker Mineiro', copias = 1, dime
   if (copias > cabem) copias = cabem;
   const itens = Array.from({ length: copias }, (_, i) => {
     const x = mesa / 2 + ((i % cols) - (cols - 1) / 2) * (w + vao), y = mesa / 2 - (Math.floor(i / cols) - (Math.min(lins, Math.ceil(copias / cols)) - 1) / 2) * (h + vao);
-    return `<item objectid="${pai}" transform="1 0 0 0 1 0 0 0 1 ${f(x)} ${f(y)} 0" printable="1"/>`;
+    return `<item objectid="${pai}" transform="1 0 0 0 1 0 0 0 1 ${f(x)} ${f(y)} 0"/>`;
   }).join('');
   const modelo = `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">

@@ -1,0 +1,32 @@
+/* Complementos do painel da loja; o resto vem de styles.css e admin.css */
+.pl-topo { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: end; margin-bottom: 18px; }
+.pl-topo h1 { font-family: var(--font-display); font-size: 1.9rem; line-height: 1.1; }
+.pl-topo p { color: var(--muted); margin: 4px 0 0; }
+.pl-andamento { border: 1.5px solid var(--ink); background: var(--ocre); padding: 10px 14px; margin-bottom: 16px; }
+.pl-aviso { border: 1.5px solid var(--terra); padding: 10px 14px; margin-bottom: 16px; background: var(--bg-card); }
+.pl-ped { background: var(--bg-card); border: 1.5px solid var(--ink); margin-bottom: 14px; }
+.pl-ped > summary { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 13px 16px; cursor: pointer; list-style: none; }
+.pl-ped > summary::-webkit-details-marker { display: none; }
+.pl-ped > summary:focus-visible, .admin-shell button:focus-visible { outline: 3px solid var(--terra); outline-offset: 2px; }
+.pl-ped > summary b { font-size: 1.05rem; }
+.pl-ped > summary .fim { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pl-corpo { padding: 4px 16px 16px; border-top: 1px solid var(--line); display: grid; gap: 14px; }
+.pl-corpo p { margin: 0; }
+.pl-pecas { list-style: none; margin: 0; padding: 0; }
+.pl-pecas li { padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.pl-pecas small { display: block; color: var(--muted); }
+.pl-cor { display: inline-block; width: 13px; height: 13px; border: 1px solid var(--ink); vertical-align: -2px; margin: 0 4px 0 8px; }
+.pl-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pl-acoes select, .pl-acoes input, .pl-linha input, .pl-linha select, .pl-linha textarea { min-height: 42px; padding: 8px 10px; border: 1.5px solid var(--ink); background: var(--white-warm); font: inherit; color: var(--ink); border-radius: 0; max-width: 100%; }
+.pl-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px 16px; align-items: end; }
+.pl-linha label { display: grid; gap: 4px; font-size: .9rem; }
+.pl-linha input[type=checkbox], .pl-check input { width: 20px; min-height: 20px; }
+.pl-check { display: flex !important; gap: 8px; align-items: center; min-height: 42px; }
+.pl-larga { grid-column: 1 / -1; }
+.panel + .panel { margin-top: 18px; }
+.panel h2 + p { color: var(--muted); margin: 0 0 14px; }
+.pl-qr { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+.admin-shell .pl-linha label, .admin-shell .pl-acoes label { font-family: var(--font-body); font-size: .95rem; letter-spacing: 0; text-transform: none; }
+.pl-qr canvas { width: 180px !important; height: auto; }
+.pl-qr code { word-break: break-all; font-size: .82rem; }
+@media (max-width: 820px) { .admin-shell .btn, .side-nav button { min-height: 44px; } }

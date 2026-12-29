@@ -113,7 +113,7 @@
 .side-brand small { display: block; font-family: var(--font-mono); font-size: 7px; letter-spacing: .16em; text-transform: uppercase; color: rgba(242, 233, 216, .45); margin-top: 4px; }
 
 .side-nav { display: flex; flex-direction: column; gap: 2px; }
-.side-nav button {
+.side-nav button, .side-nav .side-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -131,7 +131,7 @@
   text-align: left;
   transition: background .14s ease, color .14s ease, border-color .14s ease;
 }
-.side-nav button:hover { background: rgba(242, 233, 216, .07); color: var(--paper); }
+.side-nav button:hover, .side-nav .side-link:hover { background: rgba(242, 233, 216, .07); color: var(--paper); }
 .side-nav button.on { background: rgba(242, 233, 216, .1); border-left-color: var(--mostarda); color: var(--paper); }
 .side-nav .pill {
   display: inline-grid;
@@ -599,7 +599,7 @@ tr.inactive .strong { text-decoration: line-through; text-decoration-color: rgba
   .side { width: 100%; height: auto; position: static; padding: 14px 16px; }
   .side-brand { margin-bottom: 14px; }
   .side-nav { flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
-  .side-nav button { width: auto; white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; padding: 9px 11px; }
+  .side-nav button, .side-nav .side-link { width: auto; white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; padding: 9px 11px; }
   .side-nav button.on { border-left: 0; border-bottom-color: var(--mostarda); }
   .side-foot { flex-direction: row; margin-top: 14px; padding-top: 0; }
   .side-foot .ver { display: none; }

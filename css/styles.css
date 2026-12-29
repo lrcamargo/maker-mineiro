@@ -1409,3 +1409,17 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   html { scroll-behavior: auto; }
   .ticker-track { animation: none; }
 }
+
+/* ------------------------- Volta às aulas (home) ------------------------- */
+.volta-grade { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.volta-info { padding: 14px 16px 18px; display: grid; gap: 8px; justify-items: start; }
+.volta-info h3 { font-size: 1.1rem; margin: 0; }
+.volta-preco { margin: 0; color: var(--muted); font-size: .92rem; }
+@media (max-width: 640px) {
+  .volta-grade { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .volta-info { padding: 10px 10px 14px; }
+  .volta-info h3 { font-size: .98rem; }
+  .volta-info .btn { width: 100%; justify-content: center; text-align: center; padding-left: 6px; padding-right: 6px; min-height: 44px; }
+}
+.volta-grade .product-img { display: block; aspect-ratio: 1; }
+.volta-grade .product-img img { object-fit: contain; filter: none; mix-blend-mode: normal; }

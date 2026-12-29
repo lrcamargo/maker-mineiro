@@ -51,3 +51,8 @@ const INSTALL_KEY = 'instalar-maker-mineiro';
 
 // Mostrar erros do PHP na tela? Deixe false em produção.
 const DEBUG = false;
+
+// Loja de personalizados (opcional, veja LOJA.md). Tire as barras para ligar.
+// const SITE_URL = 'https://makermineiro.com.br';
+// const MP_ACCESS_TOKEN = '';     // Mercado Pago: access token
+// const MP_WEBHOOK_SECRET = '';   // Mercado Pago: assinatura secreta do webhook

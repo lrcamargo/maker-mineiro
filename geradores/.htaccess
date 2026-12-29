@@ -1,0 +1,9 @@
+AddType application/wasm .wasm
+AddType text/javascript .js .mjs
+AddType font/ttf .ttf
+<IfModule mod_headers.c>
+Header set Cache-Control "no-cache"
+<FilesMatch "\.(wasm|ttf)$">
+Header set Cache-Control "public, max-age=604800"
+</FilesMatch>
+</IfModule>

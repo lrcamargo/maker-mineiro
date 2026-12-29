@@ -31,7 +31,8 @@ function ajustarCores(cfg) {
   return cfg;
 }
 function padraoDe(p) {
-  const c = clone(p.padrao); for (const q of p.parametros) c[q.id] = q.padrao;
+  const c = { ...clone(p.padrao), exemplo: true }; for (const q of p.parametros) c[q.id] = q.padrao;
+  if (p.nfc && loja.cat.nfc) { c.nfcDiametro = loja.cat.nfc.diametro; c.nfcEspessura = loja.cat.nfc.espessura; }
   if (!p.materiais.includes(c.material) || !coresDe(c.material).length) c.material = p.materiais.find((m) => coresDe(m).length) || p.materiais[0];
   return ajustarCores(c);
 }
@@ -39,6 +40,12 @@ const papeis = (p, c) => ['base', 'nome', ...(c.desenho !== 'nenhum' ? ['desenho
 const corDe = (cfg) => (papel) => hex(cfg.cores[papel], cfg.material);
 const resumo = (p, c) => [c.formato && p.formatos?.find((f) => f.id === c.formato)?.nome, c.material, [...new Set(papeis(p, c).map((x) => c.cores[x]))].join(', '), c.desenho !== 'nenhum' ? LISTA_DESENHOS.find((d) => d.id === c.desenho)?.nome : 'sem desenho'].filter(Boolean).join(' · ');
 const enxuto = (m) => ({ gramas: m.gramas, trocasPorPlaca: m.trocasPorPlaca, dimensoes: m.dimensoes });
+
+/** O nome da prévia é só exemplo: ninguém compra sem escrever o seu. */
+function faltaNome(cfg) {
+  if (!cfg.exemplo) return false;
+  recado('Escreva o nome que vai na peça.'); const c = document.getElementById('c-nome'); c?.scrollIntoView({ block: 'center' }); c?.focus({ preventScroll: true }); return true;
+}
 
 /* ------------------------------------------------------------ controles --- */
 function opcoes(titulo, lista, atual, mudar, classe = '') {
@@ -48,14 +55,14 @@ function opcoes(titulo, lista, atual, mudar, classe = '') {
 }
 function controles(p, cfg, mudar, { extras = true } = {}) {
   // p nulo = controles comuns do kit
-  const raiz = h('div', { classe: 'lj-controles' });
+  const raiz = h('div', { classe: 'lj-controles' }), modelo = cfg.exemplo ? cfg.nome : p?.padrao.nome || 'Helena';
   const troca = (parte) => { Object.assign(cfg, parte); mudar(cfg); desenhar(); };
   function desenhar() {
     const foco = document.activeElement?.dataset?.foco, mats = (p ? p.materiais : ['PETG', 'PLA']).filter((m) => coresDe(m).length);
     const max = p ? p.maxNome : 14, cores = coresDe(cfg.material);
     const partes = [
       h('div', { classe: 'lj-campo' }, h('label', { for: 'c-nome' }, 'Nome'),
-        h('input', { id: 'c-nome', type: 'text', value: cfg.nome, maxlength: max, autocomplete: 'off', 'data-foco': 'nome', oninput: (e) => { cfg.nome = normalizarNome(e.target.value, max); mudar(cfg); } }),
+        h('input', { id: 'c-nome', type: 'text', value: cfg.exemplo ? '' : cfg.nome, placeholder: `Exemplo: ${cfg.nome}`, maxlength: max, autocomplete: 'off', 'data-foco': 'nome', oninput: (e) => { const v = normalizarNome(e.target.value, max).trim(); cfg.exemplo = !v; cfg.nome = v || modelo; mudar(cfg); } }),
         h('small', {}, `Até ${max} letras. Use só o primeiro nome ou apelido.`)),
       p?.turma && extras && h('div', { classe: 'lj-campo' }, h('label', { for: 'c-turma' }, 'Turma ou segunda linha (opcional)'),
         h('input', { id: 'c-turma', type: 'text', value: cfg.turma || '', maxlength: 16, autocomplete: 'off', 'data-foco': 'turma', oninput: (e) => { cfg.turma = normalizarNome(e.target.value, 16); mudar(cfg); } })),
@@ -105,7 +112,7 @@ function telaPersonalizar(p, ed) {
   const cfg = ed.cfg; let res = null, tPreco = 0, vez = 0, qtd = ed.qtd || 1;
   const canvas = h('canvas', { 'aria-label': 'Prévia 3D da peça', role: 'img' }), estado = h('p', { classe: 'lj-estado', role: 'status' }, 'Preparando a prévia 3D…'), medidas = h('p', { classe: 'lj-medidas' });
   const avisos = h('div', { classe: 'lj-avisos', 'aria-live': 'polite' }), preco = h('strong', { classe: 'lj-preco' }, '…'), detalhe = h('small', {});
-  const botao = h('button', { classe: 'btn btn-primary', type: 'button', disabled: true, onclick: () => ed.salvar(clone(cfg), res, qtd, fotografar(res.malhas, corDe(cfg), 240, 240)) }, ed.botao);
+  const botao = h('button', { classe: 'btn btn-primary', type: 'button', disabled: true, onclick: () => faltaNome(cfg) || ed.salvar(clone(cfg), res, qtd, fotografar(res.malhas, corDe(cfg), 240, 240)) }, ed.botao);
   const qt = h('output', {}, String(qtd)), mudaQtd = (d) => { qtd = Math.min(99, Math.max(1, qtd + d)); qt.textContent = qtd; precificar(); };
   const palco = h('div', { classe: 'lj-palco' }, canvas, estado,
     h('div', { classe: 'lj-lentes' }, h('button', { type: 'button', 'aria-label': 'Aproximar', onclick: () => vis?.aproximar(0.82) }, '+'), h('button', { type: 'button', 'aria-label': 'Afastar', onclick: () => vis?.aproximar(1.22) }, '−'), h('button', { type: 'button', 'aria-label': 'Centralizar', onclick: () => vis?.enquadrar() }, '⟲')), medidas);
@@ -158,12 +165,12 @@ function telaInicio(ancora) {
 let kit = null;
 function novoKit(id, pecas, comum) {
   const PET = pecas.some((x) => produto(x).materiais.length === 1);
-  comum = comum || ajustarCores({ nome: 'Helena', fonte: 'fredoka', desenho: 'capivara', modoDesenho: 'duas', material: PET ? 'PETG' : 'PLA', cores: { base: 'Rosa', nome: 'Branco', desenho: 'Branco', borda: 'Azul' } });
+  comum = comum || ajustarCores({ nome: 'Helena', exemplo: true, fonte: 'fredoka', desenho: 'capivara', modoDesenho: 'duas', material: PET ? 'PETG' : 'PLA', cores: { base: 'Rosa', nome: 'Branco', desenho: 'Branco', borda: 'Azul' } });
   return { id, comum, qtd: 1, pecas: pecas.map((x) => ({ produto: x, cfg: padraoDe(produto(x)), solta: false })) };
 }
 function aplicarComum(pc, c) {
   const p = produto(pc.produto), mat = p.materiais.includes(c.material) ? c.material : p.materiais[0];
-  Object.assign(pc.cfg, { nome: normalizarNome(c.nome, p.maxNome), fonte: c.fonte, material: mat, cores: clone(c.cores), modoDesenho: c.modoDesenho, desenho: !p.desenhos || p.desenhos.includes(c.desenho) ? c.desenho : 'nenhum' });
+  Object.assign(pc.cfg, { nome: normalizarNome(c.nome, p.maxNome), exemplo: !!c.exemplo, fonte: c.fonte, material: mat, cores: clone(c.cores), modoDesenho: c.modoDesenho, desenho: !p.desenhos || p.desenhos.includes(c.desenho) ? c.desenho : 'nenhum' });
   ajustarCores(pc.cfg);
 }
 function telaKit(id) {
@@ -174,6 +181,7 @@ function telaKit(id) {
   const lista = h('div', { classe: 'lj-pecas' }), preco = h('strong', { classe: 'lj-preco' }, '…'), detalhe = h('small', {}), avisos = h('div', { classe: 'lj-avisos', 'aria-live': 'polite' });
   const item = () => (monte ? { itens: eu.pecas.map((x) => ({ produto: x.produto, cfg: x.cfg, metricas: enxuto(x.res.metricas), qtd: x.qtd || 1 })) } : { itens: [{ kit: id, qtd: eu.qtd, pecas: eu.pecas.map((x) => ({ produto: x.produto, cfg: x.cfg, metricas: enxuto(x.res.metricas) })) }] });
   const botao = h('button', { classe: 'btn btn-primary', type: 'button', disabled: true, onclick: () => {
+    if (eu.pecas.some((x) => faltaNome(x.cfg))) return;
     const l = eu.pecas.map((x) => ({ produto: x.produto, cfg: clone(x.cfg), metricas: enxuto(x.res.metricas), img: x.img }));
     if (monte) l.forEach((x, i) => loja.carrinho.push({ uid: uid(), qtd: eu.pecas[i].qtd || 1, ...x })); else loja.carrinho.push({ uid: uid(), kit: id, qtd: 1, pecas: l });
     kit = null; salvarCarrinho(); location.hash = 'carrinho';

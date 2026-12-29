@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.5.0 — 29/12/2026
+- Loja de personalizados em `/volta-as-aulas`: 9 geradores 3D, 16 desenhos, kits, carrinho, orçamento no servidor, Pix e Mercado Pago.
+- Painel da loja em `/admin/loja.html`: fila de produção, arquivos STL e 3MF por pedido, papelarias e comissões, cupons, preços e ajustes.
+- Página principal com a seção Volta às aulas e o botão "Personalizar e comprar".
+- Instalação e uso em `LOJA.md`.
+
 ## 1.4.1 — 26/12/2026
 - Painel para cadastrar, editar, ativar/desativar e excluir opiniões reais de clientes.
 - Opiniões públicas desativadas por padrão; seção e links aparecem somente quando habilitados e há avaliações ativas.

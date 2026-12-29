@@ -1,0 +1,71 @@
+/* Percorre a loja inteira pela API, num servidor de TESTE (cria pedidos!).
+   Uso: LOJA_URL=http://127.0.0.1:8097 LOJA_SENHA=... node testar-api.mjs */
+import fs from 'node:fs';
+import * as JS from './demo/preco.js';
+const U = process.env.LOJA_URL, SENHA = process.env.LOJA_SENHA; if (!U || !SENHA) { console.log('Defina LOJA_URL e LOJA_SENHA de um servidor de teste.'); process.exit(2); }
+const L = JSON.parse(fs.readFileSync(new URL('../api/loja_padrao.json', import.meta.url))), R = JSON.parse(fs.readFileSync(new URL('../geradores/referencias.json', import.meta.url))).produtos;
+let ok = 0, ruim = 0; const ve = (n, c, x = '') => { c ? ok++ : (ruim++, console.log('FALHOU', n, x)); };
+let ck = '', csrf = '';
+async function ch(arq, acao, corpo, op = {}) { const r = await fetch(`${U}/api/${arq}.php?action=${acao}`, { method: corpo ? 'POST' : 'GET', headers: { ...(ck && !op.anon ? { cookie: ck } : {}), ...(csrf && !op.semCsrf ? { 'X-CSRF': csrf } : {}) }, body: corpo && (corpo instanceof Uint8Array ? corpo : JSON.stringify(corpo)) }); const sc = r.headers.getSetCookie?.(); if (sc?.length && !op.anon) ck = sc.at(-1).split(';')[0]; const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = { bruto: t }; } return { s: r.status, j }; }
+const P = (acao, c) => ch('loja', acao, c, { anon: true, semCsrf: true }), A = (acao, c, op) => ch('loja_admin', acao, c, op);
+
+// preços: PHP × JavaScript em sorteios
+const sorte = (l) => l[Math.floor(Math.random() * l.length)], ent = (a, b) => a + Math.random() * (b - a);
+const peca = (id) => { const r = R[id], m = sorte(r.materiais), c = L.cores[m].map((x) => x[0]); return { produto: id, cfg: { nome: 'Ana', fonte: 'fredoka', desenho: sorte(['nenhum', 'gato']), modoDesenho: sorte(['uma', 'duas']), material: m, cores: { base: sorte(c), nome: sorte(c), desenho: sorte(c), borda: sorte(c) } }, metricas: { gramas: +ent(r.min, r.max).toFixed(2), trocasPorPlaca: Math.floor(ent(0, r.maxTrocas + 1)) } }; };
+let dif = 0; for (let k = 0; k < 400; k++) {
+  const itens = Array.from({ length: 1 + Math.floor(Math.random() * 5) }, () => (Math.random() < 0.3 ? (() => { const q = sorte(L.kits); return { kit: q.id, qtd: 1 + Math.floor(Math.random() * 3), pecas: q.pecas.map(peca) }; })() : { ...peca(sorte(Object.keys(R))), qtd: sorte([1, 2, 3, 10, 25]) }));
+  const a = JS.orcar(L, R, itens), b = (await P('orcar', { itens, entrega: 'retirada', cupom: '' })).j;
+  if (!b.ok || a.total !== b.total || a.desconto !== b.desconto || a.linhas.some((l, i) => l.total !== b.linhas[i].total)) { if (dif++ < 3) console.log(JSON.stringify([a.subtotal, a.desconto, a.total, b])); }
+} ve('400 orçamentos iguais em PHP e JavaScript', dif === 0, dif + ' diferentes');
+
+// acesso
+ve('painel exige login', (await A('painel', null, { anon: true })).s === 401);
+ve('baixar exige login', (await ch('loja_admin', 'baixar&id=1', null, { anon: true })).s === 401);
+const lg = await ch('api', 'login', { user: 'admin', password: SENHA }); csrf = lg.j.csrf; ve('login', !!csrf, JSON.stringify(lg.j));
+ve('painel recusa sem CSRF', (await A('ajustes', { ajustes: {} }, { semCsrf: true })).s === 419);
+
+// papelaria, cupom, ajustes
+let r = await A('parceiro', { nome: 'Papelaria Teste', codigo: 'Papelaria01', pct: '', retirada: true, ativo: true }); ve('papelaria', r.j.ok, r.j.error); const pap = r.j.parceiros[0]; ve('código normalizado', pap.codigo === 'papelaria01');
+ve('código repetido recusado', !(await A('parceiro', { nome: 'X', codigo: 'papelaria01', ativo: true })).j.ok);
+ve('cupom', (await A('cupom', { codigo: 'volta10', tipo: 'pct', valor: 10, limite: 1, ativo: true })).j.ok);
+ve('ajuste desconhecido recusado', !(await A('ajustes', { ajustes: { precos: { xis: 1 } } })).j.ok);
+ve('margem absurda recusada', !(await A('ajustes', { ajustes: { precos: { margemPct: 90 } } })).j.ok);
+r = await A('ajustes', { ajustes: { pix: { chave: 'teste@exemplo.com.br' }, entrega: { envio: 18 }, emailAviso: 'oficina@exemplo.com.br' } }); ve('ajustes', r.j.ok, r.j.error);
+ve('público não vê custos', !JSON.stringify((await P('catalogo')).j).match(/margem|custo|"chave"/i));
+
+// validações do pedido
+const boa = { produto: 'mochilinha-nfc', cfg: { nome: 'Júlia', fonte: 'fredoka', desenho: 'gato', modoDesenho: 'duas', material: 'PETG', nfcTelefone: '(35) 99999-0000', cores: { base: 'Rosa', nome: 'Branco', desenho: 'Azul', borda: 'Branco' } }, metricas: { gramas: R['mochilinha-nfc'].gramas, trocasPorPlaca: R['mochilinha-nfc'].trocas }, qtd: 2 };
+const mud = (f) => { const x = structuredClone(boa); f(x); return x; }, cli = { nome: 'Cliente Teste', telefone: '35999990000', email: 'cliente@exemplo.com.br' };
+const nega = async (n, x, extra = {}) => ve(n, !(await P('pedido', { itens: [x], cliente: cli, entrega: 'retirada', aceite: true, ...extra })).j.ok);
+await nega('nega cor sem estoque', mud((x) => { x.cfg.cores.base = 'Marrom'; })); await nega('nega nome protegido', mud((x) => { x.cfg.nome = 'Disney'; })); await nega('nega peso falso', mud((x) => { x.metricas.gramas = 0.1; }));
+await nega('nega nome vazio', mud((x) => { x.cfg.nome = ' '; })); await nega('nega produto inventado', mud((x) => { x.produto = 'xis'; })); await nega('nega sem aceite', boa, { aceite: false }); await nega('nega robô', boa, { site: 'x' }); await nega('nega retirada em papelaria sem parceiro', boa, { entrega: 'parceiro' });
+
+// pedido com papelaria e cupom
+const cor = await P('parceiro', { codigo: 'papelaria01' }); ve('parceiro público', cor.j.nome === 'Papelaria Teste' && cor.j.retirada === true && !cor.j.chave);
+r = await P('pedido', { itens: [boa], cliente: { ...cli, cep: '37550000', endereco: 'Rua das Flores, 10, Centro' }, entrega: 'envio', cupom: 'VOLTA10', parceiro: 'papelaria01', aceite: true }); ve('pedido', r.j.ok, r.j.error); const tk = r.j.token;
+let v = (await P('acompanhar', { token: tk })).j.pedido; const bruto = v.itens.reduce((a, i) => a + i.total, 0); ve('total confere', Math.abs(v.total - (bruto * 0.9 + 18)) < 0.011, JSON.stringify(v));
+ve('Pix com valor e CRC', v.pix?.includes('54' + String(v.total.toFixed(2).length).padStart(2, '0') + v.total.toFixed(2)) && crc(v.pix.slice(0, -4)) === v.pix.slice(-4)); ve('acompanhamento sem dados pessoais', !JSON.stringify(v).match(/Júlia|Cliente|35999/));
+ve('limite do cupom', (await P('orcar', { itens: [boa], cupom: 'VOLTA10' })).j.cupom === null);
+let d = (await A('painel')).j, p = d.pedidos[0]; ve('comissão sobre peças, sem frete', Math.abs(p.parceiro.comissao - Math.round((p.total - p.frete) * 15) / 100) < 0.011, JSON.stringify(p.parceiro));
+const zipFalso = new Uint8Array([0x50, 0x4b, 3, 4, ...Array(200).fill(7)]), sobe = (id, n = zipFalso.length) => A(`arquivo&id=${id}&envio=0123456789abcdef&parte=0&fim=1&bytes=${n}&versao=1&usos=${encodeURIComponent('[{"material":"PETG","cor":"Rosa","gramas":12.3}]')}`, zipFalso);
+ve('arquivo só depois de pago', !(await sobe(p.id)).j.ok);
+d = (await A('pedido', { id: p.id, pago: true, meio: 'Pix' })).j; p = d.pedidos[0]; ve('pagamento manual', p.pago && p.pagoEm && p.prazo && p.meio === 'Pix'); ve('aviso por e-mail', !!p.avisadoEm); ve('confirmar de novo não repete', (await A('pedido', { id: p.id, pago: true, meio: 'Pix' })).j.pedidos[0].pagoEm === p.pagoEm);
+ve('pix some depois de pago', (await P('acompanhar', { token: tk })).j.pedido.pix === null);
+ve('arquivo incompleto recusado', !(await sobe(p.id, 999)).j.ok); d = (await sobe(p.id)).j; ve('arquivo guardado', d.pedidos?.[0].arquivos.length === 1, d.error); const fid = d.pedidos[0].arquivos[0].id;
+const bx = await fetch(`${U}/api/loja_admin.php?action=baixar&id=${fid}`, { headers: { cookie: ck } }); ve('baixa com login', bx.status === 200 && (await bx.arrayBuffer()).byteLength === zipFalso.length); ve('não baixa sem login', (await fetch(`${U}/api/loja_admin.php?action=baixar&id=${fid}`)).status === 401);
+// estoque real
+ve('baixa sem rolo é recusada', !(await A('baixa', { id: p.id, usos: d.pedidos[0].arquivos[0].usos })).j.ok);
+await ch('api', 'filament_save', { filament: { material: 'PETG', color: 'rosa', brand: 'X', weightTotalG: 1000, priceTotal: 90 } }); let c = (await A('painel')).j; ve('rolo entra na loja', c.cores.PETG.length === 1 && c.cores.PETG[0].nome === 'Rosa' && c.cores.PLA.length === 0, JSON.stringify(c.cores)); ve('custo vem do rolo', c.ajustes.precos.filamentoKg.PETG === 90, JSON.stringify(c.ajustes.precos.filamentoKg));
+ve('cor sem rolo é recusada', !(await P('orcar', { itens: [boa] })).j.ok);
+c = (await A('baixa', { id: p.id, usos: [{ material: 'PETG', cor: 'Rosa', gramas: 12.3 }] })).j; ve('baixa no rolo', c.ok && Math.abs(c.cores.PETG[0].saldo - 987.7) < 0.05, c.error); ve('baixa só uma vez', !(await A('baixa', { id: p.id, usos: [] })).j.ok);
+// comissão, relatório, anonimização, exclusão
+const chave = pap.relatorio.split('#')[1]; let rel = (await P('relatorio', { chave })).j; ve('relatório', rel.pedidos.length === 1 && rel.pedidos[0].comissao === p.parceiro.comissao && !JSON.stringify(rel).match(/Cliente|Júlia|359/)); ve('relatório com chave errada', !(await P('relatorio', { chave: 'a'.repeat(40) })).j.ok);
+ve('não apaga dados de pedido aberto', !(await A('anonimizar', { id: p.id })).j.ok); await A('pedido', { id: p.id, status: 'entregue' }); d = (await A('comissao_paga', { id: pap.id })).j; ve('comissão paga', !!d.pedidos[0].parceiro.pagaEm);
+d = (await A('anonimizar', { id: p.id })).j; ve('dados apagados', !JSON.stringify(d.pedidos[0]).match(/Júlia|Cliente Teste|3599999|Flores|cliente@/) && d.pedidos[0].arquivos.length === 0 && d.pedidos[0].total === p.total, JSON.stringify(d.pedidos[0]));
+// venda direta e painel antigo
+const pr = mud((x) => { x.cfg.cores = { base: 'Rosa', nome: 'Rosa', desenho: 'Rosa', borda: 'Rosa' }; }); r = await P('pedido', { itens: [pr], cliente: cli, entrega: 'retirada', aceite: true }); d = (await A('painel')).j; ve('venda direta sem comissão', r.j.ok && d.pedidos[0].parceiro === null, r.j.error); const id2 = d.pedidos[0].id;
+await ch('api', 'order_paid', { dbId: id2, paid: true }); d = (await A('painel')).j; ve('pago no painel da oficina libera produção', !!d.pedidos[0].pagoEm); await ch('api', 'order_paid', { dbId: id2, paid: false }); ve('desmarcar volta a esperar', !(await A('painel')).j.pedidos[0].pagoEm);
+await ch('api', 'order_delete', { dbId: id2 }); ve('excluir limpa a loja', !(await A('painel')).j.pedidos.some((x) => x.id === id2));
+ve('Mercado Pago desligado avisa', !(await P('pagar', { token: tk })).j.ok);
+function crc(s) { let c = 0xffff; for (const x of s) { c ^= x.charCodeAt(0) << 8; for (let i = 0; i < 8; i++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff; } return c.toString(16).toUpperCase().padStart(4, '0'); }
+console.log(`${ok} verificações certas, ${ruim} com falha`); process.exit(ruim ? 1 : 0);

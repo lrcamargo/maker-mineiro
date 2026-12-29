@@ -1,0 +1,7 @@
+# Arquivos de produção: só saem pelo painel, com login (api/loja_admin.php).
+<IfModule mod_authz_core.c>
+Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+Deny from all
+</IfModule>

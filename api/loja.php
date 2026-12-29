@@ -1,0 +1,84 @@
+<?php
+/**
+ * MAKER MINEIRO — loja de personalizados (público, sem login)
+ * catalogo · orcar · parceiro · pedido · acompanhar · pagar · mp_aviso · relatorio
+ * Nunca devolve custos, margens, arquivos de produção nem dados de outros pedidos.
+ */
+declare(strict_types=1);
+require_once __DIR__ . '/loja_nucleo.php';
+
+$acao = (string)($_GET['action'] ?? '');
+$post = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+$bruto = $post ? (string)file_get_contents('php://input', false, null, 0, 400001) : '';
+if (strlen($bruto) > 400000) mm_fail('Pedido grande demais.', 413);
+$in = $post ? (json_decode($bruto, true) ?: []) : [];
+if (!is_array($in)) $in = [];
+if (in_array($acao, ['orcar', 'parceiro', 'pedido', 'acompanhar', 'pagar', 'relatorio'], true) && !$post) mm_fail('Use POST.', 405);
+
+try {
+    loja_preparar();
+    $a = loja_ajustes();
+    switch ($acao) {
+        case 'catalogo':
+            $cores = array_map(fn($l) => array_map(fn($c) => ['nome' => $c['nome'], 'hex' => $c['hex']], $l), loja_cores($a));
+            mm_json(['ok' => true, 'materiais' => $cores, 'monte' => $a['monte'], 'desligados' => $a['desligados'], 'entrega' => ['envio' => $a['entrega']['envio']], 'prazo' => $a['prazo'], 'nfc' => $a['nfc']] + loja_vitrine($a));
+
+        case 'orcar':
+            $o = loja_orcar(array_values((array)($in['itens'] ?? [])), trim((string)($in['cupom'] ?? '')), (string)($in['entrega'] ?? 'retirada'));
+            unset($o['itens']);
+            mm_json(['ok' => true] + $o);
+
+        case 'parceiro':
+            $p = loja_parceiro((string)($in['codigo'] ?? ''));
+            if (!$p) throw new LojaErro('Código de papelaria não encontrado.');
+            mm_json(['ok' => true, 'codigo' => $p['codigo'], 'nome' => $p['nome'], 'retirada' => (bool)$p['retirada']]);
+
+        case 'pedido':
+            mm_json(['ok' => true] + loja_criar_pedido($in));
+
+        case 'acompanhar':
+            $p = loja_por_token((string)($in['token'] ?? ''));
+            if (!$p) throw new LojaErro('Confira o endereço da página.');
+            if (!(int)$p['paid'] && $p['mp_id'] !== '' && loja_mp_token() !== '') {
+                try { if (loja_mp_conferir($p['mp_id'])) $p = loja_por_token($p['token']); } catch (LojaErro $e) { /* mostra como pendente */ }
+            }
+            $itens = array_map(fn($i) => ['nome' => $i['nome'], 'qtd' => $i['qtd'], 'total' => round($i['qtd'] * $i['unitario'], 2)], json_decode((string)$p['itens'], true) ?: []);
+            mm_json(['ok' => true, 'pedido' => ['codigo' => $p['code'], 'situacao' => $p['status'], 'pago' => (bool)$p['paid'], 'total' => (float)$p['total'], 'desconto' => (float)$p['discount'], 'frete' => (float)$p['shipping'], 'itens' => $itens,
+                'mercadoPago' => loja_mp_token() !== '', 'pix' => (int)$p['paid'] ? null : loja_pix($a, (float)$p['total'], (string)$p['code']), 'pixNome' => $a['pix']['nome']]]);
+
+        case 'pagar':
+            $p = loja_por_token((string)($in['token'] ?? ''));
+            if (!$p || (int)$p['paid'] || $p['status'] === 'cancelado') throw new LojaErro('Este pedido não está esperando pagamento.');
+            if (loja_mp_token() === '') throw new LojaErro('O pagamento pelo Mercado Pago ainda não está ligado.');
+            mm_json(['ok' => true, 'url' => loja_mp_criar($p)]);
+
+        case 'mp_aviso':
+            // O aviso só diz "confira este pedido"; quem decide é a consulta ao Mercado Pago.
+            $id = (string)($in['data']['id'] ?? $_GET['data_id'] ?? '');
+            $seg = defined('MP_WEBHOOK_SECRET') ? (string)constant('MP_WEBHOOK_SECRET') : '';
+            if ($seg !== '') {
+                parse_str(str_replace(',', '&', (string)($_SERVER['HTTP_X_SIGNATURE'] ?? '')), $s);
+                $idAssinado = strtolower((string)($_GET['data_id'] ?? $id));
+                $txt = "id:{$idAssinado};request-id:" . ($_SERVER['HTTP_X_REQUEST_ID'] ?? '') . ';ts:' . trim((string)($s['ts'] ?? '')) . ';';
+                if (!hash_equals(hash_hmac('sha256', $txt, $seg), trim((string)($s['v1'] ?? '')))) mm_fail('Assinatura inválida.', 401);
+            }
+            if ($id !== '' && loja_mp_token() !== '') loja_mp_conferir($id);
+            mm_json(['ok' => true]);
+
+        case 'relatorio':
+            $k = (string)($in['chave'] ?? '');
+            $st = db()->prepare('SELECT * FROM loja_parceiros WHERE chave = :k');
+            $st->execute([':k' => $k]);
+            $p = preg_match('/^[a-f0-9]{40}$/', $k) ? $st->fetch() : null;
+            if (!$p) throw new LojaErro('Relatório não encontrado. Peça um novo endereço à Maker Mineiro.');
+            $st = db()->prepare('SELECT o.code, o.date, o.status, o.paid, o.total, o.shipping, l.comissao, l.comissao_paga_em FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.parceiro_id = :p ORDER BY o.id DESC LIMIT 500');
+            $st->execute([':p' => $p['id']]);
+            mm_json(['ok' => true, 'nome' => $p['nome'], 'codigo' => $p['codigo'], 'link' => loja_url('volta-as-aulas/?parceiro=' . $p['codigo']), 'pedidos' => array_map(fn($r) => ['codigo' => $r['code'], 'data' => $r['date'], 'situacao' => $r['status'], 'pago' => (bool)$r['paid'], 'valor' => round((float)$r['total'] - (float)$r['shipping'], 2), 'comissao' => (int)$r['paid'] && $r['status'] !== 'cancelado' ? (float)$r['comissao'] : 0, 'repassada' => (bool)$r['comissao_paga_em']], $st->fetchAll())]);
+    }
+    mm_fail('Ação desconhecida.', 404);
+} catch (LojaErro $e) {
+    mm_fail($e->getMessage(), 422);
+} catch (Throwable $e) {
+    error_log('[loja] ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine());
+    mm_fail('A loja teve um problema. Tente de novo em instantes.', 500);
+}
