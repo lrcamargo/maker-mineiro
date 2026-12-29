@@ -214,7 +214,7 @@ try {
             foreach ($ids as $id) {
                 $p = la_pedido((int)$id);
                 if (!in_array($p['status'], ['entregue', 'cancelado'], true)) throw new LojaErro('Só dá para apagar dados de pedidos entregues ou cancelados.');
-                $limpar = function (array $x): array { if (isset($x['cfg'])) { $x['cfg']['nome'] = 'apagado'; unset($x['cfg']['turma'], $x['cfg']['nfcTelefone']); } return $x; };
+                $limpar = function (array $x): array { if (isset($x['cfg'])) { $x['cfg']['nome'] = 'apagado'; unset($x['cfg']['turma'], $x['cfg']['nfcTelefone'], $x['cfg']['nfcContatos']); } return $x; };
                 $it = array_map(function ($i) use ($limpar) { if (isset($i['pecas'])) $i['pecas'] = array_map($limpar, $i['pecas']); return $limpar($i); }, json_decode((string)$p['itens'], true) ?: []);
                 loja_apagar_arquivos((int)$id);
                 db()->prepare("UPDATE orders SET customer = 'Cliente apagado', phone = '', notes = '' WHERE id = :id")->execute([':id' => $id]);

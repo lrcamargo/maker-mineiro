@@ -174,6 +174,33 @@ export const DESENHOS = {
       varinha.subtract(k.uniao([k.crescer(aba, 3), k.crescer(cone, 3)])), est(95, 71, 9), est(14, 72, 7.5), est(24, 90, 5.5),
     ]);
   } },
+  // Tema de magia: desenhos próprios. Nada de símbolos ou personagens de marcas registradas.
+  oculos: { nome: 'Óculos redondos', f: (k) => {
+    const aro = (x) => k.circ(x, 50, 24).subtract(k.circ(x, 50, 16)), brilho = (x) => k.traco([[x - 7, 47], [x + 1, 57]], 4);
+    return k.uniao([aro(24), aro(76), k.traco([[44, 56], [50, 60], [56, 56]], 8), k.traco([[4, 62], [-4, 70]], 7), k.traco([[96, 62], [104, 70]], 7), brilho(24), brilho(76)]);
+  } },
+  raio: { nome: 'Raio', f: (k) => k.crescer(k.poli([[60, 100], [22, 46], [46, 46], [34, 0], [80, 60], [54, 60], [76, 100]]), 1.5) },
+  coruja: { nome: 'Coruja', f: (k) => {
+    const corpo = k.uniao([k.curva([[50, 88], [72, 84], [84, 66], [84, 40], [74, 16], [50, 6], [26, 16], [16, 40], [16, 66], [28, 84]]), k.poli([[20, 98], [44, 84], [22, 66]]), k.poli([[80, 98], [56, 84], [78, 66]])]);
+    const olho = (x) => k.circ(x, 64, 13), asa = (x, s) => k.traco([[x, 48], [x + 5 * s, 34], [x + 13 * s, 22]], 3.8);
+    const bico = k.crescer(k.poli([[45, 55], [55, 55], [50, 45]]), 1);
+    const penas = k.uniao([[42, 34], [58, 34], [50, 23]].map(([x, y]) => k.traco([[x - 5, y + 3], [x, y - 2], [x + 5, y + 3]], 3.6)));
+    return k.uniao([corpo.subtract(k.uniao([olho(35), olho(65), k.crescer(bico, 3), asa(25, 1), asa(75, -1), penas])), k.circ(35, 64, 7.5), k.circ(65, 64, 7.5), bico]);
+  } },
+  pocao: { nome: 'Poção mágica', f: (k) => {
+    const vidro = k.uniao([k.circ(50, 34, 33), k.ret(22, 34, 3, 50, 70)]);
+    const liquido = k.circ(50, 34, 25.5).subtract(k.ret(80, 40, 0, 50, 61)), dentro = k.uniao([k.circ(50, 34, 25.5), k.ret(13, 30, 1, 50, 66)]);
+    return k.uniao([vidro.subtract(dentro), liquido.subtract(k.uniao([k.circ(41, 28, 4.6), k.circ(57, 20, 3.6), k.circ(60, 32, 3)])), k.ret(32, 7.5, 3, 50, 86), k.ret(17, 9, 3, 50, 97), k.circ(50, 52, 4.4)]);
+  } },
+  livro: { nome: 'Livro de feitiços', f: (k) => {
+    const est = k.crescer(k.poli(Array.from({ length: 10 }, (_, i) => { const a = ((90 + i * 36) * Math.PI) / 180, q = i % 2 ? 7.5 : 16; return [57 + q * Math.cos(a), 56 + q * Math.sin(a)]; })), 0.8);
+    return k.uniao([k.ret(78, 96, 8, 50, 50).subtract(k.uniao([k.traco([[25, 104], [25, 18]], 3.8), k.traco([[17, 17], [92, 17]], 3.8), est, k.circ(38, 84, 3.4), k.circ(76, 84, 3.4), k.circ(38, 30, 3.4), k.circ(76, 30, 3.4)]))]);
+  } },
+  varinha: { nome: 'Varinha mágica', f: (k) => {
+    const est = (x, y, r) => k.crescer(k.poli(Array.from({ length: 10 }, (_, i) => { const a = ((90 + i * 36) * Math.PI) / 180, q = i % 2 ? r * 0.48 : r; return [x + q * Math.cos(a), y + q * Math.sin(a)]; })), 1);
+    const grande = est(66, 68, 27), haste = k.traco([[8, 8], [54, 56]], 10);
+    return k.uniao([haste.subtract(k.uniao([k.crescer(grande, 3.4), k.traco([[16, 28], [30, 14]], 3.8)])), grande, est(24, 78, 10), est(86, 26, 10), k.circ(52, 22, 4), k.circ(12, 52, 4)]);
+  } },
 };
 
 export const LISTA_DESENHOS = [{ id: 'nenhum', nome: 'Sem desenho' }, ...Object.entries(DESENHOS).map(([id, d]) => ({ id, nome: d.nome }))];

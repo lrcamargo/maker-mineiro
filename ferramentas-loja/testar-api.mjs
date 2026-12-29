@@ -34,12 +34,13 @@ r = await A('ajustes', { ajustes: { pix: { chave: 'teste@exemplo.com.br' }, entr
 ve('público não vê custos', !JSON.stringify((await P('catalogo')).j).match(/margem|custo|"chave"/i));
 
 // validações do pedido
-const boa = { produto: 'mochilinha-nfc', cfg: { nome: 'Júlia', fonte: 'fredoka', desenho: 'gato', modoDesenho: 'duas', material: 'PETG', nfcTelefone: '(35) 99999-0000', cores: { base: 'Rosa', nome: 'Branco', desenho: 'Azul', borda: 'Branco' } }, metricas: { gramas: R['mochilinha-nfc'].gramas, trocasPorPlaca: R['mochilinha-nfc'].trocas }, qtd: 2 };
+const boa = { produto: 'mochilinha-nfc', cfg: { nome: 'Júlia', fonte: 'fredoka', desenho: 'gato', modoDesenho: 'duas', material: 'PETG', nfcContatos: [{ nome: 'Letícia <b>', telefone: '(35) 99999-0000' }, { nome: 'João', telefone: '35988887777' }], cores: { base: 'Rosa', nome: 'Branco', desenho: 'Azul', borda: 'Branco' } }, metricas: { gramas: R['mochilinha-nfc'].gramas, trocasPorPlaca: R['mochilinha-nfc'].trocas }, qtd: 2 };
 const mud = (f) => { const x = structuredClone(boa); f(x); return x; }, cli = { nome: 'Cliente Teste', telefone: '35999990000', email: 'cliente@exemplo.com.br' };
 const nega = async (n, x, extra = {}) => ve(n, !(await P('pedido', { itens: [x], cliente: cli, entrega: 'retirada', aceite: true, ...extra })).j.ok);
 await nega('nega cor sem estoque', mud((x) => { x.cfg.cores.base = 'Marrom'; })); await nega('nega nome protegido', mud((x) => { x.cfg.nome = 'Disney'; })); await nega('nega peso falso', mud((x) => { x.metricas.gramas = 0.1; }));
 await nega('nega nome vazio', mud((x) => { x.cfg.nome = ' '; })); await nega('nega produto inventado', mud((x) => { x.produto = 'xis'; })); await nega('nega sem aceite', boa, { aceite: false }); await nega('nega robô', boa, { site: 'x' }); await nega('nega retirada em papelaria sem parceiro', boa, { entrega: 'parceiro' });
 
+await nega('nega telefone do NFC incompleto', mud((x) => { x.cfg.nfcContatos = [{ nome: 'Ana', telefone: '123' }]; }));
 // pedido com papelaria e cupom
 const cor = await P('parceiro', { codigo: 'papelaria01' }); ve('parceiro público', cor.j.nome === 'Papelaria Teste' && cor.j.retirada === true && !cor.j.chave);
 r = await P('pedido', { itens: [boa], cliente: { ...cli, cep: '37550000', endereco: 'Rua das Flores, 10, Centro' }, entrega: 'envio', cupom: 'VOLTA10', parceiro: 'papelaria01', aceite: true }); ve('pedido', r.j.ok, r.j.error); const tk = r.j.token;
@@ -48,6 +49,7 @@ ve('Pix com valor e CRC', v.pix?.includes('54' + String(v.total.toFixed(2).lengt
 ve('limite do cupom', (await P('orcar', { itens: [boa], cupom: 'VOLTA10' })).j.cupom === null);
 let d = (await A('painel')).j, p = d.pedidos[0]; ve('comissão sobre peças, sem frete', Math.abs(p.parceiro.comissao - Math.round((p.total - p.frete) * 15) / 100) < 0.011, JSON.stringify(p.parceiro));
 const zipFalso = new Uint8Array([0x50, 0x4b, 3, 4, ...Array(200).fill(7)]), sobe = (id, n = zipFalso.length) => A(`arquivo&id=${id}&envio=0123456789abcdef&parte=0&fim=1&bytes=${n}&versao=1&usos=${encodeURIComponent('[{"material":"PETG","cor":"Rosa","gramas":12.3}]')}`, zipFalso);
+const ct = p.itens[0].cfg.nfcContatos; ve('contatos do NFC', ct?.length === 2 && ct[0].nome === 'Letícia b' && ct[0].telefone === '35999990000', JSON.stringify(ct));
 ve('arquivo só depois de pago', !(await sobe(p.id)).j.ok);
 d = (await A('pedido', { id: p.id, pago: true, meio: 'Pix' })).j; p = d.pedidos[0]; ve('pagamento manual', p.pago && p.pagoEm && p.prazo && p.meio === 'Pix'); ve('aviso por e-mail', !!p.avisadoEm); ve('confirmar de novo não repete', (await A('pedido', { id: p.id, pago: true, meio: 'Pix' })).j.pedidos[0].pagoEm === p.pagoEm);
 ve('pix some depois de pago', (await P('acompanhar', { token: tk })).j.pedido.pix === null);
@@ -58,10 +60,13 @@ ve('baixa sem rolo é recusada', !(await A('baixa', { id: p.id, usos: d.pedidos[
 await ch('api', 'filament_save', { filament: { material: 'PETG', color: 'rosa', brand: 'X', weightTotalG: 1000, priceTotal: 90 } }); let c = (await A('painel')).j; ve('rolo entra na loja', c.cores.PETG.length === 1 && c.cores.PETG[0].nome === 'Rosa' && c.cores.PLA.length === 0, JSON.stringify(c.cores)); ve('custo vem do rolo', c.ajustes.precos.filamentoKg.PETG === 90, JSON.stringify(c.ajustes.precos.filamentoKg));
 ve('cor sem rolo é recusada', !(await P('orcar', { itens: [boa] })).j.ok);
 c = (await A('baixa', { id: p.id, usos: [{ material: 'PETG', cor: 'Rosa', gramas: 12.3 }] })).j; ve('baixa no rolo', c.ok && Math.abs(c.cores.PETG[0].saldo - 987.7) < 0.05, c.error); ve('baixa só uma vez', !(await A('baixa', { id: p.id, usos: [] })).j.ok);
+// cor a partir do nome do rolo, da cor escolhida e de filamentos de duas cores
+for (const [color, colorHex] of [['Vermelho velvet', ''], ['Bege caucasiano', '#C9BFA9'], ['Azul e vermelho matte', ''], ['Carvalho', ''], ['Azul claro', ''], ['Especial', '#123456'], ['Vulcão', '']]) await ch('api', 'filament_save', { filament: { material: 'PLA', color, colorHex, weightTotalG: 1000, priceTotal: 90 } });
+const tom = Object.fromEntries((await P('catalogo')).j.materiais.PLA.map((x) => [x.nome, x.hex])); ve('cores pelo nome', tom['Vermelho velvet'] === '#B8261D' && tom['Bege caucasiano'] === '#D8C6A5' && tom['Azul e vermelho matte'] === '#2B62A8/#B8261D' && tom.Carvalho === '#AD8150' && tom['Azul claro'] === '#7FAFD4' && tom.Especial === '#123456' && tom['Vulcão'] === '#C9BFA9', JSON.stringify(tom));
 // comissão, relatório, anonimização, exclusão
-const chave = pap.relatorio.split('#')[1]; let rel = (await P('relatorio', { chave })).j; ve('relatório', rel.pedidos.length === 1 && rel.pedidos[0].comissao === p.parceiro.comissao && !JSON.stringify(rel).match(/Cliente|Júlia|359/)); ve('relatório com chave errada', !(await P('relatorio', { chave: 'a'.repeat(40) })).j.ok);
+const chave = pap.relatorio.split('#')[1]; let rel = (await P('relatorio', { chave })).j; ve('relatório', rel.pedidos.length === 1 && rel.pedidos[0].comissao === p.parceiro.comissao && !JSON.stringify(rel).match(/Cliente|Júlia|Letícia|359/)); ve('relatório com chave errada', !(await P('relatorio', { chave: 'a'.repeat(40) })).j.ok);
 ve('não apaga dados de pedido aberto', !(await A('anonimizar', { id: p.id })).j.ok); await A('pedido', { id: p.id, status: 'entregue' }); d = (await A('comissao_paga', { id: pap.id })).j; ve('comissão paga', !!d.pedidos[0].parceiro.pagaEm);
-d = (await A('anonimizar', { id: p.id })).j; ve('dados apagados', !JSON.stringify(d.pedidos[0]).match(/Júlia|Cliente Teste|3599999|Flores|cliente@/) && d.pedidos[0].arquivos.length === 0 && d.pedidos[0].total === p.total, JSON.stringify(d.pedidos[0]));
+d = (await A('anonimizar', { id: p.id })).j; ve('dados apagados', !JSON.stringify(d.pedidos[0]).match(/Júlia|Letícia|Cliente Teste|3599999|Flores|cliente@/) && d.pedidos[0].arquivos.length === 0 && d.pedidos[0].total === p.total, JSON.stringify(d.pedidos[0]));
 // venda direta e painel antigo
 const pr = mud((x) => { x.cfg.cores = { base: 'Rosa', nome: 'Rosa', desenho: 'Rosa', borda: 'Rosa' }; }); r = await P('pedido', { itens: [pr], cliente: cli, entrega: 'retirada', aceite: true }); d = (await A('painel')).j; ve('venda direta sem comissão', r.j.ok && d.pedidos[0].parceiro === null, r.j.error); const id2 = d.pedidos[0].id;
 await ch('api', 'order_paid', { dbId: id2, paid: true }); d = (await A('painel')).j; ve('pago no painel da oficina libera produção', !!d.pedidos[0].pagoEm); await ch('api', 'order_paid', { dbId: id2, paid: false }); ve('desmarcar volta a esperar', !(await A('painel')).j.pedidos[0].pagoEm);

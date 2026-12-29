@@ -71,7 +71,7 @@ export function telaPrivacidade(app) {
   app.replaceChildren(h('div', { classe: 'container lj-texto' }, h('h1', {}, 'Privacidade'),
     h('p', {}, 'Usamos seu nome, WhatsApp, e-mail e endereço (quando há entrega) para produzir, cobrar e entregar o pedido. O nome escrito na peça é usado só para fabricá-la.'),
     h('h2', {}, 'Dados de crianças'), h('p', {}, 'Pedimos só o primeiro nome ou apelido. Não escreva sobrenome, escola, endereço ou documento na peça. A compra deve ser feita por um adulto responsável.'),
-    h('h2', {}, 'NFC'), h('p', {}, 'A etiqueta NFC pode ser lida por qualquer celular encostado nela. Por isso gravamos só o telefone do responsável, e apenas se você informar.'),
+    h('h2', {}, 'NFC'), h('p', {}, 'A etiqueta NFC pode ser lida por qualquer celular encostado nela. Por isso gravamos só os nomes e telefones de responsáveis que você informar, nunca o nome da criança. Quando há mais de um dado, a etiqueta abre uma página do nosso site; os contatos ficam no próprio endereço gravado na etiqueta e não são enviados ao servidor.'),
     h('h2', {}, 'Com quem compartilhamos'), h('p', {}, 'Com o serviço de pagamento e com a transportadora, no que for necessário. A papelaria que indicou a compra vê o número do pedido, a data, o valor e a comissão, sem nomes nem contatos.'),
     h('h2', {}, 'Seus direitos'), h('p', {}, 'Você pode pedir acesso, correção ou exclusão dos dados pelo e-mail contato@makermineiro.com.br. Registros exigidos por lei, como os fiscais, são mantidos pelo prazo legal.')));
 }

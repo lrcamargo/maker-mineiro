@@ -8,14 +8,23 @@ function cena() {
   const l2 = new T.DirectionalLight(0xfff2df, 0.5); l2.position.set(90, -60, 60); c.add(l2);
   return c;
 }
+/** Pinta uma parte: "#a", ou "#a/#b" para filamento de duas cores (transição ilustrativa). */
+function pintar(x, c) {
+  const [a, b] = c.split('/'), m = x.material, g = x.geometry; m.vertexColors = !!b; m.needsUpdate = true;
+  if (!b) { m.color.set(a); return; }
+  m.color.set('#ffffff'); const p = g.attributes.position, A = new T.Color(a), B = new T.Color(b), q = new T.Color(), v = new Float32Array(p.count * 3), l = x.parent?.userData.tam ? x.parent.userData.tam.x + x.parent.userData.tam.y : 80;
+  for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, 0.5 + ((p.getX(i) + x.position.x - p.getY(i) - x.position.y) / l) * 2)); q.copy(A).lerp(B, t).toArray(v, i * 3); }
+  g.setAttribute('color', new T.BufferAttribute(v, 3));
+}
 export function montarGrupo(malhas, cor) {
   const g = new T.Group();
   for (const [n, m] of Object.entries(malhas)) {
     let q = new T.BufferGeometry(); q.setAttribute('position', new T.BufferAttribute(m.pos, 3)); q.setIndex(new T.BufferAttribute(m.idx, 1));
-    q = T.toCreasedNormals(q, 0.5); const x = new T.Mesh(q, material(cor(n))); x.name = n; g.add(x);
+    q = T.toCreasedNormals(q, 0.5); const x = new T.Mesh(q, material('#ffffff')); x.name = n; g.add(x);
   }
   const b = new T.Box3().setFromObject(g), c = b.getCenter(new T.Vector3()); g.children.forEach((x) => x.position.sub(c));
   g.userData = { raio: b.getSize(new T.Vector3()).length() / 2, tam: b.getSize(new T.Vector3()) };
+  g.children.forEach((x) => pintar(x, cor(x.name)));
   return g;
 }
 const limpar = (g) => g?.traverse((x) => { x.geometry?.dispose(); x.material?.dispose(); });
@@ -48,7 +57,7 @@ export class Visualizador {
     if (!antes || antes.distanceTo(novo.userData.tam) > 12) this.enquadrar();
     this.pedir();
   }
-  colorir(cor) { this.g?.children.forEach((m) => m.material.color.set(cor(m.name))); this.pedir(); }
+  colorir(cor) { this.g?.children.forEach((m) => pintar(m, cor(m.name))); this.pedir(); }
   distancia() {
     const t = this.g.userData.tam, f = Math.tan((14 * Math.PI) / 180);
     return Math.max((t.y / 2 + t.z / 3) / f, t.x / 2 / f / this.cam.aspect) * 1.2 + t.z / 2;

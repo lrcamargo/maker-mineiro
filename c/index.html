@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Contato do responsável | Maker Mineiro</title>
+<link rel="icon" href="../images/favicon.png" type="image/png">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#F6F0E5;color:#354839;font:17px/1.5 "DM Sans",system-ui,sans-serif;display:flex;flex-direction:column}
+main{width:min(460px,100% - 32px);margin:auto;padding:32px 0}h1{font:700 2rem/1.1 Fraunces,Georgia,serif;margin:0 0 10px;text-wrap:balance}
+section{background:#FFFDF8;border:1px solid #E2D9C8;border-radius:10px;padding:18px;margin-top:16px}h2{font:700 1.3rem/1.2 Fraunces,Georgia,serif;margin:0}section p{margin:4px 0 14px}
+div{display:grid;grid-template-columns:1fr 1fr;gap:10px}a{display:grid;place-items:center;min-height:50px;border-radius:6px;border:1.5px solid #354839;color:#354839;font-weight:700;text-decoration:none}
+a.l{background:#354839;color:#F6F0E5}a:focus-visible{outline:3px solid #AA4F35;outline-offset:2px}footer{text-align:center;padding:18px;font-size:.9rem}footer a{display:inline;border:0;font-weight:600;text-decoration:underline}
+</style>
+</head>
+<body>
+<main id="m"><h1>Encontrou este item?</h1><p id="t">Por favor, avise o responsável.</p></main>
+<footer>Etiqueta feita pela <a href="../">Maker Mineiro</a></footer>
+<noscript><p>Ative o JavaScript para ver os contatos.</p></noscript>
+<script>
+// Os contatos vêm depois do # do endereço: o navegador não os envia ao servidor.
+const m = document.getElementById('m'), t = document.getElementById('t'), el = (n, x, c) => Object.assign(document.createElement(n), { textContent: x, className: c || '' });
+function mostrar() {
+  m.querySelectorAll('section').forEach((x) => x.remove()); let p = [];
+  try { p = new TextDecoder().decode(Uint8Array.from(atob(location.hash.slice(1).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))).split('|'); } catch { /* endereço incompleto */ }
+  for (let i = 0; i + 1 < p.length && i < 4; i += 2) {
+    const n = p[i + 1].replace(/\D/g, ''); if (n.length < 10 || n.length > 13) continue;
+    const d = n.length > 11 ? n : '55' + n, l = n.length > 11 ? '+' + n : n.replace(/^(\d\d)(\d+)(\d{4})$/, '($1) $2-$3'), s = el('section', ''), b = el('div', '');
+    const a = el('a', 'Ligar', 'l'), w = el('a', 'WhatsApp'); a.href = 'tel:+' + d; w.href = 'https://wa.me/' + d; b.append(a, w); s.append(el('h2', p[i].slice(0, 20) || 'Responsável'), el('p', l), b); m.append(s);
+  }
+  t.textContent = m.querySelector('section') ? 'Por favor, avise o responsável.' : 'Esta etiqueta não tem contato gravado.';
+}
+mostrar(); addEventListener('hashchange', mostrar);
+</script>
+</body>
+</html>

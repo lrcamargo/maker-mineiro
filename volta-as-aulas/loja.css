@@ -179,3 +179,4 @@
 .loja .btn:hover,.loja .cart-btn:hover{transform:none;box-shadow:none}
 .loja .header{border-bottom:1px solid var(--linha)}
 .loja .lj-pe{background:var(--verde);color:var(--paper);border-top:0}.loja .lj-pe strong{font-family:var(--font-display);color:var(--paper)}.loja .lj-pe a{color:var(--paper)}
+.lj-dupla{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
