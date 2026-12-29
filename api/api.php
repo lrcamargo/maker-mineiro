@@ -69,6 +69,16 @@ function require_auth(): void
 $action = $_GET['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'];
 
+/** Mantém a loja de personalizados em dia quando um pedido muda por este painel. */
+function mm_loja(string $o_que, int $id, bool $pago = false): void
+{
+    if ($id <= 0 || !mm_table_exists('loja_pedidos')) return;
+    require_once __DIR__ . '/loja_nucleo.php';
+    if ($o_que === 'apagar') loja_apagar($id);
+    elseif ($pago) loja_confirmar($id);
+    else loja_desfazer_pago($id);
+}
+
 function body(): array
 {
     $raw = file_get_contents('php://input');
@@ -623,12 +633,14 @@ switch ($action) {
             $code = 'PED-' . str_pad((string)$dbId, 3, '0', STR_PAD_LEFT);
             db()->prepare('UPDATE orders SET code=:c WHERE id=:id')->execute([':c' => $code, ':id' => $dbId]);
         }
+        mm_loja('pago', $dbId, (bool)$fields[':paid']);
 
         mm_json(['ok' => true, 'orders' => fetch_orders(), 'stats' => mm_stats()]);
         break;
 
     case 'order_delete':
         if ($method !== 'POST') mm_fail('Use POST.', 405);
+        mm_loja('apagar', (int)(body()['dbId'] ?? 0));
         db()->prepare('DELETE FROM orders WHERE id=:id')->execute([':id' => (int)(body()['dbId'] ?? 0)]);
         mm_json(['ok' => true, 'orders' => fetch_orders(), 'stats' => mm_stats()]);
         break;
@@ -646,6 +658,7 @@ switch ($action) {
         $in = body();
         db()->prepare('UPDATE orders SET paid=:p WHERE id=:id')
             ->execute([':p' => !empty($in['paid']) ? 1 : 0, ':id' => (int)($in['dbId'] ?? 0)]);
+        mm_loja('pago', (int)($in['dbId'] ?? 0), !empty($in['paid']));
         mm_json(['ok' => true, 'orders' => fetch_orders(), 'stats' => mm_stats()]);
         break;
 

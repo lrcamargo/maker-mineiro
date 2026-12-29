@@ -9,3 +9,6 @@ backup-*.json
 uploads/products/*
 !uploads/products/.htaccess
 !uploads/products/index.html
+
+# arquivos de produção dos pedidos
+api/privado/pedidos/

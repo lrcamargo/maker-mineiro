@@ -1,0 +1,77 @@
+/* Finalização, acompanhamento do pedido e privacidade. */
+import qrcode from '../geradores/vendor/qrcode.mjs';
+import { h, reais, guardar, recado } from './util.js';
+import { loja, api, salvarCarrinho, paraServidor, definirParceiro } from './estado.js';
+
+export function qr(texto, lado = 220) {
+  const q = (qrcode.default || qrcode)(0, 'M'); q.addData(texto); q.make();
+  const c = h('canvas', { role: 'img', 'aria-label': 'QR Code' }), n = q.getModuleCount(), e = Math.max(2, Math.floor((lado * 2) / (n + 8))); c.width = c.height = (n + 8) * e;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * e, (i + 4) * e, e, e);
+  c.style.width = lado + 'px'; return c;
+}
+const campo = (rotulo, id, at = {}, dica) => h('div', { classe: 'lj-campo' }, h('label', { for: 'f-' + id }, rotulo), h('input', { id: 'f-' + id, name: id, type: 'text', ...at }), dica && h('small', {}, dica));
+
+export function telaFinalizar(app) {
+  if (!loja.carrinho.length) { location.hash = 'carrinho'; return; }
+  if (window.MM_DEMO) return app.replaceChildren(h('div', { classe: 'container lj-vazio' }, h('h1', {}, 'Aqui termina a demonstração'), h('p', {}, 'O pedido e o pagamento funcionam na loja instalada no site, com o banco de dados. Nesta prévia nada é enviado.'), h('a', { classe: 'btn btn-primary', href: '#carrinho' }, 'Voltar ao carrinho')));
+  const c = loja.cat, d = guardar.ler('mm_loja_cliente', {}), st = { entrega: 'retirada', cupom: '' };
+  const total = h('div', { classe: 'lj-contas' }), erro = h('p', { classe: 'lj-aviso erro', hidden: true, role: 'alert' }), endereco = h('div', { hidden: true }, campo('CEP', 'cep', { inputmode: 'numeric', autocomplete: 'postal-code', maxlength: 9 }), campo('Endereço completo', 'endereco', { autocomplete: 'street-address', maxlength: 200 }, 'Rua, número, complemento, bairro, cidade e estado.'));
+  const enviar = h('button', { classe: 'btn btn-primary', type: 'submit' }, 'Fazer o pedido');
+  const falhar = (t) => { erro.textContent = t; erro.hidden = !t; if (t) erro.scrollIntoView({ block: 'center' }); };
+  async function contas() {
+    try { const o = await api('orcar', { itens: paraServidor(), entrega: st.entrega, cupom: st.cupom });
+      total.replaceChildren(h('p', {}, 'Peças', h('b', {}, reais(o.subtotal))), o.desconto > 0 && h('p', {}, 'Descontos', h('b', {}, '− ' + reais(o.desconto))), h('p', {}, 'Entrega', h('b', {}, o.frete > 0 ? reais(o.frete) : 'grátis')), h('p', { classe: 'tot' }, 'Total', h('b', {}, reais(o.total))));
+      if (st.cupom && !o.cupom) recado('Este cupom não vale para o pedido.'); falhar('');
+    } catch (e) { falhar(e.message); }
+  }
+  const entregas = [['retirada', 'Retirar na oficina, em Pouso Alegre', 'grátis'], loja.parceiro?.retirada && ['parceiro', `Retirar em ${loja.parceiro.nome}`, 'grátis'], c.entrega.envio !== null && ['envio', 'Receber em casa', reais(c.entrega.envio)]].filter(Boolean);
+  const cupom = h('input', { id: 'f-cupom', type: 'text', maxlength: 30, autocomplete: 'off' }), parc = h('input', { id: 'f-parceiro', type: 'text', maxlength: 40, autocomplete: 'off', value: loja.parceiro?.codigo || '' });
+  const form = h('form', { classe: 'container lj-finalizar', novalidate: true, onsubmit: async (ev) => {
+    ev.preventDefault(); const f = new FormData(form), v = (k) => String(f.get(k) || '').trim();
+    if (!v('nome')) return falhar('Escreva seu nome.'); if (v('telefone').replace(/\D/g, '').length < 10) return falhar('Confira o WhatsApp com DDD.'); if (!/^\S+@\S+\.\S+$/.test(v('email'))) return falhar('Confira o e-mail.');
+    if (st.entrega === 'envio' && (v('cep').replace(/\D/g, '').length !== 8 || v('endereco').length < 10)) return falhar('Preencha o CEP e o endereço completo.');
+    if (!f.get('aceite')) return falhar('Confirme que você é o responsável e aceita o uso dos dados para o pedido.');
+    enviar.disabled = true; enviar.textContent = 'Enviando…'; falhar('');
+    try {
+      const digitado = parc.value.trim().toLowerCase(); if (digitado !== (loja.parceiro?.codigo || '')) await definirParceiro(digitado, true);
+      const cliente = { nome: v('nome'), telefone: v('telefone'), email: v('email'), cep: v('cep'), endereco: v('endereco') };
+      const r = await api('pedido', { itens: paraServidor(), cliente, entrega: st.entrega, cupom: st.cupom, parceiro: loja.parceiro?.codigo || '', observacao: v('obs'), aceite: true, site: v('site') });
+      guardar.gravar('mm_loja_cliente', { nome: cliente.nome, telefone: cliente.telefone, email: cliente.email }); loja.carrinho = []; salvarCarrinho(); location.hash = `pedido-${r.token}`;
+    } catch (e) { falhar(e.message); enviar.disabled = false; enviar.textContent = 'Fazer o pedido'; }
+  } },
+    h('div', { classe: 'lj-form' }, h('h1', {}, 'Finalizar pedido'),
+      campo('Seu nome', 'nome', { autocomplete: 'name', value: d.nome || '', maxlength: 120 }, 'Nome do adulto responsável pela compra.'), campo('WhatsApp', 'telefone', { type: 'tel', inputmode: 'tel', autocomplete: 'tel', value: d.telefone || '', maxlength: 20 }), campo('E-mail', 'email', { type: 'email', autocomplete: 'email', value: d.email || '', maxlength: 128 }),
+      h('fieldset', { classe: 'lj-campo' }, h('legend', {}, 'Entrega'), entregas.map(([id, t, v], i) => h('label', { classe: 'lj-radio' }, h('input', { type: 'radio', name: 'entrega', value: id, checked: i === 0, onchange: () => { st.entrega = id; endereco.hidden = id !== 'envio'; contas(); } }), h('span', {}, t), h('b', {}, v)))), endereco,
+      campo('Observação (opcional)', 'obs', { maxlength: 300 }, 'Não escreva dados da criança aqui.'), h('div', { classe: 'lj-isca', 'aria-hidden': 'true' }, h('input', { name: 'site', tabindex: '-1', autocomplete: 'off' })),
+      h('label', { classe: 'lj-radio' }, h('input', { type: 'checkbox', name: 'aceite' }), h('span', {}, 'Sou o adulto responsável e concordo com o uso destes dados para produzir e entregar o pedido. ', h('a', { classe: 'lj-link', href: '#privacidade', target: '_blank' }, 'Ler sobre privacidade')))),
+    h('aside', { classe: 'lj-caixa' }, h('h2', {}, 'Resumo'), total,
+      h('div', { classe: 'lj-campo lj-cupom' }, h('label', { for: 'f-cupom' }, 'Cupom'), cupom, h('button', { type: 'button', classe: 'btn btn-ghost btn-sm', onclick: () => { st.cupom = cupom.value.trim(); contas(); } }, 'Usar')),
+      h('div', { classe: 'lj-campo' }, h('label', { for: 'f-parceiro' }, 'Código da papelaria (opcional)'), parc), erro, enviar, h('p', { classe: 'lj-nota' }, `Prazo de produção: ${c.prazo}. Ele começa a contar depois da confirmação do pagamento.`)));
+  app.replaceChildren(form); contas();
+}
+
+const SITUACAO = { novo: 'Na fila de impressão', producao: 'Em produção', pronto: 'Pronto para entrega', enviado: 'Enviado', entregue: 'Entregue', cancelado: 'Cancelado' };
+export async function telaPedido(app, token) {
+  if (window.MM_DEMO) { location.hash = ''; return; }
+  app.replaceChildren(h('p', { classe: 'container lj-carregando' }, 'Buscando o pedido…'));
+  let p; try { p = (await api('acompanhar', { token })).pedido; } catch (e) { return app.replaceChildren(h('div', { classe: 'container lj-vazio' }, h('h1', {}, 'Pedido não encontrado'), h('p', {}, e.message))); }
+  const pagar = [];
+  if (!p.pago && p.situacao !== 'cancelado') {
+    if (p.mercadoPago) pagar.push(h('button', { type: 'button', classe: 'btn btn-primary', onclick: async (e) => { e.target.disabled = true; try { location.href = (await api('pagar', { token })).url; } catch (x) { recado(x.message); e.target.disabled = false; } } }, 'Pagar com Pix ou cartão pelo Mercado Pago'));
+    if (p.pix) pagar.push(h('div', { classe: 'lj-pix' }, qr(p.pix), h('div', {}, h('h2', {}, 'Pague com Pix'), h('p', {}, `Aponte o aplicativo do banco para o código, ou copie e cole. Confira se o valor é ${reais(p.total)} e o favorecido é ${p.pixNome}.`), h('button', { type: 'button', classe: 'btn btn-ghost', onclick: async () => { try { await navigator.clipboard.writeText(p.pix); recado('Código Pix copiado.'); } catch { recado('Não consegui copiar. Selecione o código abaixo.'); } } }, 'Copiar código Pix'), h('code', {}, p.pix), h('p', { classe: 'lj-nota' }, 'A confirmação deste Pix é feita pela oficina, em horário de atendimento.'))));
+    if (!pagar.length) pagar.push(h('p', {}, 'Vamos combinar o pagamento pelo WhatsApp informado no pedido.'));
+  }
+  app.replaceChildren(h('div', { classe: 'container lj-pedido' }, h('h1', {}, p.pago ? 'Pagamento confirmado' : p.situacao === 'cancelado' ? 'Pedido cancelado' : 'Pedido recebido'), h('p', { classe: 'lj-resumo' }, `Pedido ${p.codigo}. `, p.pago || p.situacao === 'cancelado' ? SITUACAO[p.situacao] || p.situacao : 'A produção começa depois do pagamento.'),
+    pagar, h('div', { classe: 'lj-caixa' }, h('h2', {}, 'Itens'), p.itens.map((i) => h('p', {}, `${i.qtd} × ${i.nome}`, h('b', {}, reais(i.total)))), p.desconto > 0 && h('p', {}, 'Descontos', h('b', {}, '− ' + reais(p.desconto))), p.frete > 0 && h('p', {}, 'Entrega', h('b', {}, reais(p.frete))), h('p', { classe: 'tot' }, 'Total', h('b', {}, reais(p.total)))),
+    h('p', { classe: 'lj-nota' }, 'Guarde o endereço desta página para acompanhar o pedido. Quem tiver o endereço vê as informações acima.'), h('button', { type: 'button', classe: 'btn btn-ghost', onclick: () => telaPedido(app, token) }, 'Atualizar situação')));
+}
+
+export function telaPrivacidade(app) {
+  app.replaceChildren(h('div', { classe: 'container lj-texto' }, h('h1', {}, 'Privacidade'),
+    h('p', {}, 'Usamos seu nome, WhatsApp, e-mail e endereço (quando há entrega) para produzir, cobrar e entregar o pedido. O nome escrito na peça é usado só para fabricá-la.'),
+    h('h2', {}, 'Dados de crianças'), h('p', {}, 'Pedimos só o primeiro nome ou apelido. Não escreva sobrenome, escola, endereço ou documento na peça. A compra deve ser feita por um adulto responsável.'),
+    h('h2', {}, 'NFC'), h('p', {}, 'A etiqueta NFC pode ser lida por qualquer celular encostado nela. Por isso gravamos só o telefone do responsável, e apenas se você informar.'),
+    h('h2', {}, 'Com quem compartilhamos'), h('p', {}, 'Com o serviço de pagamento e com a transportadora, no que for necessário. A papelaria que indicou a compra vê o número do pedido, a data, o valor e a comissão, sem nomes nem contatos.'),
+    h('h2', {}, 'Seus direitos'), h('p', {}, 'Você pode pedir acesso, correção ou exclusão dos dados pelo e-mail contato@makermineiro.com.br. Registros exigidos por lei, como os fiscais, são mantidos pelo prazo legal.')));
+}

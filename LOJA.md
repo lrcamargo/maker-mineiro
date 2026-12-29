@@ -1,0 +1,87 @@
+# Loja de personalizados
+
+Guia para instalar, usar e manter a loja com geradores 3D (`/volta-as-aulas`) e o painel dela (`/admin/loja.html`).
+
+## Instalar no site atual
+
+1. **Faça backup**: no painel da oficina, "Baixar backup"; no hPanel, exporte o banco e copie `public_html`.
+2. Envie estes itens para `public_html`, por cima dos atuais: `index.html`, `css/`, `admin/`, `api/`, `geradores/` e `volta-as-aulas/`. **Não apague `api/config.php`**: ele não vem no pacote, e é ele que guarda suas senhas. Envie também os arquivos `.htaccess`, que o gerenciador pode esconder.
+3. Abra `/volta-as-aulas/` uma vez. As tabelas novas são criadas sozinhas; as antigas não mudam.
+4. Confira a proteção: `/api/privado/pedidos/` precisa responder "Forbidden" (403).
+5. Entre em `/admin/` e abra **Loja de personalizados**. Preencha os Ajustes: chave Pix, e-mail de aviso, frete (vazio deixa só retirada), prazo e medidas da etiqueta NFC.
+6. Em **Preços e kits**, revise as premissas. Os valores iniciais são sugestões.
+7. Faça um pedido de teste até baixar o ZIP, e depois exclua-o em Pedidos, no painel da oficina.
+
+Requisitos: PHP 8.1 ou superior com `curl` e `mbstring`, MySQL e HTTPS. Não precisa de Node no servidor.
+
+## Cores e estoque
+
+As cores vêm do **Estoque de filamento** do painel da oficina. Enquanto não há nenhum rolo de PLA ou PETG cadastrado, a loja usa a lista inicial de `api/loja_padrao.json`. **Depois do primeiro rolo, só aparecem as cores com saldo**: cadastre todos os rolos no mesmo dia. O custo por quilo usado no preço é o maior entre os rolos com saldo daquele material.
+
+Os identificadores de lancheira e garrafinha são vendidos só em PETG. PETG suporta mais calor que PLA, mas também deforma, por exemplo dentro de um carro ao sol. Nada aqui foi avaliado para contato com alimentos.
+
+## Dia a dia
+
+1. O pedido entra em **Pedidos** e também no caixa do painel da oficina.
+2. **Pagamento**: com Mercado Pago ligado, a confirmação é automática. No Pix com a sua chave, confira o extrato e toque em "Confirmar pagamento".
+3. **Arquivos**: com o painel da loja aberto, os arquivos dos pedidos pagos são gerados sozinhos, no seu navegador. Se ele estiver fechado, são gerados quando você abrir. O e-mail de aviso sai na hora do pagamento.
+4. Baixe o ZIP: `ficha.html` (imprima), `pedido.json` e uma pasta por peça com 3MF, STL e imagem.
+5. No fatiador, abra o **3MF** e associe os filamentos na ordem da ficha. O STL é a peça inteira em uma cor só.
+6. **NFC**: crie a pausa na altura da ficha, coloque a etiqueta na cavidade e continue. Depois grave o telefone com um aplicativo de NFC e teste em dois celulares.
+7. Mude a situação e dê baixa no filamento com os pesos do fatiador.
+
+"Imprimir juntas" reúne peças com as mesmas cores, para diminuir trocas e purga.
+
+## Papelarias
+
+Cadastre o nome e o código. O painel cria o link, o QR Code, um cartaz A5 e o link do relatório. A indicação fica guardada por 30 dias no aparelho do cliente, e um código digitado na compra vale mais que o do link. A comissão incide sobre as peças, já com descontos e sem frete; fica "a pagar" quando o pedido é entregue. O relatório não mostra nomes nem contatos.
+
+## Mercado Pago
+
+1. No painel de desenvolvedor do Mercado Pago, crie uma aplicação para pagamentos online.
+2. Em `api/config.php`, acrescente:
+
+```php
+const SITE_URL = 'https://makermineiro.com.br';
+const MP_ACCESS_TOKEN = 'seu access token';
+const MP_WEBHOOK_SECRET = 'assinatura secreta do webhook';
+```
+
+3. Cadastre o webhook do tópico **Order** com o endereço mostrado em Ajustes.
+4. Teste primeiro com as credenciais de teste. Esta integração foi verificada com um servidor simulado, **ainda não com uma conta real**.
+
+O pedido só é liberado depois que o servidor consulta o Mercado Pago e confere valor e número. Nunca coloque essas chaves no GitHub.
+
+## Dados pessoais
+
+- A loja pede só o primeiro nome da criança e os contatos do responsável.
+- "Apagar dados pessoais" (por pedido) e "Apagar dados antigos" (90 dias) removem nomes, contatos e arquivos, e mantêm valores e datas.
+- Os arquivos ficam em `api/privado/pedidos`, com nome aleatório, e só saem com login. Backups baixados do painel também têm dados pessoais.
+- A prévia 3D é montada no aparelho do cliente. Não há botão de baixar, mas quem entende de programação consegue ler a malha da própria prévia.
+
+## Como está organizado
+
+| Pasta | O que tem |
+|---|---|
+| `geradores/motor` | geometria, texto, desenhos, STL, 3MF, ZIP e visualização |
+| `geradores/produtos` | um arquivo por família de produtos |
+| `volta-as-aulas` | vitrine, personalizador, kits, carrinho e relatório da papelaria |
+| `api/loja*.php` | regras, loja pública e painel |
+| `admin/loja.*`, `admin/producao.js` | painel e geração dos arquivos |
+| `ferramentas-loja` | testes e utilitários; não precisa ir para o servidor |
+
+A tela e o arquivo usam a mesma malha. O preço é calculado sempre no servidor, a partir do peso geométrico enviado pelo navegador e conferido dentro dos limites de cada produto.
+
+**Novo produto**: crie o arquivo em `geradores/produtos`, seguindo `papelaria.js`; inclua-o em `indice.js`; acrescente preço e minutos em `api/loja_padrao.json`; rode, em `ferramentas-loja`, `node referencias.mjs`, `node fotos.mjs` e `npm test`.
+**Novo desenho**: acrescente em `geradores/motor/desenhos.js` e rode `node miniaturas.mjs` e `npm test`.
+Em mudanças de JS ou CSS, troque o número `?v=` nos arquivos HTML.
+
+Testes: `npm test` confere a geometria; `LOJA_URL=... LOJA_SENHA=... node testar-api.mjs` confere preços, pedidos e comissões em um **servidor de teste**, porque cria pedidos.
+
+## O que ainda depende de teste real
+
+- Impressão na Kobra X: tempo, peso, purga, encaixe da garrafinha e do lápis, resistência das alças.
+- Abertura do 3MF por cores no Anycubic Slicer Next. Foi verificado com PrusaSlicer e com a biblioteca oficial lib3mf.
+- Cavidade NFC com a etiqueta comprada.
+- Mercado Pago com conta real e envio de e-mail pela hospedagem.
+- Peças pequenas podem se soltar: o uso por crianças menores de 3 anos não é indicado, e as exigências de segurança aplicáveis precisam ser confirmadas antes de vender em escala.

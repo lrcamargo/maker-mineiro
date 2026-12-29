@@ -1,0 +1,260 @@
+{
+ "versao": "1.0.0",
+ "produtos": {
+  "mochilinha": {
+   "nome": "Mochilinha personalizada",
+   "materiais": [
+    "PLA",
+    "PETG"
+   ],
+   "papeis": 4,
+   "desenhos": null,
+   "maxNome": 14,
+   "nfc": false,
+   "argola": true,
+   "gramas": 9.65,
+   "trocas": 7,
+   "min": 5.62,
+   "max": 15.15,
+   "maxTrocas": 9,
+   "padrao": {
+    "material": "PETG",
+    "desenho": "capivara",
+    "modoDesenho": "duas",
+    "cores": {
+     "base": "Rosa",
+     "nome": "Branco",
+     "desenho": "Branco",
+     "borda": "Azul"
+    }
+   }
+  },
+  "mochilinha-nfc": {
+   "nome": "Mochilinha com NFC",
+   "materiais": [
+    "PLA",
+    "PETG"
+   ],
+   "papeis": 4,
+   "desenhos": null,
+   "maxNome": 14,
+   "nfc": true,
+   "argola": true,
+   "gramas": 10.83,
+   "trocas": 7,
+   "min": 6.53,
+   "max": 16.77,
+   "maxTrocas": 9,
+   "padrao": {
+    "material": "PETG",
+    "desenho": "foguete",
+    "modoDesenho": "duas",
+    "cores": {
+     "base": "Azul",
+     "nome": "Branco",
+     "desenho": "Branco",
+     "borda": "Ciano"
+    }
+   }
+  },
+  "chaveiro": {
+   "nome": "Chaveiro de nome",
+   "materiais": [
+    "PLA",
+    "PETG"
+   ],
+   "papeis": 4,
+   "desenhos": null,
+   "maxNome": 14,
+   "nfc": false,
+   "argola": true,
+   "gramas": 3.22,
+   "trocas": 4,
+   "min": 0.7,
+   "max": 7.2,
+   "maxTrocas": 8,
+   "padrao": {
+    "material": "PLA",
+    "desenho": "futebol",
+    "modoDesenho": "duas",
+    "cores": {
+     "base": "Verde",
+     "nome": "Branco",
+     "desenho": "Branco",
+     "borda": "Azul"
+    }
+   }
+  },
+  "tag-mochila": {
+   "nome": "Identificador de mochila",
+   "materiais": [
+    "PETG",
+    "PLA"
+   ],
+   "papeis": 4,
+   "desenhos": null,
+   "maxNome": 20,
+   "nfc": false,
+   "argola": false,
+   "gramas": 7.41,
+   "trocas": 4,
+   "min": 3.22,
+   "max": 14.26,
+   "maxTrocas": 8,
+   "padrao": {
+    "material": "PETG",
+    "desenho": "unicornio",
+    "modoDesenho": "duas",
+    "cores": {
+     "base": "Ciano",
+     "nome": "Branco",
+     "desenho": "Branco",
+     "borda": "Rosa"
+    }
+   }
+  },
+  "tag-lancheira": {
+   "nome": "Identificador de lancheira",
+   "materiais": [
+    "PETG"
+   ],
+   "papeis": 4,
+   "desenhos": null,
+   "maxNome": 14,
+   "nfc": false,
+   "argola": true,
+   "gramas": 7.58,
+   "trocas": 5,
+   "min": 4.26,
+   "max": 15.19,
+   "maxTrocas": 10,
+   "padrao": {
+    "material": "PETG",
+    "desenho": "dinossauro",
+    "modoDesenho": "duas",
+    "cores": {
+     "base": "Azul",
+     "nome": "Branco",
+     "desenho": "Ciano",
+     "borda": "Branco"
+    }
+   }
+  },
+  "tag-garrafa": {
+   "nome": "Identificador de garrafinha",
+   "materiais": [
+    "PETG"
+   ],
+   "papeis": 4,
+   "desenhos": null,
+   "maxNome": 14,
+   "nfc": false,
+   "argola": false,
+   "gramas": 4.97,
+   "trocas": 5,
+   "min": 2.29,
+   "max": 9.98,
+   "maxTrocas": 8,
+   "padrao": {
+    "material": "PETG",
+    "desenho": "borboleta",
+    "modoDesenho": "uma",
+    "cores": {
+     "base": "Branco",
+     "nome": "Rosa",
+     "desenho": "Ciano",
+     "borda": "Rosa"
+    }
+   }
+  },
+  "tag-estojo": {
+   "nome": "Identificador de estojo",
+   "materiais": [
+    "PLA",
+    "PETG"
+   ],
+   "papeis": 4,
+   "desenhos": null,
+   "maxNome": 14,
+   "nfc": false,
+   "argola": true,
+   "gramas": 5.5,
+   "trocas": 8,
+   "min": 2.93,
+   "max": 10.15,
+   "maxTrocas": 11,
+   "padrao": {
+    "material": "PLA",
+    "desenho": "flor",
+    "modoDesenho": "duas",
+    "cores": {
+     "base": "Vermelho",
+     "nome": "Branco",
+     "desenho": "Branco",
+     "borda": "Amarelo"
+    }
+   }
+  },
+  "marcador": {
+   "nome": "Marcador de página",
+   "materiais": [
+    "PLA",
+    "PETG"
+   ],
+   "papeis": 4,
+   "desenhos": null,
+   "maxNome": 18,
+   "nfc": false,
+   "argola": false,
+   "gramas": 5.95,
+   "trocas": 2,
+   "min": 2.42,
+   "max": 8.45,
+   "maxTrocas": 8,
+   "padrao": {
+    "material": "PLA",
+    "desenho": "gato",
+    "modoDesenho": "duas",
+    "cores": {
+     "base": "Amarelo",
+     "nome": "Azul",
+     "desenho": "Branco",
+     "borda": "Azul"
+    }
+   }
+  },
+  "tag-lapis": {
+   "nome": "Identificador de lápis e caneta",
+   "materiais": [
+    "PETG",
+    "PLA"
+   ],
+   "papeis": 3,
+   "desenhos": [
+    "nenhum",
+    "coracao",
+    "estrela",
+    "patinha"
+   ],
+   "maxNome": 10,
+   "nfc": false,
+   "argola": false,
+   "gramas": 2.75,
+   "trocas": 1,
+   "min": 1.43,
+   "max": 6.41,
+   "maxTrocas": 6,
+   "padrao": {
+    "material": "PETG",
+    "desenho": "nenhum",
+    "modoDesenho": "uma",
+    "cores": {
+     "base": "Ciano",
+     "nome": "Azul",
+     "desenho": "Azul",
+     "borda": "Azul"
+    }
+   }
+  }
+ }
+}

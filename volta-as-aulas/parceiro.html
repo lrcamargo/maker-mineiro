@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Relatório da papelaria | Maker Mineiro</title>
+<link rel="icon" href="../images/favicon.png" type="image/png">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Fraunces:opsz,wght@9..144,600..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css?v=20261229-1"><link rel="stylesheet" href="loja.css?v=20261229-2">
+</head>
+<body class="loja">
+<header class="header"><div class="container header-inner"><a href="../index.html" class="logo" aria-label="Maker Mineiro, página inicial"><img src="../images/logo-horizontal.png" alt="Maker Mineiro" class="logo-img" width="220" height="44"></a></div></header>
+<main id="app" class="container lj-texto lj-relatorio"><p>Buscando…</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script type="module">
+import { h, $, reais } from './util.js';
+import { api } from './estado.js';
+import { qr } from './compra.js';
+const SIT = { novo: 'Na fila', producao: 'Em produção', pronto: 'Pronto', entregue: 'Entregue', cancelado: 'Cancelado' };
+try {
+  const r = await api('relatorio', { chave: location.hash.slice(1) }), v = r.pedidos.filter((p) => p.pago && p.situacao !== 'cancelado'), s = (l, k) => l.reduce((a, p) => a + p[k], 0);
+  $('#app').replaceChildren(h('h1', {}, r.nome), h('p', {}, `Vendas confirmadas: ${v.length}, somando ${reais(s(v, 'valor'))}. Comissão total: ${reais(s(v, 'comissao'))}, dos quais ${reais(s(v.filter((p) => p.repassada), 'comissao'))} já pagos.`),
+    h('div', { classe: 'lj-tabela' }, h('table', {}, h('thead', {}, h('tr', {}, ['Pedido', 'Data', 'Situação', 'Peças', 'Comissão', 'Pagamento da comissão'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, r.pedidos.map((p) => h('tr', {}, h('td', {}, p.codigo), h('td', {}, p.data.split('-').reverse().join('/')), h('td', {}, p.pago ? SIT[p.situacao] || p.situacao : p.situacao === 'cancelado' ? 'Cancelado' : 'Aguardando pagamento'), h('td', {}, reais(p.valor)), h('td', {}, reais(p.comissao)), h('td', {}, p.repassada ? 'Paga' : p.comissao > 0 ? 'Após a entrega' : '')))))),
+    h('p', { hidden: r.pedidos.length > 0 }, 'Ainda não há pedidos com a sua indicação.'), h('h2', {}, 'Seu link e QR Code'), h('p', {}, h('a', { classe: 'lj-link', href: r.link }, r.link)), qr(r.link, 200), h('p', { classe: 'lj-nota' }, 'O relatório não mostra nomes nem contatos dos clientes. Quem tiver este endereço consegue abri-lo.'));
+} catch (e) { $('#app').replaceChildren(h('h1', {}, 'Relatório não encontrado'), h('p', {}, e.message)); }
+</script>
+</body>
+</html>
