@@ -30,3 +30,13 @@
 .pl-qr canvas { width: 180px !important; height: auto; }
 .pl-qr code { word-break: break-all; font-size: .82rem; }
 @media (max-width: 820px) { .admin-shell .btn, .side-nav button { min-height: 44px; } }
+/* Manual "Serra em Camadas" */
+.admin-body { --ink: #354839; --text: #354839; --shadow-hard: none; --shadow-hard-sm: none; color: var(--ink); }
+.admin-body .btn { font-family: var(--font-body); font-size: .9rem; letter-spacing: 0; text-transform: none; border-radius: 6px; }
+.admin-body .btn:hover { transform: none; box-shadow: none; }
+.admin-body .side-nav button { font-family: var(--font-body); font-size: .95rem; letter-spacing: 0; text-transform: none; color: rgba(246, 240, 229, .85); }
+.admin-body .panel, .pl-ped, .pl-aviso, .pl-andamento { border-radius: 10px; }
+.admin-body .panel, .pl-ped { background: var(--white-warm); border: 1px solid #E2D9C8; }
+.admin-body .panel h2 { font-family: var(--font-display); font-size: 1.25rem; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.admin-body table.tbl th, .admin-body table.tbl td, .admin-body .st { font-family: var(--font-body); font-size: .88rem; letter-spacing: 0; text-transform: none; }
+.pl-acoes select, .pl-acoes input, .pl-linha input, .pl-linha select, .pl-linha textarea { border-radius: 6px !important; }

@@ -1,5 +1,6 @@
 /* Loja de personalizados: usa as cores e letras de css/styles.css. */
-.loja{--faixa:#354839}
+/* Manual "Serra em Camadas": verde serra em textos, bordas e botões; cantos suaves; sem sombra dura. */
+.loja{--ink:#354839;--text:#354839;--radius:10px;--shadow-hard:none;--shadow-hard-sm:none;--linha:#E2D9C8;color:var(--ink)}
 .loja [hidden]{display:none!important}
 .loja main{min-height:70vh;position:relative;z-index:2;outline:0}
 .loja .container{width:min(1180px,100% - 32px)}
@@ -32,7 +33,7 @@
 .lj-secao{padding:56px 0}
 .lj-secao h2,.lj-kits h2{margin-bottom:24px}
 .lj-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
-.lj-cartao{display:flex;flex-direction:column;background:var(--bg-card);border:1.5px solid var(--ink);padding:0 16px 16px}
+.lj-cartao{display:flex;flex-direction:column;background:var(--white-warm);border:1px solid var(--linha);border-radius:var(--radius);overflow:hidden;padding:0 16px 16px}
 .lj-foto{display:block;margin:0 -16px 14px;background:var(--paper-2)}
 .lj-foto img{width:100%;height:auto;aspect-ratio:1;object-fit:contain}
 .lj-cartao p{margin:8px 0 0;font-size:.95rem;line-height:1.45}
@@ -40,10 +41,10 @@
 .lj-apartir{margin-top:auto!important;padding-top:12px}
 .lj-apartir b{font-size:1.25rem;color:var(--ink);font-variant-numeric:tabular-nums}
 .lj-apartir s{margin-left:8px;color:var(--muted)}
-.lj-kits{background:var(--paper-2);border-block:1.5px solid var(--ink);padding:56px 0}
+.lj-kits{background:var(--paper-2);padding:56px 0}
 .lj-kits h2{margin-bottom:8px}
 .lj-kits-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:26px}
-.lj-kit{background:var(--white-warm);border:1.5px solid var(--ink);padding:18px;display:flex;flex-direction:column}
+.lj-kit{background:var(--white-warm);border:1px solid var(--linha);border-radius:var(--radius);padding:18px;display:flex;flex-direction:column}
 .lj-kit-fotos{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:14px;align-content:center;min-height:200px}
 .lj-kit-fotos img{width:100%;aspect-ratio:1;object-fit:contain}
 .lj-kit p{margin:6px 0}
@@ -58,7 +59,7 @@
 .lj-perso{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0 36px;padding:18px 0 0}
 .lj-voltar{display:inline-block;padding:8px 0;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .lj-lado{position:sticky;top:78px;align-self:start}
-.lj-palco{position:relative;height:min(66vh,600px);background:radial-gradient(circle at 50% 40%,#FFFDF8,var(--paper-2));border:1.5px solid var(--ink);touch-action:none}
+.lj-palco{position:relative;height:min(66vh,600px);background:radial-gradient(circle at 50% 40%,#FFFDF8,var(--paper-2));border:1px solid var(--linha);border-radius:var(--radius);touch-action:none}
 .lj-palco canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
 .lj-palco canvas:active{cursor:grabbing}
 .lj-estado{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;margin:0;pointer-events:none}
@@ -69,7 +70,7 @@
 .lj-resumo{color:var(--muted);margin:10px 0 18px;max-width:60ch}
 .lj-campo{border:0;margin:0 0 20px;padding:0;min-width:0}
 .loja .lj-campo>label,.loja .lj-campo>legend{display:block;font-size:.95rem;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);margin-bottom:8px;padding:0}
-.lj-campo input[type=text],.lj-campo input[type=tel],.lj-campo input[type=email]{width:100%;min-height:48px;padding:10px 12px;font:inherit;border:1.5px solid var(--ink);border-radius:2px;background:var(--white-warm);color:var(--ink)}
+.lj-campo input[type=text],.lj-campo input[type=tel],.lj-campo input[type=email]{width:100%;min-height:48px;padding:10px 12px;font:inherit;border:1.5px solid var(--ink);border-radius:6px;background:var(--white-warm);color:var(--ink)}
 .lj-campo small{display:block;margin-top:6px}
 .lj-campo input[type=range]{width:100%;accent-color:var(--terra);height:32px;margin:0}
 .lj-campo output{font-weight:400;color:var(--muted)}
@@ -108,7 +109,7 @@
 .lj-telakit{padding:18px 0 0}
 .lj-kitduas{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:36px;align-items:start}
 .lj-pecas{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-bottom:14px}
-.lj-pecas article{background:var(--white-warm);border:1.5px solid var(--ink);padding:10px 12px 12px;display:flex;flex-direction:column;align-items:flex-start}
+.lj-pecas article{background:var(--white-warm);border:1px solid var(--linha);border-radius:var(--radius);padding:10px 12px 12px;display:flex;flex-direction:column;align-items:flex-start}
 .lj-pecas img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;transition:opacity .15s}
 .lj-pecas img.mudando{opacity:.35}
 .lj-pecas p{margin:4px 0 0;font-size:.86rem;color:var(--muted)}
@@ -131,7 +132,7 @@
 .lj-fecho span{margin-right:auto}
 .lj-finalizar{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px;align-items:start}
 .lj-finalizar h1{margin-bottom:22px}
-.lj-caixa{background:var(--white-warm);border:1.5px solid var(--ink);padding:20px;margin:0 0 18px}
+.lj-caixa{background:var(--white-warm);border:1px solid var(--linha);border-radius:var(--radius);padding:20px;margin:0 0 18px}
 .lj-caixa h2{font-size:1.3rem;margin-bottom:12px}
 .lj-contas p,.lj-pedido .lj-caixa p{display:flex;justify-content:space-between;gap:16px;margin:0 0 8px;font-variant-numeric:tabular-nums}
 .lj-caixa .tot{border-top:1.5px solid var(--ink);padding-top:10px;font-size:1.2rem;color:var(--ink)}
@@ -153,7 +154,7 @@
   .lj-topo .container,.lj-perso,.lj-kitduas,.lj-finalizar,.lj-kits-grade,.lj-como ol{grid-template-columns:minmax(0,1fr)}
   .lj-topo .container{padding:34px 0 0;gap:10px}
   .lj-lado{top:66px;z-index:10;background:var(--paper);margin:0 -16px;padding:0 16px}
-  .lj-palco{height:40vh;min-height:260px;margin:0 -16px;border-inline:0}
+  .lj-palco{height:40vh;min-height:260px;margin:0 -16px;border-inline:0;border-radius:0}
   .lj-voltar{padding:4px 0 8px}
   .lj-form{padding-top:20px}
   .lj-kitduas{gap:12px}.lj-pecas{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -173,3 +174,8 @@
   .lj-item-fim{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
 }
 .lj-tabela { overflow-x: auto; margin: 18px 0; } .lj-tabela table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .lj-tabela th, .lj-tabela td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+/* cantos e rodapé conforme o manual */
+.loja .btn,.loja .cart-btn,.lj-op,.lj-desenhos button,.lj-combos button,.lj-lentes button,.lj-qtd,.loja .lj-radio,.lj-aviso,#toast{border-radius:6px}
+.loja .btn:hover,.loja .cart-btn:hover{transform:none;box-shadow:none}
+.loja .header{border-bottom:1px solid var(--linha)}
+.loja .lj-pe{background:var(--verde);color:var(--paper);border-top:0}.loja .lj-pe strong{font-family:var(--font-display);color:var(--paper)}.loja .lj-pe a{color:var(--paper)}

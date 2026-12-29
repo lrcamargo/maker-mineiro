@@ -80,7 +80,7 @@ const copiar = async (t) => { try { await navigator.clipboard.writeText(t); reca
 function cartaz(p, tela) {
   const w = open('', '_blank'); if (!w) return recado('O navegador bloqueou a janela. Libere pop-ups para este site.');
   const d = w.document; d.title = `Cartaz ${p.nome}`; d.documentElement.lang = 'pt-BR';
-  d.head.append(Object.assign(d.createElement('style'), { textContent: '@page{size:A5;margin:12mm}body{font-family:"DM Sans",system-ui,sans-serif;text-align:center;color:#272a25;max-width:124mm;margin:0 auto}h1{font:700 30pt/1.05 Fraunces,Georgia,serif;margin:8mm 0 4mm}p{font-size:13pt;margin:3mm 0}.q{width:64mm}.l{width:60mm}' }));
+  d.head.append(Object.assign(d.createElement('style'), { textContent: '@page{size:A5;margin:12mm}body{font-family:"DM Sans",system-ui,sans-serif;text-align:center;color:#354839;max-width:124mm;margin:0 auto}h1{font:700 30pt/1.05 Fraunces,Georgia,serif;margin:8mm 0 4mm}p{font-size:13pt;margin:3mm 0}.q{width:64mm}.l{width:60mm}' }));
   const im = (src, c) => Object.assign(d.createElement('img'), { src, className: c, alt: '' }), t = (tag, s) => Object.assign(d.createElement(tag), { textContent: s });
   const logo = im(new URL('../images/logo-horizontal.png', location.href).href, 'l'); logo.onload = () => w.print();
   d.body.append(logo, t('h1', 'O nome da criança em cada peça'), t('p', 'Aponte a câmera, escolha o desenho e as cores e veja a peça em 3D antes de comprar.'), im(tela.toDataURL('image/png'), 'q'), t('p', `Indicação: ${p.nome}. Código ${p.codigo}`));
