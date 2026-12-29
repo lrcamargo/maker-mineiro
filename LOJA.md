@@ -5,7 +5,7 @@ Guia para instalar, usar e manter a loja com geradores 3D (`/volta-as-aulas`) e 
 ## Instalar no site atual
 
 1. **Faça backup**: no painel da oficina, "Baixar backup"; no hPanel, exporte o banco e copie `public_html`.
-2. Envie estes itens para `public_html`, por cima dos atuais: `index.html`, `css/`, `admin/`, `api/`, `geradores/` e `volta-as-aulas/`. **Não apague `api/config.php`**: ele não vem no pacote, e é ele que guarda suas senhas. Envie também os arquivos `.htaccess`, que o gerenciador pode esconder.
+2. Envie estes itens para `public_html`, por cima dos atuais: `index.html`, `css/`, `admin/`, `api/`, `geradores/`, `volta-as-aulas/` e `c/`. **Não apague `api/config.php`**: ele não vem no pacote, e é ele que guarda suas senhas. Envie também os arquivos `.htaccess`, que o gerenciador pode esconder.
 3. Abra `/volta-as-aulas/` uma vez. As tabelas novas são criadas sozinhas; as antigas não mudam.
 4. Confira a proteção: `/api/privado/pedidos/` precisa responder "Forbidden" (403).
 5. Entre em `/admin/` e abra **Loja de personalizados**. Preencha os Ajustes: chave Pix, e-mail de aviso, frete (vazio deixa só retirada), prazo e medidas da etiqueta NFC.
@@ -14,9 +14,13 @@ Guia para instalar, usar e manter a loja com geradores 3D (`/volta-as-aulas`) e 
 
 Requisitos: PHP 8.1 ou superior com `curl` e `mbstring`, MySQL e HTTPS. Não precisa de Node no servidor.
 
+**Atualizações**: se a Hostinger estiver ligada a este repositório, aceitar (merge) um pull request já atualiza o site. Sem essa ligação, repita o passo 2 com o pacote novo.
+
 ## Cores e estoque
 
 As cores vêm do **Estoque de filamento** do painel da oficina. Enquanto não há nenhum rolo de PLA ou PETG cadastrado, a loja usa a lista inicial de `api/loja_padrao.json`. **Depois do primeiro rolo, só aparecem as cores com saldo**: cadastre todos os rolos no mesmo dia. O custo por quilo usado no preço é o maior entre os rolos com saldo daquele material.
+
+**Cor na tela**: vale a cor escolhida no rolo. Sem ela, a loja usa as cores citadas no nome ("Vermelho velvet", "Azul e vermelho matte"). Se a tela não parecer com o filamento, edite o rolo e escolha a cor exata. Em Ajustes, "sem cor definida" marca os nomes que a loja não reconheceu.
 
 Os identificadores de lancheira e garrafinha são vendidos só em PETG. PETG suporta mais calor que PLA, mas também deforma, por exemplo dentro de um carro ao sol. Nada aqui foi avaliado para contato com alimentos.
 
@@ -27,7 +31,8 @@ Os identificadores de lancheira e garrafinha são vendidos só em PETG. PETG sup
 3. **Arquivos**: com o painel da loja aberto, os arquivos dos pedidos pagos são gerados sozinhos, no seu navegador. Se ele estiver fechado, são gerados quando você abrir. O e-mail de aviso sai na hora do pagamento.
 4. Baixe o ZIP: `ficha.html` (imprima), `pedido.json` e uma pasta por peça com 3MF, STL e imagem.
 5. No fatiador, abra o **3MF** e associe os filamentos na ordem da ficha. O STL é a peça inteira em uma cor só.
-6. **NFC**: crie a pausa na altura da ficha, coloque a etiqueta na cavidade e continue. Depois grave o telefone com um aplicativo de NFC e teste em dois celulares.
+6. **NFC**: crie a pausa na altura da ficha, coloque a etiqueta na cavidade e continue. Depois grave o endereço que está na ficha. No Chrome do Android, o pedido mostra o botão "Gravar etiqueta"; nos outros celulares, leia o QR Code da ficha e use um aplicativo de NFC. Teste em um iPhone e em um Android.
+   Um telefone sem nome abre a ligação direto, sem internet. Com nome ou dois telefones, a etiqueta abre a página `/c/`, com os botões de ligar e WhatsApp: os contatos ficam no endereço, não no servidor. **Não apague a pasta `c/`**, porque as etiquetas já vendidas dependem dela. Etiquetas NTAG213 (144 bytes) bastam.
 7. Mude a situação e dê baixa no filamento com os pesos do fatiador.
 
 "Imprimir juntas" reúne peças com as mesmas cores, para diminuir trocas e purga.
@@ -82,6 +87,6 @@ Testes: `npm test` confere a geometria; `LOJA_URL=... LOJA_SENHA=... node testar
 
 - Impressão na Kobra X: tempo, peso, purga, encaixe da garrafinha e do lápis, resistência das alças.
 - Abertura do 3MF por cores no Anycubic Slicer Next. Foi verificado com PrusaSlicer e com a biblioteca oficial lib3mf.
-- Cavidade NFC com a etiqueta comprada.
+- Cavidade NFC com a etiqueta comprada, e o botão "Gravar etiqueta" em um Android.
 - Mercado Pago com conta real e envio de e-mail pela hospedagem.
 - Peças pequenas podem se soltar: o uso por crianças menores de 3 anos não é indicado, e as exigências de segurança aplicáveis precisam ser confirmadas antes de vender em escala.

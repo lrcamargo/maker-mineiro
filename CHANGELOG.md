@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 1.5.2 — 29/12/2026
+- Seis desenhos novos: óculos com raio (no lugar dos óculos sozinhos), avião, carro, planeta, tulipa e rosa.
+
+## 1.5.1 — 29/12/2026
+- Corrige as cores da loja: rolos sem cor exata usam as cores do nome, e filamentos de duas cores aparecem com as duas.
+- Seis desenhos novos de magia: óculos redondos, raio, coruja, poção, livro de feitiços e varinha.
+- NFC com nome e telefone de até dois responsáveis, em uma página própria (`/c/`).
+
 ## 1.5.0 — 29/12/2026
 - Loja de personalizados em `/volta-as-aulas`: 9 geradores 3D, 16 desenhos, kits, carrinho, orçamento no servidor, Pix e Mercado Pago.
 - Painel da loja em `/admin/loja.html`: fila de produção, arquivos STL e 3MF por pedido, papelarias e comissões, cupons, preços e ajustes.

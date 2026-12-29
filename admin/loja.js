@@ -1,7 +1,7 @@
 /* Painel da loja de personalizados. Usa o mesmo login do painel da oficina. */
-import { h, $, reais, num, recado } from '../volta-as-aulas/util.js';
+import { h, $, reais, num, recado, fundo } from '../volta-as-aulas/util.js';
 import { qr } from '../volta-as-aulas/compra.js';
-import { gerarArquivos, pecasDo, coresUsadas } from './producao.js';
+import { gerarArquivos, pecasDo, coresUsadas, linkNfc } from './producao.js';
 
 let D = null, csrf = '', aba = location.hash.slice(1) || 'producao', andamento = '', gerando = false; const falhas = new Map(), abertos = new Set();
 const SIT = { novo: 'Na fila', producao: 'Em produção', pronto: 'Pronto', entregue: 'Entregue', cancelado: 'Cancelado' };
@@ -34,6 +34,12 @@ async function gerarPendentes() {
 }
 const pintarAndamento = () => { const e = $('#andamento'); if (e) { e.textContent = andamento; e.hidden = !andamento; } };
 
+/* Gravação direta: só existe no Chrome para Android, com NFC ligado. */
+function gravarNfc(x) {
+  const u = linkNfc(x.cfg), quem = (x.cfg.nfcContatos || [{ nome: '', telefone: x.cfg.nfcTelefone }]).map((c) => [c.nome, c.telefone].filter(Boolean).join(' ')).join(' e ');
+  return h('div', { classe: 'pl-acoes' }, h('small', {}, `NFC: ${quem}`), 'NDEFReader' in window && bt('Gravar etiqueta', async () => { try { recado('Encoste a etiqueta no celular.'); await new NDEFReader().write({ records: [{ recordType: 'url', data: u }] }); recado('Etiqueta gravada. Encoste de novo para conferir.'); } catch (e) { recado('Não gravou: ' + e.message); } }), bt('Copiar endereço', () => copiar(u)));
+}
+
 /* ------------------------------------------------------------- pedidos */
 function cartao(p) {
   const pecas = pecasDo(p), f = p.arquivos[0], usos = f?.usos || [], entradas = [];
@@ -44,7 +50,7 @@ function cartao(p) {
     h('div', { classe: 'pl-corpo' },
       h('p', {}, h('b', {}, p.cliente), p.telefone && [' · ', h('a', { href: zap(p.telefone), target: '_blank', rel: 'noopener' }, p.telefone)], p.email && ` · ${p.email}`),
       h('p', {}, { envio: `Enviar para: ${p.endereco}`, parceiro: `Retirada em ${p.parceiro?.nome || 'papelaria'}`, retirada: 'Retirada na oficina' }[p.entrega], p.observacao && ` · Observação: ${p.observacao}`),
-      h('ul', { classe: 'pl-pecas' }, pecas.map((x) => h('li', {}, `${x.qtd} × ${x.nome}: `, h('b', {}, x.cfg.nome), x.cfg.turma && ` (${x.cfg.turma})`, h('small', {}, x.kit && `${x.kit} · `, x.cfg.material, coresUsadas(x).map((c) => [h('i', { classe: 'pl-cor', estilo: { background: hex(x.cfg.material, c) } }), c]), ' · cerca de ', num(x.metricas.gramas, 1), ' g cada')))),
+      h('ul', { classe: 'pl-pecas' }, pecas.map((x) => h('li', {}, `${x.qtd} × ${x.nome}: `, h('b', {}, x.cfg.nome), x.cfg.turma && ` (${x.cfg.turma})`, h('small', {}, x.kit && `${x.kit} · `, x.cfg.material, coresUsadas(x).map((c) => [h('i', { classe: 'pl-cor', estilo: { background: fundo(hex(x.cfg.material, c)) } }), c]), ' · cerca de ', num(x.metricas.gramas, 1), ' g cada'), linkNfc(x.cfg) && gravarNfc(x)))),
       p.parceiro && h('p', {}, `Indicação de ${p.parceiro.nome}: comissão de ${num(p.parceiro.pct, 1)}% = ${reais(p.parceiro.comissao)}${p.parceiro.pagaEm ? `, paga em ${data(p.parceiro.pagaEm)}` : ''}.`),
       p.cupom && h('p', {}, `Cupom ${p.cupom}. Descontos: ${reais(p.desconto)}.`),
       falhas.has(p.id) && h('p', { classe: 'pl-aviso' }, `Os arquivos não foram gerados: ${falhas.get(p.id)}`),
@@ -62,7 +68,7 @@ function telaProducao() {
   for (const p of fila) for (const x of pecasDo(p)) { const k = `${x.cfg.material}|${coresUsadas(x).sort().join('|')}`; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push([p, x]); }
   const aviso = 'Notification' in window && Notification.permission === 'default' && bt('Avisar neste computador', async () => { await Notification.requestPermission(); desenhar(); });
   return [topo('Produção', fila.length ? `${fila.length} ${fila.length === 1 ? 'pedido pago' : 'pedidos pagos'} para produzir, do prazo mais curto ao mais longo.` : 'Nenhum pedido pago esperando produção.', aviso), fila.map(cartao),
-    fila.length > 0 && h('section', { classe: 'panel' }, h('h2', {}, 'Imprimir juntas'), h('p', {}, 'Peças com o mesmo material e as mesmas cores. Juntá-las em uma mesa reduz trocas de cor e purga.'), h('div', { classe: 'tbl-wrap' }, h('table', { classe: 'tbl' }, h('thead', {}, h('tr', {}, ['Material e cores', 'Peças', 'Quantidade'].map((t) => h('th', {}, t)))), h('tbody', {}, [...grupos].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => { const [m, ...c] = k.split('|'); return h('tr', {}, h('td', {}, m, c.map((x) => [h('i', { classe: 'pl-cor', estilo: { background: hex(m, x) } }), x])), h('td', {}, l.map(([p, x]) => `${p.codigo} ${x.nome} ${x.cfg.nome}`).join(', ')), h('td', { classe: 'num' }, l.reduce((a, [, x]) => a + x.qtd, 0))); })))))];
+    fila.length > 0 && h('section', { classe: 'panel' }, h('h2', {}, 'Imprimir juntas'), h('p', {}, 'Peças com o mesmo material e as mesmas cores. Juntá-las em uma mesa reduz trocas de cor e purga.'), h('div', { classe: 'tbl-wrap' }, h('table', { classe: 'tbl' }, h('thead', {}, h('tr', {}, ['Material e cores', 'Peças', 'Quantidade'].map((t) => h('th', {}, t)))), h('tbody', {}, [...grupos].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => { const [m, ...c] = k.split('|'); return h('tr', {}, h('td', {}, m, c.map((x) => [h('i', { classe: 'pl-cor', estilo: { background: fundo(hex(m, x)) } }), x])), h('td', {}, l.map(([p, x]) => `${p.codigo} ${x.nome} ${x.cfg.nome}`).join(', ')), h('td', { classe: 'num' }, l.reduce((a, [, x]) => a + x.qtd, 0))); })))))];
 }
 let filtro = 'abertos';
 function telaPedidos() {
@@ -124,7 +130,7 @@ function telaAjustes() {
     h('section', { classe: 'panel' }, h('h2', {}, 'Mercado Pago'), h('p', {}, s.mercadoPago ? 'Credencial encontrada no config.php. Faça uma compra de teste antes de divulgar.' : 'Desligado. Para ligar, coloque MP_ACCESS_TOKEN em api/config.php, como explica o guia LOJA.md.'), h('p', {}, 'Endereço para os avisos de pagamento: ', h('code', {}, s.urlAviso)), !s.segredoAviso && s.mercadoPago && h('p', {}, 'Falta MP_WEBHOOK_SECRET em api/config.php, que confere a assinatura dos avisos.')),
     !s.pasta && h('p', { classe: 'pl-aviso' }, 'O servidor não consegue gravar em api/privado/pedidos. Ajuste a permissão da pasta para guardar os arquivos.'),
     h('section', { classe: 'panel' }, h('h2', {}, 'Etiqueta NFC'), h('p', {}, 'Meça a etiqueta com paquímetro. A cavidade recebe folga automática.'), form([['diametro', 'Diâmetro (mm)', { ...nPos, min: 18, max: 32 }], ['espessura', 'Espessura (mm)', { ...nPos, min: 0.2, max: 1.6 }]], a.nfc, (v) => fazer('ajustes', { ajustes: { nfc: v } }))),
-    h('section', { classe: 'panel' }, h('h2', {}, 'Cores à venda'), h('p', {}, D.semRolos ? 'Nenhum rolo cadastrado: a loja mostra a lista inicial de cores. Ao cadastrar o primeiro rolo no Estoque de filamento, passam a valer só as cores com saldo.' : 'Vêm do Estoque de filamento, no painel da oficina.'), Object.entries(D.cores).map(([m, l]) => h('p', {}, h('b', {}, m), l.length ? l.map((c) => [h('i', { classe: 'pl-cor', estilo: { background: c.hex } }), c.nome, c.saldo !== null && ` (${num(c.saldo)} g)`]) : ' sem cores disponíveis'))),
+    h('section', { classe: 'panel' }, h('h2', {}, 'Cores à venda'), h('p', {}, D.semRolos ? 'Nenhum rolo cadastrado: a loja mostra a lista inicial de cores. Ao cadastrar o primeiro rolo no Estoque de filamento, passam a valer só as cores com saldo.' : 'Vêm do Estoque de filamento, no painel da oficina. Se a cor mostrada não for igual à do rolo, edite o rolo e escolha a cor exata.'), Object.entries(D.cores).map(([m, l]) => h('p', {}, h('b', {}, m), l.length ? l.map((c) => [h('i', { classe: 'pl-cor', estilo: { background: fundo(c.hex) } }), c.nome, c.saldo !== null && ` (${num(c.saldo)} g)`, c.hex === '#C9BFA9' && ' (sem cor definida)']) : ' sem cores disponíveis'))),
     h('section', { classe: 'panel' }, h('h2', {}, 'Nomes bloqueados'), h('p', {}, 'Marcas e personagens que exigem licença, um por linha.'), form([['l', 'Lista', { linhas: 8 }]], { l: a.nomesBloqueados.join('\n') }, (v) => fazer('ajustes', { ajustes: { nomesBloqueados: v.l.split('\n') } }))),
     h('section', { classe: 'panel' }, h('h2', {}, 'Privacidade'), h('p', {}, 'Apaga nomes, contatos e arquivos de pedidos entregues ou cancelados há mais de 90 dias. Valores e datas ficam para o caixa.'), bt('Apagar dados antigos', () => confirm('Apagar os dados pessoais desses pedidos? Não dá para desfazer.') && fazer('anonimizar', { todos: true })))];
 }

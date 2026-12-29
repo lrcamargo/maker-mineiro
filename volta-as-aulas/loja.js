@@ -8,7 +8,7 @@ import { gerar, canal } from '../geradores/motor/cliente.js';
 import { Visualizador, fotografar } from '../geradores/motor/visualizador.js';
 import MINI from './miniaturas.js';
 import { COMBINACOES, PAPEL, MATERIAL } from './dados.js';
-import { $, h, reais, num, clone, uid, recado, figura } from './util.js';
+import { $, h, reais, num, clone, uid, recado, figura, fundo, cor1 } from './util.js';
 import { loja, api, salvarCarrinho, paraServidor, lembrarParceiro } from './estado.js';
 import { telaFinalizar, telaPedido, telaPrivacidade } from './compra.js';
 
@@ -19,13 +19,19 @@ const hex = (nome, mat) => { for (const l of [loja.cat.materiais[mat] || [], ...
 const coresDe = (mat) => loja.cat.materiais[mat] || [];
 const ativos = () => PRODUTOS.filter((p) => !loja.cat.desligados.includes(p.id) && p.materiais.some((m) => coresDe(m).length));
 
+const luz = (c) => { const v = parseInt(cor1(c).slice(1), 16); return (0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) / 255; };
+/** Sem combinação pronta no estoque: nome e desenho na cor que mais se destaca da peça. */
+function porContraste(mat, base) {
+  const l = coresDe(mat), longe = (ref) => [...l].sort((a, b) => Math.abs(luz(b.hex) - luz(ref)) - Math.abs(luz(a.hex) - luz(ref))), nome = longe(hex(base, mat))[0].nome;
+  return [base, nome, nome, longe(hex(nome, mat)).find((c) => c.nome !== base && c.nome !== nome)?.nome || base];
+}
 /** Troca por cores que existem no estoque do material escolhido. */
 function ajustarCores(cfg) {
   const l = coresDe(cfg.material).map((c) => c.nome); if (!l.length) return cfg;
   const tem = (c) => l.includes(c);
   if (!Object.values(cfg.cores).every(tem)) {
     const pronta = COMBINACOES.find((c) => c.every(tem) && c[0] === cfg.cores.base) || COMBINACOES.find((c) => c.every(tem));
-    const [b, n, d, o] = pronta || [l[0], l[1] || l[0], l[1] || l[0], l[2] || l[0]];
+    const [b, n, d, o] = pronta || porContraste(cfg.material, tem(cfg.cores.base) ? cfg.cores.base : l[0]);
     cfg.cores = { base: b, nome: n, desenho: d, borda: o };
   }
   return cfg;
@@ -33,6 +39,7 @@ function ajustarCores(cfg) {
 function padraoDe(p) {
   const c = { ...clone(p.padrao), exemplo: true }; for (const q of p.parametros) c[q.id] = q.padrao;
   if (p.nfc && loja.cat.nfc) { c.nfcDiametro = loja.cat.nfc.diametro; c.nfcEspessura = loja.cat.nfc.espessura; }
+  const varias = p.materiais.find((m) => coresDe(m).length > 1); if (coresDe(c.material).length < 2 && varias) c.material = varias;
   if (!p.materiais.includes(c.material) || !coresDe(c.material).length) c.material = p.materiais.find((m) => coresDe(m).length) || p.materiais[0];
   return ajustarCores(c);
 }
@@ -53,6 +60,15 @@ function opcoes(titulo, lista, atual, mudar, classe = '') {
   return h('fieldset', { classe: 'lj-campo ' + classe }, h('legend', {}, titulo), h('div', { classe: 'lj-opcoes' }, lista.map((o) =>
     h('label', { classe: 'lj-op' + (o.id === atual ? ' on' : ''), title: o.dica || null }, h('input', { type: 'radio', name: id, checked: o.id === atual, onchange: () => mudar(o.id) }), h('span', { estilo: o.fonte ? { fontFamily: o.fonte } : null }, o.conteudo || o.nome)))));
 }
+function contatoNfc(cfg, i) {
+  const c = () => { cfg.nfcContatos ||= []; for (let j = 0; j <= i; j++) cfg.nfcContatos[j] ||= { nome: '', telefone: '' }; return cfg.nfcContatos[i]; }, v = cfg.nfcContatos?.[i] || {}, qual = i ? 'outro responsável' : 'responsável';
+  return h('div', { classe: 'lj-dupla' }, h('input', { id: `c-nfc-nome-${i}`, type: 'text', value: v.nome || '', maxlength: 20, autocomplete: 'off', 'aria-label': `Nome do ${qual}`, placeholder: i ? 'Outro responsável' : 'Nome do responsável', oninput: (e) => { c().nome = e.target.value; } }),
+    h('input', { id: `c-nfc-tel-${i}`, type: 'tel', inputmode: 'tel', value: v.telefone || '', maxlength: 16, autocomplete: 'off', 'aria-label': `Telefone do ${qual}`, placeholder: '(35) 99999-9999', oninput: (e) => { c().telefone = e.target.value.replace(/[^\d()+\- ]/g, ''); } }));
+}
+function faltaTelefone(cfg) {
+  const i = (cfg.nfcContatos || []).findIndex((c) => { const n = c.telefone.replace(/\D/g, '').length; return (c.nome.trim() || n) && (n < 10 || n > 13); });
+  if (i < 0) return false; recado('Confira o telefone do NFC, com DDD.'); document.getElementById(`c-nfc-tel-${i}`)?.focus(); return true;
+}
 function controles(p, cfg, mudar, { extras = true } = {}) {
   // p nulo = controles comuns do kit
   const raiz = h('div', { classe: 'lj-controles' }), modelo = cfg.exemplo ? cfg.nome : p?.padrao.nome || 'Helena';
@@ -66,9 +82,8 @@ function controles(p, cfg, mudar, { extras = true } = {}) {
         h('small', {}, `Até ${max} letras. Use só o primeiro nome ou apelido.`)),
       p?.turma && extras && h('div', { classe: 'lj-campo' }, h('label', { for: 'c-turma' }, 'Turma ou segunda linha (opcional)'),
         h('input', { id: 'c-turma', type: 'text', value: cfg.turma || '', maxlength: 16, autocomplete: 'off', 'data-foco': 'turma', oninput: (e) => { cfg.turma = normalizarNome(e.target.value, 16); mudar(cfg); } })),
-      p?.nfc && h('div', { classe: 'lj-campo' }, h('label', { for: 'c-nfc' }, 'Telefone do responsável para o NFC (opcional)'),
-        h('input', { id: 'c-nfc', type: 'tel', inputmode: 'tel', value: cfg.nfcTelefone || '', maxlength: 16, autocomplete: 'tel', placeholder: '(35) 99999-9999', 'data-foco': 'nfc', oninput: (e) => { cfg.nfcTelefone = e.target.value.replace(/[^\d()+\- ]/g, ''); mudar(cfg); } }),
-        h('small', {}, 'Quem encostar o celular verá esse número. Deixe em branco para receber a etiqueta sem gravação.')),
+      p?.nfc && h('fieldset', { classe: 'lj-campo lj-nfc' }, h('legend', {}, 'Contatos no NFC (opcional)'), [0, 1].map((i) => contatoNfc(cfg, i)),
+        h('small', {}, 'Quem encostar o celular vê esses contatos. Só um telefone, sem nome, abre direto a ligação. Com nome ou dois telefones, abre uma página com os botões de ligar e WhatsApp, que precisa de internet. Em branco, a etiqueta vai sem gravação.')),
       p?.formatos && opcoes('Formato', p.formatos, cfg.formato, (v) => troca({ formato: v })),
       opcoes('Letra', FONTES.map((f) => ({ ...f, fonte: `"mm-${f.id}"`, conteudo: cfg.nome.trim().slice(0, 9) || f.nome, dica: f.nome })), cfg.fonte, (v) => troca({ fonte: v }), 'lj-letras'),
       h('fieldset', { classe: 'lj-campo' }, h('legend', {}, 'Desenho'), h('div', { classe: 'lj-desenhos' }, LISTA_DESENHOS.filter((d) => !p?.desenhos || p.desenhos.includes(d.id)).map((d) =>
@@ -79,7 +94,7 @@ function controles(p, cfg, mudar, { extras = true } = {}) {
       h('p', { classe: 'lj-nota' }, `${cfg.material}: ${MATERIAL[cfg.material]}`),
       combinacoes(cores),
       h('div', { classe: 'lj-cores' }, papeis(p, cfg).map((papel) => h('fieldset', { classe: 'lj-campo' }, h('legend', {}, `${PAPEL[papel]}: `, h('b', {}, cfg.cores[papel])),
-        h('div', { classe: 'lj-amostras' }, cores.map((c) => h('button', { type: 'button', classe: c.nome === cfg.cores[papel] ? 'on' : '', 'aria-label': `${PAPEL[papel]}: ${c.nome}`, 'aria-pressed': String(c.nome === cfg.cores[papel]), title: c.nome, estilo: { '--cor': c.hex }, onclick: () => troca({ cores: { ...cfg.cores, [papel]: c.nome } }) })))))),
+        h('div', { classe: 'lj-amostras' }, cores.map((c) => h('button', { type: 'button', classe: c.nome === cfg.cores[papel] ? 'on' : '', 'aria-label': `${PAPEL[papel]}: ${c.nome}`, 'aria-pressed': String(c.nome === cfg.cores[papel]), title: c.nome, estilo: { '--cor': fundo(c.hex) }, onclick: () => troca({ cores: { ...cfg.cores, [papel]: c.nome } }) })))))),
       p && extras && p.parametros.filter((q) => !q.soFormato || q.soFormato === cfg.formato).map((q) => {
         const s = h('output', {}, `${num(cfg[q.id], 1)} ${q.unidade}`);
         return h('div', { classe: 'lj-campo' }, h('label', { for: 'c-' + q.id }, q.rotulo, ' ', s), h('input', { id: 'c-' + q.id, type: 'range', min: q.min, max: q.max, step: q.passo, value: String(cfg[q.id]), 'data-foco': q.id, oninput: (e) => { cfg[q.id] = +e.target.value; s.textContent = `${num(cfg[q.id], 1)} ${q.unidade}`; mudar(cfg); } }), q.ajuda && h('small', {}, q.ajuda));
@@ -92,7 +107,7 @@ function controles(p, cfg, mudar, { extras = true } = {}) {
     const tem = (n) => cores.some((c) => c.nome === n), l = COMBINACOES.filter((c) => c.every(tem)); if (!l.length) return null;
     return h('fieldset', { classe: 'lj-campo' }, h('legend', {}, 'Combinações prontas'), h('div', { classe: 'lj-combos' }, l.map((c) => {
       const on = c[0] === cfg.cores.base && c[1] === cfg.cores.nome && c[2] === cfg.cores.desenho && c[3] === cfg.cores.borda;
-      return h('button', { type: 'button', classe: on ? 'on' : '', 'aria-label': `Peça ${c[0]}, nome ${c[1]}, desenho ${c[2]}, borda ${c[3]}`, onclick: () => troca({ cores: { base: c[0], nome: c[1], desenho: c[2], borda: c[3] } }) }, h('i', { estilo: { background: hex(c[0], cfg.material) } }, h('i', { estilo: { background: hex(c[1], cfg.material) } }), h('i', { estilo: { background: hex(c[2], cfg.material), borderColor: hex(c[3], cfg.material) } })));
+      return h('button', { type: 'button', classe: on ? 'on' : '', 'aria-label': `Peça ${c[0]}, nome ${c[1]}, desenho ${c[2]}, borda ${c[3]}`, onclick: () => troca({ cores: { base: c[0], nome: c[1], desenho: c[2], borda: c[3] } }) }, h('i', { estilo: { background: fundo(hex(c[0], cfg.material)) } }, h('i', { estilo: { background: fundo(hex(c[1], cfg.material)) } }), h('i', { estilo: { background: cor1(hex(c[2], cfg.material)), borderColor: cor1(hex(c[3], cfg.material)) } })));
     })));
   }
   desenhar(); raiz.redesenhar = desenhar; return raiz;
@@ -100,6 +115,7 @@ function controles(p, cfg, mudar, { extras = true } = {}) {
 const listaAvisos = (av) => av.map((a) => h('p', { classe: 'lj-aviso ' + a.nivel }, a.texto));
 function avisosDe(p, cfg, r) {
   const av = [...r.avisos], c = cfg.cores;
+  if (papeis(p, cfg).some((x) => hex(c[x], cfg.material).includes('/'))) av.push({ nivel: 'atencao', texto: 'Este filamento tem duas cores. A divisão entre elas varia em cada peça impressa.' });
   if (c.nome === c.base) av.push({ nivel: 'atencao', texto: 'O nome está na cor da peça. Ele vai aparecer só pelo relevo.' });
   if (cfg.desenho !== 'nenhum' && (cfg.modoDesenho === 'duas' && !p.unicaCorDesenho ? c.desenho === c.borda : c.desenho === c.base)) av.push({ nivel: 'atencao', texto: 'O desenho está todo em uma cor. Os detalhes vão aparecer só pelo relevo.' });
   return av;
@@ -112,7 +128,7 @@ function telaPersonalizar(p, ed) {
   const cfg = ed.cfg; let res = null, tPreco = 0, vez = 0, qtd = ed.qtd || 1;
   const canvas = h('canvas', { 'aria-label': 'Prévia 3D da peça', role: 'img' }), estado = h('p', { classe: 'lj-estado', role: 'status' }, 'Preparando a prévia 3D…'), medidas = h('p', { classe: 'lj-medidas' });
   const avisos = h('div', { classe: 'lj-avisos', 'aria-live': 'polite' }), preco = h('strong', { classe: 'lj-preco' }, '…'), detalhe = h('small', {});
-  const botao = h('button', { classe: 'btn btn-primary', type: 'button', disabled: true, onclick: () => faltaNome(cfg) || ed.salvar(clone(cfg), res, qtd, fotografar(res.malhas, corDe(cfg), 240, 240)) }, ed.botao);
+  const botao = h('button', { classe: 'btn btn-primary', type: 'button', disabled: true, onclick: () => faltaNome(cfg) || faltaTelefone(cfg) || ed.salvar(clone(cfg), res, qtd, fotografar(res.malhas, corDe(cfg), 240, 240)) }, ed.botao);
   const qt = h('output', {}, String(qtd)), mudaQtd = (d) => { qtd = Math.min(99, Math.max(1, qtd + d)); qt.textContent = qtd; precificar(); };
   const palco = h('div', { classe: 'lj-palco' }, canvas, estado,
     h('div', { classe: 'lj-lentes' }, h('button', { type: 'button', 'aria-label': 'Aproximar', onclick: () => vis?.aproximar(0.82) }, '+'), h('button', { type: 'button', 'aria-label': 'Afastar', onclick: () => vis?.aproximar(1.22) }, '−'), h('button', { type: 'button', 'aria-label': 'Centralizar', onclick: () => vis?.enquadrar() }, '⟲')), medidas);
@@ -128,7 +144,7 @@ function telaPersonalizar(p, ed) {
   function precificar() {
     if (ed.semPreco || !res) return; clearTimeout(tPreco); const eu = ++vez;
     tPreco = setTimeout(async () => {
-      try { const r = await api('orcar', { itens: [{ produto: p.id, cfg, metricas: enxuto(res.metricas), qtd }] }); if (eu !== vez) return; preco.textContent = reais(r.subtotal); detalhe.textContent = qtd > 1 ? `${reais(r.linhas[0].unitario)} cada` : `${r.linhas[0].cores} ${r.linhas[0].cores > 1 ? 'cores' : 'cor'}`; }
+      try { const r = await api('orcar', { itens: [{ produto: p.id, cfg: { ...cfg, nfcContatos: undefined }, metricas: enxuto(res.metricas), qtd }] }); if (eu !== vez) return; preco.textContent = reais(r.subtotal); detalhe.textContent = qtd > 1 ? `${reais(r.linhas[0].unitario)} cada` : `${r.linhas[0].cores} ${r.linhas[0].cores > 1 ? 'cores' : 'cor'}`; }
       catch (e) { if (eu === vez) { preco.textContent = '—'; detalhe.textContent = e.message; botao.disabled = true; } }
     }, 180);
   }
@@ -165,7 +181,7 @@ function telaInicio(ancora) {
 let kit = null;
 function novoKit(id, pecas, comum) {
   const PET = pecas.some((x) => produto(x).materiais.length === 1);
-  comum = comum || ajustarCores({ nome: 'Helena', exemplo: true, fonte: 'fredoka', desenho: 'capivara', modoDesenho: 'duas', material: PET ? 'PETG' : 'PLA', cores: { base: 'Rosa', nome: 'Branco', desenho: 'Branco', borda: 'Azul' } });
+  comum = comum || ajustarCores({ nome: 'Helena', exemplo: true, fonte: 'fredoka', desenho: 'capivara', modoDesenho: 'duas', material: (PET && coresDe('PETG').length > 1) || !coresDe('PLA').length ? 'PETG' : 'PLA', cores: { base: 'Rosa', nome: 'Branco', desenho: 'Branco', borda: 'Azul' } });
   return { id, comum, qtd: 1, pecas: pecas.map((x) => ({ produto: x, cfg: padraoDe(produto(x)), solta: false })) };
 }
 function aplicarComum(pc, c) {
@@ -176,7 +192,7 @@ function aplicarComum(pc, c) {
 function telaKit(id) {
   const def = loja.cat.kits.find((k) => k.id === id), monte = id === 'monte';
   if (!def && !monte) return telaInicio();
-  if (!kit || kit.id !== id) { kit = novoKit(id, def ? def.pecas : ['mochilinha', 'tag-lancheira', 'chaveiro']); if (monte) kit.comum.material = 'PETG'; }
+  if (!kit || kit.id !== id) { kit = novoKit(id, def ? def.pecas : ['mochilinha', 'tag-lancheira', 'chaveiro']); }
   const eu = kit; let vivo = true, rodada = 0, t = 0; fecharTela = () => { vivo = false; };
   const lista = h('div', { classe: 'lj-pecas' }), preco = h('strong', { classe: 'lj-preco' }, '…'), detalhe = h('small', {}), avisos = h('div', { classe: 'lj-avisos', 'aria-live': 'polite' });
   const item = () => (monte ? { itens: eu.pecas.map((x) => ({ produto: x.produto, cfg: x.cfg, metricas: enxuto(x.res.metricas), qtd: x.qtd || 1 })) } : { itens: [{ kit: id, qtd: eu.qtd, pecas: eu.pecas.map((x) => ({ produto: x.produto, cfg: x.cfg, metricas: enxuto(x.res.metricas) })) }] });

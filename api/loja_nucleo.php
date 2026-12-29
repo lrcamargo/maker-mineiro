@@ -129,18 +129,43 @@ function loja_cor_nome(string $s): string
     return mb_strtoupper(mb_substr($s, 0, 1)) . mb_strtolower(mb_substr($s, 1));
 }
 
-function loja_hex(string $nome, string $hex, array $a): string
+/** Cores conhecidas pelo nome, para rolos cadastrados sem a cor exata. */
+const LOJA_NOMES_COR = [
+    'preto' => '#1F1D1B', 'branco' => '#F4F1EA', 'branco gelo' => '#F1EEE5', 'gelo' => '#F1EEE5', 'cinza' => '#8A8A8A', 'cinza claro' => '#BAB8B4', 'cinza escuro' => '#55524C', 'grafite' => '#46484B', 'prata' => '#B9BCC0',
+    'vermelho' => '#B8261D', 'vinho' => '#6E1B2A', 'bordo' => '#641D2C', 'laranja' => '#D9631F', 'salmao' => '#EE9A83', 'pessego' => '#F3BC98', 'coral' => '#E8705A', 'amarelo' => '#E7B92B', 'mostarda' => '#C9982B',
+    'dourado' => '#C79A2E', 'ouro' => '#C79A2E', 'gold' => '#C79A2E', 'cobre' => '#A8623A', 'bronze' => '#8C6A3F', 'champagne' => '#DCC9A0',
+    'verde' => '#2F8A57', 'verde claro' => '#7CC08F', 'verde escuro' => '#1F4D36', 'verde agua' => '#6FC3B5', 'verde limao' => '#A5CF3A', 'verde militar' => '#59623B', 'oliva' => '#79846A', 'menta' => '#A6DCC3',
+    'azul' => '#2B62A8', 'azul claro' => '#7FAFD4', 'azul escuro' => '#173F63', 'azul marinho' => '#1B2F55', 'azul royal' => '#2447B0', 'azul bebe' => '#A9CDE8', 'turquesa' => '#2AA6A0', 'ciano' => '#22A8C4',
+    'roxo' => '#5B3E7A', 'lilas' => '#B49BD1', 'lavanda' => '#BBA9DA', 'violeta' => '#6C4FA1', 'magenta' => '#C2267E', 'fucsia' => '#D12A83', 'pink' => '#E4368F', 'rosa' => '#E58BB0', 'rosa claro' => '#EFB8CB', 'rosa choque' => '#E4368F', 'rosa bebe' => '#F3CAD6',
+    'marrom' => '#6B4A2F', 'chocolate' => '#4E3324', 'cafe' => '#4B3527', 'caramelo' => '#B0713A', 'bege' => '#D8C6A5', 'pele' => '#E5BE9C', 'areia' => '#D6C4A1', 'creme' => '#EFE6D2', 'marfim' => '#EFE8D6', 'perola' => '#EAE4D8', 'natural' => '#E8DFC9', 'transparente' => '#DCE3E1',
+    'marmore' => '#DAD8D2', 'madeira' => '#C09A6B', 'carvalho' => '#AD8150', 'nogueira' => '#6A4A32', 'mogno' => '#6E3524', 'pinho' => '#D6B27C', 'terracota' => '#AA4F35', 'pedra' => '#A9A59D', 'cimento' => '#9A9A96',
+];
+const LOJA_COR_PADRAO = '#C9BFA9';
+
+/**
+ * Cor de um rolo: "#RRGGBB", ou "#RRGGBB/#RRGGBB" quando o filamento tem duas cores.
+ * Vale a cor escolhida no estoque; sem ela, as cores citadas no nome ("Vermelho velvet").
+ */
+function loja_hex(string $nome, string $hex): string
 {
-    if (preg_match('/#[0-9a-fA-F]{6}/', $hex, $m)) {
-        return $m[0];
+    // o painel grava esta cor neutra quando não reconhece o nome: não é uma escolha
+    if (preg_match_all('/#[0-9a-fA-F]{6}(?![0-9a-fA-F])/', $hex, $m) && strtoupper($m[0][0]) !== LOJA_COR_PADRAO) {
+        return implode('/', array_slice(array_values(array_unique($m[0])), 0, 2));
     }
-    foreach ($a['cores'] as $l) {
-        foreach ($l as [$n, $h]) {
-            if ($n === $nome) return $h;
+    $resto = ' ' . str_replace('-', ' ', mm_category_slug($nome)) . ' ';
+    $nomes = LOJA_NOMES_COR;
+    uksort($nomes, fn($a, $b) => strlen($b) <=> strlen($a));
+    $achou = [];
+    foreach ($nomes as $k => $v) {
+        $p = strpos($resto, " {$k} ");
+        if ($p !== false) {
+            $achou[$p] = $v;
+            $resto = substr_replace($resto, str_repeat('.', strlen($k)), $p + 1, strlen($k));
         }
     }
-    $mapa = ['Preto' => '#222222', 'Cinza' => '#8A8A8A', 'Laranja' => '#E0701F', 'Roxo' => '#6A3FA0', 'Lilás' => '#B49BD1', 'Dourado' => '#C79A2E', 'Prata' => '#B9BCC0', 'Bege' => '#D8C6A5', 'Verde água' => '#6FC3B5', 'Azul claro' => '#7FB4DD', 'Azul escuro' => '#173F63', 'Rosa claro' => '#EFB8CB', 'Rosa choque' => '#E4368F'];
-    return $mapa[$nome] ?? '#C9BFA9';
+    ksort($achou);
+    $duas = count($achou) > 1 && preg_match('/\se\s|[\/+&]|bicolor|dual/iu', $nome);
+    return $achou ? implode('/', array_slice(array_values($achou), 0, $duas ? 2 : 1)) : LOJA_COR_PADRAO;
 }
 
 /** Rolos com saldo. Um rolo de cada cor basta; saldos da mesma cor se somam. */
@@ -170,7 +195,8 @@ function loja_cores(array $a): array
     foreach (loja_rolos() as $f) {
         $n = loja_cor_nome((string)$f['color']);
         $c = &$soma[$f['material']][$n];
-        $c ??= ['nome' => $n, 'hex' => loja_hex($n, (string)($f['color_hex'] ?? ''), $a), 'saldo' => 0.0];
+        $c ??= ['nome' => $n, 'hex' => loja_hex($n, (string)($f['color_hex'] ?? '')), 'saldo' => 0.0];
+        if ($c['hex'] === LOJA_COR_PADRAO) $c['hex'] = loja_hex($n, (string)($f['color_hex'] ?? ''));
         $c['saldo'] += mm_filament_left($f);
         unset($c);
     }
@@ -211,10 +237,16 @@ function loja_peca(array $p, array $a): array
     foreach (['tamanho', 'gargalo', 'diametro'] as $k) {
         if (isset($c[$k]) && is_numeric($c[$k])) $cfg[$k] = round(min(200, max(1, (float)$c[$k])), 2);
     }
-    if ($ref['nfc'] && !empty($c['nfcTelefone'])) {
-        $tel = preg_replace('/\D/', '', $txt('nfcTelefone', 20)) ?? '';
-        if (strlen($tel) < 10 || strlen($tel) > 13) throw new LojaErro('Confira o telefone gravado no NFC, com DDD.');
-        $cfg['nfcTelefone'] = $tel;
+    if ($ref['nfc']) {
+        $lista = is_array($c['nfcContatos'] ?? null) ? $c['nfcContatos'] : [['telefone' => $c['nfcTelefone'] ?? '']];
+        foreach (array_slice(array_values($lista), 0, 2) as $x) {
+            $x = is_array($x) ? $x : [];
+            $quem = mb_substr(trim(preg_replace('/[\p{C}<>|]+/u', '', is_scalar($x['nome'] ?? '') ? (string)($x['nome'] ?? '') : '') ?? ''), 0, 20);
+            $tel = preg_replace('/\D/', '', is_scalar($x['telefone'] ?? '') ? (string)($x['telefone'] ?? '') : '') ?? '';
+            if ($quem === '' && $tel === '') continue;
+            if (strlen($tel) < 10 || strlen($tel) > 13) throw new LojaErro('Confira os telefones gravados no NFC, com DDD.');
+            $cfg['nfcContatos'][] = ['nome' => $quem, 'telefone' => $tel];
+        }
     }
     if ($ref['nfc']) {
         $cfg['nfcDiametro'] = (float)$a['nfc']['diametro'];

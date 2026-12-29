@@ -14,6 +14,9 @@ export function h(tag, at, ...filhos) {
 }
 export const reais = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const num = (n, c = 0) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: c, minimumFractionDigits: 0 });
+/** Cor vinda do estoque: "#a" ou, em filamento de duas cores, "#a/#b". */
+export const fundo = (c) => { const [a, b] = c.split('/'); return b ? `linear-gradient(135deg, ${a} 50%, ${b} 50%)` : a; };
+export const cor1 = (c) => c.split('/')[0];
 export const clone = (o) => JSON.parse(JSON.stringify(o));
 export const uid = () => Math.random().toString(36).slice(2, 10);
 export const guardar = {
