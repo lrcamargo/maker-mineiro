@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.5.2 — 29/12/2026
+- Seis desenhos novos: óculos com raio (no lugar dos óculos sozinhos), avião, carro, planeta, tulipa e rosa.
+
 ## 1.5.1 — 29/12/2026
 - Corrige as cores da loja: rolos sem cor exata usam as cores do nome, e filamentos de duas cores aparecem com as duas.
 - Seis desenhos novos de magia: óculos redondos, raio, coruja, poção, livro de feitiços e varinha.

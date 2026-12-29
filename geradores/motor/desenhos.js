@@ -175,9 +175,10 @@ export const DESENHOS = {
     ]);
   } },
   // Tema de magia: desenhos próprios. Nada de símbolos ou personagens de marcas registradas.
-  oculos: { nome: 'Óculos redondos', f: (k) => {
-    const aro = (x) => k.circ(x, 50, 24).subtract(k.circ(x, 50, 16)), brilho = (x) => k.traco([[x - 7, 47], [x + 1, 57]], 4);
-    return k.uniao([aro(24), aro(76), k.traco([[44, 56], [50, 60], [56, 56]], 8), k.traco([[4, 62], [-4, 70]], 7), k.traco([[96, 62], [104, 70]], 7), brilho(24), brilho(76)]);
+  'oculos-raio': { nome: 'Óculos e raio', f: (k) => {
+    const aro = (x) => k.circ(x, 34, 25).subtract(k.circ(x, 34, 17)), brilho = (x) => k.traco([[x - 7, 31], [x + 1, 41]], 4.2);
+    const raio = k.crescer(k.poli([[58, 112], [36, 84], [49, 84], [42, 58], [66, 90], [53, 90], [68, 112]]), 1.2);
+    return k.uniao([aro(23), aro(77), k.traco([[44, 40], [50, 44], [56, 40]], 8), k.traco([[3, 48], [-6, 57]], 7.5), k.traco([[97, 48], [106, 57]], 7.5), brilho(23), brilho(77), raio]);
   } },
   raio: { nome: 'Raio', f: (k) => k.crescer(k.poli([[60, 100], [22, 46], [46, 46], [34, 0], [80, 60], [54, 60], [76, 100]]), 1.5) },
   coruja: { nome: 'Coruja', f: (k) => {
@@ -200,6 +201,36 @@ export const DESENHOS = {
     const est = (x, y, r) => k.crescer(k.poli(Array.from({ length: 10 }, (_, i) => { const a = ((90 + i * 36) * Math.PI) / 180, q = i % 2 ? r * 0.48 : r; return [x + q * Math.cos(a), y + q * Math.sin(a)]; })), 1);
     const grande = est(66, 68, 27), haste = k.traco([[8, 8], [54, 56]], 10);
     return k.uniao([haste.subtract(k.uniao([k.crescer(grande, 3.4), k.traco([[16, 28], [30, 14]], 3.8)])), grande, est(24, 78, 10), est(86, 26, 10), k.circ(52, 22, 4), k.circ(12, 52, 4)]);
+  } },
+  aviao: { nome: 'Avião', f: (k) => {
+    const nariz = k.curva([[50, 104], [57, 97], [60, 84], [60, 20], [55, 4], [50, 0], [45, 4], [40, 20], [40, 84], [43, 97]]);
+    const asa = k.crescer(k.poli([[60, 68], [103, 40], [103, 30], [60, 42]]), 2), cauda = k.crescer(k.poli([[58, 20], [76, 9], [76, 2], [56, 8]]), 1.6), motor = k.ret(7, 15, 3, 80, 57);
+    const lado = k.uniao([asa.subtract(k.uniao([k.crescer(nariz, 3.2), k.crescer(motor, 3)])), cauda.subtract(k.crescer(nariz, 3.2)), motor]);
+    const janelas = k.uniao([k.traco([[45, 88], [50, 91], [55, 88]], 4), ...[72, 60, 48, 36].map((y) => k.circ(50, y, 2.7))]);
+    return k.uniao([nariz.subtract(janelas), lado, espelhar(lado)]).rotate(-35);
+  } },
+  carro: { nome: 'Carro', f: (k) => {
+    const corpo = k.curva([[2, 24], [3, 42], [12, 50], [24, 53], [34, 70], [44, 75], [64, 75], [74, 69], [83, 52], [96, 47], [99, 36], [98, 24], [90, 20], [10, 20]]), roda = (x) => k.circ(x, 20, 12.5);
+    const v1 = k.crescer(k.poli([[33, 53], [40, 66], [51, 67], [51, 53]]), 1.2), v2 = k.crescer(k.poli([[58, 53], [58, 67], [66, 66], [74, 53]]), 1.2);
+    return k.uniao([corpo.subtract(k.uniao([v1, v2, k.circ(25, 20, 16), k.circ(76, 20, 16), k.traco([[46, 42], [54, 42]], 3.8), k.circ(92, 38, 3.4)])), ...[25, 76].map((x) => roda(x).subtract(k.circ(x, 20, 5)))]);
+  } },
+  planeta: { nome: 'Planeta', f: (k) => {
+    const bola = k.circ(50, 50, 33), anel = k.elip(50, 50, 56, 17, 20).subtract(k.elip(50, 50, 44, 7.5, 20));
+    const atras = k.poli([[-30, 21], [130, 79], [130, 150], [-30, 150]]).intersect(k.circ(50, 50, 36.4)), frente = anel.subtract(atras);
+    return k.uniao([bola.subtract(k.uniao([k.crescer(frente, 3.4), k.circ(38, 69, 4.6), k.circ(55, 72, 3), k.circ(58, 27, 3.6)])), frente]);
+  } },
+  tulipa: { nome: 'Tulipa', f: (k) => {
+    const meio = k.curva([[50, 102], [60, 88], [64, 72], [59, 57], [50, 52], [41, 57], [36, 72], [40, 88]]), lado = k.curva([[25, 96], [40, 86], [52, 66], [50, 50], [36, 50], [26, 60], [22, 76]]);
+    const folha = k.curva([[53, 2], [58, 20], [70, 33], [86, 40], [82, 20], [70, 6]]), cabo = k.traco([[50, 45], [50, 2]], 6.5);
+    const petala = lado.subtract(k.crescer(meio, 3.4)); const f = folha.subtract(k.crescer(cabo, 3));
+    return k.uniao([meio, petala, espelhar(petala), cabo, f, espelhar(f)]);
+  } },
+  rosa: { nome: 'Rosa', f: (k) => {
+    const flor = k.uniao([k.circ(50, 70, 26), k.circ(33, 64, 17), k.circ(67, 64, 17), k.circ(50, 55, 19)]);
+    const espiral = k.traco(Array.from({ length: 40 }, (_, i) => { const a = i * 0.29, r = 2 + i * 0.4; return [50 + r * Math.cos(a), 72 + r * Math.sin(a)]; }), 3.8);
+    const cabo = k.traco([[50, 36], [49, 20], [50, 0]], 6.5), folha = k.curva([[54, 12], [62, 25], [76, 30], [88, 28], [80, 14], [66, 8]]).subtract(k.traco([[62, 16], [76, 23]], 3.6));
+    const f = folha.subtract(k.crescer(cabo, 3));
+    return k.uniao([flor.subtract(k.uniao([espiral, k.traco([[18, 62], [30, 50], [44, 44]], 3.6), k.traco([[82, 62], [70, 50], [56, 44]], 3.6)])), cabo.subtract(k.crescer(flor, 3)), f, espelhar(f)]);
   } },
 };
 

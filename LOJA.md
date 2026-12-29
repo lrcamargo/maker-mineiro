@@ -14,6 +14,8 @@ Guia para instalar, usar e manter a loja com geradores 3D (`/volta-as-aulas`) e 
 
 Requisitos: PHP 8.1 ou superior com `curl` e `mbstring`, MySQL e HTTPS. Não precisa de Node no servidor.
 
+**Atualizações**: se a Hostinger estiver ligada a este repositório, aceitar (merge) um pull request já atualiza o site. Sem essa ligação, repita o passo 2 com o pacote novo.
+
 ## Cores e estoque
 
 As cores vêm do **Estoque de filamento** do painel da oficina. Enquanto não há nenhum rolo de PLA ou PETG cadastrado, a loja usa a lista inicial de `api/loja_padrao.json`. **Depois do primeiro rolo, só aparecem as cores com saldo**: cadastre todos os rolos no mesmo dia. O custo por quilo usado no preço é o maior entre os rolos com saldo daquele material.
