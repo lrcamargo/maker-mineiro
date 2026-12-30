@@ -50,9 +50,9 @@ try {
             if (!(int)$p['paid'] && $p['mp_id'] !== '' && loja_mp_token() !== '') {
                 try { if (loja_mp_conferir($p['mp_id'])) $p = loja_por_token($p['token']); } catch (LojaErro $e) { /* mostra como pendente */ }
             }
-            $itens = array_map(fn($i) => ['nome' => $i['nome'] . (!empty($i['opcoes']) ? ' (' . $i['opcoes'] . ')' : ''), 'qtd' => $i['qtd'], 'total' => round($i['qtd'] * $i['unitario'], 2)], json_decode((string)$p['itens'], true) ?: []);
+            $itens = array_map(fn($i) => ['nome' => $i['nome'] . (!empty($i['opcoes']) ? ' (' . $i['opcoes'] . ')' : '') . (!empty($i['embalagem']) ? ', ' . $i['embalagem']['nome'] : ''), 'qtd' => $i['qtd'], 'total' => round($i['qtd'] * $i['unitario'], 2)], json_decode((string)$p['itens'], true) ?: []);
             mm_json(['ok' => true, 'pedido' => ['codigo' => $p['code'], 'situacao' => $p['status'], 'pago' => (bool)$p['paid'], 'total' => (float)$p['total'], 'desconto' => (float)$p['discount'], 'frete' => (float)$p['shipping'], 'itens' => $itens,
-                'mercadoPago' => loja_mp_token() !== '', 'pix' => (int)$p['paid'] ? null : loja_pix($a, (float)$p['total'], (string)$p['code']), 'pixNome' => $a['pix']['nome']]]);
+                'mercadoPago' => loja_mp_token() !== '', 'pix' => (int)$p['paid'] ? null : loja_pix($a, (float)$p['total'], (string)$p['code']), 'pixNome' => $a['pix']['nome'], 'whatsapp' => preg_replace('/\D/', '', (string)(((array)mm_setting_get('config', []))['whatsapp'] ?? ''))]]);
 
         case 'pagar':
             $p = loja_por_token((string)($in['token'] ?? ''));

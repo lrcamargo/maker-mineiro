@@ -30,14 +30,22 @@ Na aba **Vitrine** do painel da loja:
 
 - **À venda agora**: desmarque o que não dá para produzir no momento. Um kit sai da loja se uma peça dele estiver desmarcada.
 - **Outros produtos**: os do painel da oficina entram no mesmo carrinho. O preço é o do cadastro. Os que só têm "a partir de", sem tamanhos, e os que você desmarcar ficam para orçamento pelo WhatsApp. O estoque de peças prontas não baixa sozinho: ajuste no painel da oficina.
-- **Produtos com argola**: o valor da argola é somado a cada chaveiro. Vale para as peças com argola da loja, para produtos com "chaveiro" no nome e para os que você marcar.
+- **Produtos com argola**: o valor, definido em **Ajustes** do painel da oficina, é somado a cada chaveiro. Vale para as peças com argola da loja, para produtos com "chaveiro" no nome e para os que você marcar. No cadastro do produto dá para usar outro valor ou tirar a argola.
 - **Campanhas**: as ligadas, dentro das datas, aparecem em destaque na página principal. `/volta-as-aulas/` continua no ar mesmo com a campanha desligada, por causa dos QR Codes das papelarias.
 
 A comissão da papelaria vale só para personalizados e kits.
 
+## Preço automático e embalagens
+
+No cadastro do produto (painel da oficina), o preço **Automático** pede os dados do fatiador para cada tamanho: gramas de cada filamento, com a purga, tempo e quantas peças saem na mesa. O formulário mostra a conta e o preço que vai para o site. Produtos já cadastrados continuam com preço manual até você mudar.
+
+Conta por peça: (filamento + energia + desgaste) + falhas + acabamento + outros materiais + embalagem comum. O resultado é multiplicado pelo **Multiplicador** de Ajustes, sobe para o próximo múltiplo de R$ 0,50 e só então recebe a argola. Se um rolo acaba, o preço passa a usar outro do mesmo material e cor; sem outro, o produto fica sem preço no site até você escolher.
+
+Em **Ajustes > Embalagens de entrega**, cadastre nome, tamanho e valor. A **comum** entra no custo. A **de presente** aparece para o cliente escolher e soma o valor cheio, por unidade, sem desconto de kit nem comissão. O tamanho usado por produto fica no cadastro dele; o dos personalizados e kits, em **Preços e kits** do painel da loja.
+
 ## Dia a dia
 
-1. O pedido entra em **Pedidos** e também no caixa do painel da oficina.
+1. Todos os pedidos ficam em **Pedidos**: os do site e os que você anotar à mão. O nome do arquivo de impressão, preenchido no cadastro do produto, aparece no pedido e nunca para o cliente.
 2. **Pagamento**: com Mercado Pago ligado, a confirmação é automática. No Pix com a sua chave, confira o extrato e toque em "Confirmar pagamento".
 3. **Arquivos**: com o painel da loja aberto, os arquivos dos pedidos pagos são gerados sozinhos, no seu navegador. Se ele estiver fechado, são gerados quando você abrir. Saem dois e-mails de aviso: quando o pedido chega e quando ele é pago.
 4. Baixe o ZIP: `ficha.html` (imprima), `pedido.json` e uma pasta por peça com 3MF, STL e imagem.

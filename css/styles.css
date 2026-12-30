@@ -1150,6 +1150,8 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 .combo-choice { display: flex; align-items: center; gap: 9px; padding: 10px; text-align: left; border: 1px solid var(--line); border-radius: 9px; background: #fff; cursor: pointer; color: var(--ink); }
 .combo-choice.selected { border: 2px solid var(--terra); padding: 9px; }
 .combo-dots { display: flex; min-width: 32px; }
+.fixed-combo-label { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
+.fixed-combo-label span { display: inline-flex; align-items: center; gap: 8px; }
 .combo-dots .color-dot { width: 20px; height: 20px; flex: 0 0 20px; margin-left: -5px; }
 .combo-dots .color-dot:first-child { margin-left: 0; }
 .combo-choice-label b,.combo-choice-label small { display:block; }

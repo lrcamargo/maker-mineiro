@@ -15,7 +15,7 @@ export function salvarCarrinho() {
   if (!guardar.gravar('mm_loja_carrinho', loja.carrinho)) recado('Este navegador não guardou o carrinho. Finalize sem fechar a página.');
   const n = loja.carrinho.reduce((a, i) => a + i.qtd, 0), s = $('#selo'); s.textContent = n; s.hidden = !n;
 }
-export const paraServidor = (l = loja.carrinho) => l.map((i) => (i.catalogo ? { catalogo: i.catalogo, opcoes: i.opcoes, qtd: i.qtd } : i.kit ? { kit: i.kit, qtd: i.qtd, pecas: i.pecas.map(({ produto, cfg, metricas }) => ({ produto, cfg, metricas })) } : { produto: i.produto, cfg: i.cfg, metricas: i.metricas, qtd: i.qtd }));
+export const paraServidor = (l = loja.carrinho) => l.map((i) => (i.catalogo ? { catalogo: i.catalogo, opcoes: i.opcoes, qtd: i.qtd, embalagem: i.embalagem } : i.kit ? { kit: i.kit, qtd: i.qtd, embalagem: i.embalagem, pecas: i.pecas.map(({ produto, cfg, metricas }) => ({ produto, cfg, metricas })) } : { produto: i.produto, cfg: i.cfg, metricas: i.metricas, qtd: i.qtd, embalagem: i.embalagem }));
 
 function faixa() { const f = $('#faixa-parceiro'); f.hidden = !loja.parceiro; if (loja.parceiro) f.textContent = `Você está comprando com a indicação de ${loja.parceiro.nome}.`; }
 /** Código digitado vale mais que o do link. */

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261230-1">
+  <link rel="stylesheet" href="css/styles.css?v=20261230-2">
 </head>
 <body>
 
@@ -396,7 +396,7 @@
         </div>
         <div id="modalFilamentChoice" class="choice-panel" style="display:none;"><div class="choice-title">Escolha a cor <small>Filamentos disponíveis</small></div><div id="modalFilamentOptions" class="color-options" role="group" aria-label="Cores de impressão"></div></div>
         <div id="modalSizeChoice" class="variant-section" style="display:none;"><b>Tamanho</b><div id="modalSizeOptions" class="option-grid"></div></div>
-        <div id="modalPackagingPick" class="variant-section" style="display:none;"><b>Embalagem</b><div class="variant-chips"><button type="button" class="variant-chip selected" data-packaging="normal" aria-pressed="true">Normal · incluída</button><button type="button" class="variant-chip" data-packaging="gift" aria-pressed="false">Para presente</button></div></div>
+        <div id="modalPackagingPick" class="variant-section" style="display:none;"><b>Embalagem</b><div class="variant-chips" id="modalPackagingOptions"></div></div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
           <div class="product-price" id="modalPrice" style="font-size:1.5rem;"></div>
         </div>
@@ -411,7 +411,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="js/products.js?v=20261226-1"></script>
-  <script src="js/app.js?v=20261230-1"></script>
+  <script src="js/app.js?v=20261230-2"></script>
   <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
 </body>
 </html>

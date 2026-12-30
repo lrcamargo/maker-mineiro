@@ -145,7 +145,7 @@ function cardHTML(p) {
   const sizeOptions = p.sizeOptions || [];
   const config = p.productConfiguration || {};
   const computedPrices = Object.values(config.prices || {}).map(Number).filter(v => Number.isFinite(v) && v > 0);
-  const hasChoices = !!config.enabled || !!config.giftEnabled || sizeOptions.length || (p.filamentOptions || []).length;
+  const hasChoices = !!config.enabled || !!Object.keys(p.embalagens || {}).length || sizeOptions.length || (p.filamentOptions || []).length;
   const cardPrice = config.enabled ? (computedPrices.length ? Math.min(...computedPrices) : Number(p.price)) : (sizeOptions.length ? Math.min(...sizeOptions.map(o => Number(o.price))) : Number(p.price));
   const variesPrice = config.enabled ? computedPrices.length > 1 : sizeOptions.length > 1;
   const main = canBuy(p)
@@ -256,7 +256,7 @@ function openProduct(id) {
   if (p.link) { location.href = p.link; return; }
   const modal = $('#productModal');
   $('#modalCart').style.display = canBuy(p) ? '' : 'none';
-  $('#modalImg').innerHTML = p.image ? `<img src="${p.image}" alt="${safeText(p.name)}">` : `<div class="placeholder">sem foto · sob encomenda</div>`;
+  $('#modalImg').innerHTML = p.image ? `<img src="${safeText(p.image)}" alt="${safeText(p.name)}">` : `<div class="placeholder">sem foto · sob encomenda</div>`;
   $('#modalTitle').textContent = p.name;
   $('#modalCat').textContent = categoryLabel(p.category) + ' · ' + (p.type === 'custom' ? 'Personalizado' : p.type === 'stock' ? 'Em estoque' : 'Sob encomenda');
   $('#modalDesc').textContent = p.description;
@@ -268,13 +268,17 @@ function openProduct(id) {
 
   const conf = p.productConfiguration || {};
   const giftPick = $('#modalPackagingPick');
-  giftPick.style.display = conf.giftEnabled ? 'block' : 'none';
-  const paintGift = (isGift) => {
-    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
-      const active = (btn.dataset.packaging === 'gift') === isGift;
-      btn.classList.toggle('selected', active);
-      btn.setAttribute('aria-pressed', String(active));
-    });
+  // embalagens de presente do tamanho escolhido; a comum já está no preço
+  let packId = '';
+  const packsFor = (size) => (p.embalagens || {})[size || 'Único'] || [];
+  const packOf = (size) => packsFor(size).find(e => e.id === packId) || null;
+  const paintPacks = (size, onChange) => {
+    const list = packsFor(size);
+    if (!packOf(size)) packId = '';
+    giftPick.style.display = list.length ? 'block' : 'none';
+    $('#modalPackagingOptions').innerHTML = [{ id: '', nome: 'Comum · incluída' }, ...list].map(e =>
+      `<button type="button" class="variant-chip ${e.id === packId ? 'selected' : ''}" data-packaging="${safeText(e.id)}" aria-pressed="${e.id === packId}">${safeText(e.nome)}${e.id ? ` · + ${fmt(e.valor)}` : ''}</button>`).join('');
+    giftPick.querySelectorAll('[data-packaging]').forEach(btn => { btn.onclick = () => { packId = btn.dataset.packaging; onChange(); }; });
   };
 
   if (conf.enabled) {
@@ -285,7 +289,7 @@ function openProduct(id) {
     const sizes = conf.sizes?.length ? conf.sizes : ['Único'];
     const combos = conf.combos?.length ? conf.combos : [];
     const mode = conf.mode === 'choices' ? 'choices' : conf.mode === 'color' ? 'color' : 'fixed';
-    let modelIndex = 0, sizeIndex = 0, comboIndex = 0, isGift = false;
+    let modelIndex = 0, sizeIndex = 0, comboIndex = 0;
 
     const modelWrap = $('#modalModelOptions');
     const modelPick = $('#modalModelPick');
@@ -322,7 +326,7 @@ function openProduct(id) {
     function renderAdvanced() {
       const src = models[modelIndex]?.image || p.image;
       $('#modalImg').innerHTML = src
-        ? `<img src="${src}" alt="${safeText(models[modelIndex]?.name || p.name)}">`
+        ? `<img src="${safeText(src)}" alt="${safeText(models[modelIndex]?.name || p.name)}">`
         : `<div class="placeholder">sem foto · sob encomenda</div>`;
 
       modelWrap.innerHTML = models.map((m, i) => `<button type="button" class="variant-chip ${i === modelIndex ? 'selected' : ''}" data-model-index="${i}" aria-pressed="${i === modelIndex}">${safeText(m.name)}</button>`).join('');
@@ -363,19 +367,17 @@ function openProduct(id) {
           : '';
       }
 
-      paintGift(isGift);
+      paintPacks(sizes[sizeIndex], renderAdvanced);
+      const pack = packOf(sizes[sizeIndex]);
 
       const base = basePrice(modelIndex, sizeIndex, comboIndex);
       if (base === null) {
         $('#modalPrice').textContent = 'Preço sob consulta';
-        $('#modalPriceHint').textContent = 'Esta configuração ainda não tem uma receita completa no painel.';
+        $('#modalPriceHint').textContent = 'Consulte o valor pelo WhatsApp.';
         $('#modalCart').disabled = true;
       } else {
-        const total = base + (isGift ? Number(conf.giftExtra || 0) : 0);
-        $('#modalPrice').textContent = fmt(total);
-        $('#modalPriceHint').textContent = conf.giftEnabled && isGift
-          ? `Inclui ${fmt(Number(conf.giftExtra || 0))} pela embalagem de presente.`
-          : 'Valor calculado com os filamentos e as regras atuais de precificação.';
+        $('#modalPrice').textContent = fmt(base + (pack ? pack.valor : 0));
+        $('#modalPriceHint').textContent = pack ? `Inclui ${fmt(pack.valor)} da embalagem ${pack.nome}.` : 'Embalagem comum incluída.';
         $('#modalCart').disabled = false;
       }
     }
@@ -383,26 +385,20 @@ function openProduct(id) {
     function chosenOptions() {
       const model = models[modelIndex], size = sizes[sizeIndex], combo = combos[comboIndex] || null;
       const base = basePrice(modelIndex, sizeIndex, comboIndex);
-      const price = base === null ? null : base + (isGift ? Number(conf.giftExtra || 0) : 0);
+      const pack = packOf(size);
+      const price = base === null ? null : base + (pack ? pack.valor : 0);
       const parts = [];
       if (models.length > 1 || model.name !== 'Modelo principal') parts.push(`Modelo: ${model.name}`);
       if (size !== 'Único') parts.push(`Tamanho: ${size}`);
       if (combo?.label) parts.push(mode === 'color' ? `Cor: ${combo.label}` : `Filamentos: ${combo.label}`);
-      if (isGift) parts.push('Embalagem para presente');
-      return { model, size, combo, isGift, price, variant: parts.join(' · ') };
+      return { model, size, combo, pack, price, variant: parts.join(' · ') };
     }
 
-    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
-      btn.onclick = () => {
-        isGift = btn.dataset.packaging === 'gift';
-        renderAdvanced();
-      };
-    });
     $('#modalWhats').onclick = () => whatsProduct(p, chosenOptions());
     $('#modalCart').onclick = () => {
       const pick = chosenOptions();
       if (pick.price === null) return;
-      addToCart(p.id, { variant: pick.variant, image: pick.model.image, opcoes: { modelo: pick.model.id, tamanho: pick.size, combo: pick.combo?.id || '', presente: pick.isGift ? '1' : '' } });
+      addToCart(p.id, { variant: pick.variant, image: pick.model.image, embalagem: pick.pack?.id, opcoes: { modelo: pick.model.id, tamanho: pick.size, combo: pick.combo?.id || '' } });
       closeModal();
     };
     renderAdvanced();
@@ -413,7 +409,7 @@ function openProduct(id) {
     const sizes = p.sizeOptions || [];
     let selectedFilamentIndex = opts.length ? 0 : -1;
     let sizeIndex = 0;
-    let isGift = false;
+    $('#modalPriceHint').textContent = '';
 
     $('#modalFilamentChoice').style.display = opts.length ? 'block' : 'none';
     const filamentChoices = $('#modalFilamentOptions');
@@ -450,27 +446,19 @@ function openProduct(id) {
       const parts = [];
       if (size) parts.push(`Tamanho: ${size.size}`);
       if (filament) parts.push(`Filamento: ${filament.color} · ${filament.material}`);
-      if (isGift) parts.push('Embalagem para presente');
-      const base = size ? Number(size.price) : Number(p.price);
-      return { filament, size, isGift, price: base + (isGift ? Number(conf.giftExtra || 0) : 0), variant: parts.join(' · ') };
+      const base = size ? Number(size.price) : Number(p.price), pack = packOf(size?.size);
+      return { filament, size, pack, price: base + (pack ? pack.valor : 0), variant: parts.join(' · ') };
     };
     function updateLegacyPrice() {
+      paintPacks(selectedSize()?.size, updateLegacyPrice);
       const pick = legacyChoice();
       $('#modalPrice').textContent = (p.priceLabel ? p.priceLabel + ' ' : '') + fmt(pick.price);
     }
-    giftPick.querySelectorAll('[data-packaging]').forEach(btn => {
-      btn.onclick = () => {
-        isGift = btn.dataset.packaging === 'gift';
-        paintGift(isGift);
-        updateLegacyPrice();
-      };
-    });
-    paintGift(false);
     updateLegacyPrice();
     $('#modalWhats').onclick = () => whatsProduct(p, legacyChoice());
     $('#modalCart').onclick = () => {
       const pick = legacyChoice();
-      addToCart(p.id, { variant: pick.variant, opcoes: { tamanho: pick.size?.size || '', cor: pick.filament?.color || '', material: pick.filament?.material || '', presente: pick.isGift ? '1' : '' } });
+      addToCart(p.id, { variant: pick.variant, embalagem: pick.pack?.id, opcoes: { tamanho: pick.size?.size || '', cor: pick.filament?.color || '', material: pick.filament?.material || '' } });
       closeModal();
     };
   }
@@ -505,12 +493,12 @@ window.closeModal = closeModal;
 function addToCart(id, pick = null) {
   const p = PRODUCTS.find(x => x.id === id);
   if (!p || !canBuy(p)) return;
-  const hasChoices = !!p.productConfiguration?.enabled || !!p.productConfiguration?.giftEnabled || (p.filamentOptions || []).length || (p.sizeOptions || []).length;
+  const hasChoices = !!p.productConfiguration?.enabled || !!Object.keys(p.embalagens || {}).length || (p.filamentOptions || []).length || (p.sizeOptions || []).length;
   if (hasChoices && !pick) return openProduct(id);
   const opcoes = pick?.opcoes || {}, cart = loadCart();
-  const same = cart.find(i => i.catalogo === id && JSON.stringify(i.opcoes) === JSON.stringify(opcoes));
+  const same = cart.find(i => i.catalogo === id && JSON.stringify(i.opcoes) === JSON.stringify(opcoes) && (i.embalagem || '') === (pick?.embalagem || ''));
   if (same) same.qtd = Math.min(99, same.qtd + 1);
-  else cart.push({ uid: Math.random().toString(36).slice(2, 10), catalogo: id, opcoes, nome: p.name, variante: pick?.variant || '', img: pick?.image || p.image || '', qtd: 1 });
+  else cart.push({ uid: Math.random().toString(36).slice(2, 10), catalogo: id, opcoes, embalagem: pick?.embalagem, nome: p.name, variante: pick?.variant || '', img: pick?.image || p.image || '', qtd: 1 });
   store.set(CART_KEY, JSON.stringify(cart));
   updateCartUI();
   toast(loadCart().length ? 'No carrinho: ' + p.name : 'Este navegador não guardou o carrinho. Fale com a gente pelo WhatsApp.');
@@ -526,7 +514,8 @@ function updateCartUI() {
 function whatsProduct(p, choices = {}) {
   const filament = choices.filament;
   const size = choices.size;
-  const details = choices.variant || [size ? `tamanho ${size.size}` : '', filament ? `cor ${filament.color} (${filament.material})` : ''].filter(Boolean).join(', ');
+  const pack = choices.pack ? `embalagem ${choices.pack.nome}` : '';
+  const details = [choices.variant, pack].filter(Boolean).join(' · ') || [size ? `tamanho ${size.size}` : '', filament ? `cor ${filament.color} (${filament.material})` : ''].filter(Boolean).join(', ');
   const price = Object.prototype.hasOwnProperty.call(choices, 'price') ? choices.price : (size ? Number(size.price) : Number(p.price));
   const priceText = price === null || !Number.isFinite(Number(price)) ? 'a confirmar' : fmt(price);
   const msg = encodeURIComponent(`Olá! Tenho interesse no produto: ${p.name} (${priceText}).${details ? ` Opções: ${details}.` : ''} Poderia me dar mais informações?`);

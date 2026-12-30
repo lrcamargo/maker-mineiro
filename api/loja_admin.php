@@ -27,13 +27,15 @@ function la_painel(): array
     foreach (db()->query('SELECT id, order_id, nome, bytes, versao, usos, criado_em FROM loja_arquivos ORDER BY id')->fetchAll() as $f) {
         $arq[(int)$f['order_id']][] = ['id' => (int)$f['id'], 'nome' => $f['nome'], 'bytes' => (int)$f['bytes'], 'versao' => $f['versao'], 'usos' => json_decode((string)$f['usos'], true) ?: [], 'criado' => $f['criado_em']];
     }
-    $ped = db()->query('SELECT o.*, l.*, p.nome AS parceiro_nome, p.codigo AS parceiro_codigo FROM loja_pedidos l JOIN orders o ON o.id = l.order_id LEFT JOIN loja_parceiros p ON p.id = l.parceiro_id ORDER BY o.id DESC LIMIT 1000')->fetchAll();
+    $ped = db()->query('SELECT o.*, l.*, p.nome AS parceiro_nome, p.codigo AS parceiro_codigo FROM orders o LEFT JOIN loja_pedidos l ON l.order_id = o.id LEFT JOIN loja_parceiros p ON p.id = l.parceiro_id ORDER BY o.id DESC LIMIT 1000')->fetchAll();
+    $prod = [];
+    foreach (db()->query('SELECT id, name, product_configuration FROM products')->fetchAll() as $x) $prod[$x['id']] = ['nome' => mm_lower(trim((string)$x['name'])), 'conf' => json_decode((string)$x['product_configuration'], true) ?: []];
     $pedidos = array_map(fn($r) => [
-        'id' => (int)$r['order_id'], 'codigo' => $r['code'], 'criado' => $r['criado_em'], 'cliente' => $r['customer'], 'telefone' => $r['phone'], 'email' => $r['email'],
+        'id' => (int)$r['id'], 'manual' => $r['token'] === null, 'canal' => $r['channel'], 'codigo' => $r['code'] ?: 'PED-' . str_pad((string)$r['id'], 3, '0', STR_PAD_LEFT), 'criado' => $r['criado_em'] ?? $r['date'], 'cliente' => $r['customer'], 'telefone' => $r['phone'], 'email' => (string)$r['email'],
         'entrega' => $r['entrega'], 'endereco' => $r['endereco'], 'observacao' => $r['notes'], 'status' => $r['status'], 'pago' => (bool)$r['paid'], 'meio' => $r['payment'], 'pagoEm' => $r['pago_em'], 'avisadoEm' => $r['avisado_em'],
-        'total' => (float)$r['total'], 'subtotal' => (float)$r['subtotal'], 'desconto' => round((float)$r['subtotal'] + (float)$r['shipping'] - (float)$r['total'], 2), 'frete' => (float)$r['shipping'], 'cupom' => $r['cupom'], 'prazo' => $r['prazo'],
+        'total' => (float)$r['total'], 'subtotal' => (float)($r['subtotal'] ?? $r['total'] + $r['discount'] - $r['shipping']), 'desconto' => $r['token'] === null ? (float)$r['discount'] : round((float)$r['subtotal'] + (float)$r['shipping'] - (float)$r['total'], 2), 'frete' => (float)$r['shipping'], 'cupom' => (string)$r['cupom'], 'prazo' => $r['prazo'],
         'parceiro' => $r['parceiro_id'] ? ['id' => (int)$r['parceiro_id'], 'nome' => $r['parceiro_nome'], 'codigo' => $r['parceiro_codigo'], 'pct' => (float)$r['comissao_pct'], 'comissao' => (float)$r['comissao'], 'pagaEm' => $r['comissao_paga_em']] : null,
-        'itens' => json_decode((string)$r['itens'], true) ?: [], 'baixaEm' => $r['baixa_em'], 'anonimo' => (bool)$r['anonimo_em'], 'arquivos' => $arq[(int)$r['order_id']] ?? [], 'token' => $r['token'],
+        'itens' => la_itens($r, $prod), 'baixaEm' => $r['baixa_em'], 'anonimo' => (bool)$r['anonimo_em'], 'arquivos' => $arq[(int)$r['order_id']] ?? [], 'token' => $r['token'],
     ], $ped);
     $parc = array_map(fn($p) => ['id' => (int)$p['id'], 'codigo' => $p['codigo'], 'nome' => $p['nome'], 'contato' => $p['contato'], 'pct' => $p['comissao_pct'] === null ? null : (float)$p['comissao_pct'], 'retirada' => (bool)$p['retirada'], 'ativo' => (bool)$p['ativo'],
         'link' => loja_url('volta-as-aulas/?parceiro=' . $p['codigo']), 'relatorio' => loja_url('volta-as-aulas/parceiro.html#' . $p['chave'])], db()->query('SELECT * FROM loja_parceiros ORDER BY nome')->fetchAll());
@@ -48,9 +50,26 @@ function la_painel(): array
         'servicos' => ['mercadoPago' => loja_mp_token() !== '', 'segredoAviso' => defined('MP_WEBHOOK_SECRET') && constant('MP_WEBHOOK_SECRET') !== '', 'siteUrl' => defined('SITE_URL') && constant('SITE_URL') !== '', 'urlAviso' => loja_url('api/loja.php?action=mp_aviso'), 'pasta' => (is_dir(loja_pasta()) || @mkdir(loja_pasta(), 0750, true)) && is_writable(loja_pasta())]];
 }
 
+/** Itens de um pedido, da loja ou anotado à mão, com o nome do arquivo de impressão guardado no produto. */
+function la_itens(array $r, array $prod): array
+{
+    if ($r['token'] === null) {
+        $l = array_map(fn($i) => ['catalogo' => 'manual', 'nome' => (string)($i['name'] ?? ''), 'opcoes' => '', 'qtd' => (int)($i['qty'] ?? 1), 'unitario' => (float)($i['price'] ?? 0)], json_decode((string)$r['items'], true) ?: []);
+    } else {
+        $l = json_decode((string)$r['itens'], true) ?: [];
+    }
+    return array_map(function ($i) use ($prod) {
+        if (empty($i['catalogo'])) return $i;
+        $c = $prod[$i['catalogo']]['conf'] ?? null;
+        if ($i['catalogo'] === 'manual') foreach ($prod as $p) if ($p['nome'] === mm_lower(trim($i['nome']))) $c = $p['conf'];
+        $f = trim((string)($c['files'][$i['grupo'] ?? ''] ?? '')) ?: trim((string)($c['arquivo'] ?? ''));
+        return $f === '' ? $i : $i + ['arquivo' => $f];
+    }, $l);
+}
+
 function la_pedido(int $id): array
 {
-    $st = db()->prepare('SELECT o.*, l.* FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE o.id = :id');
+    $st = db()->prepare('SELECT o.*, l.*, o.id AS order_id FROM orders o LEFT JOIN loja_pedidos l ON l.order_id = o.id WHERE o.id = :id');
     $st->execute([':id' => $id]);
     return $st->fetch() ?: throw new LojaErro('Pedido não encontrado.');
 }
@@ -95,6 +114,8 @@ function la_ajustes_salvar(array $novo): void
     }
     $ids = array_keys(loja_refs());
     $idsKit = array_map(fn($k) => 'kit:' . mm_category_slug((string)($k['id'] ?? '')), (array)($n['kits'] ?? loja_ajustes()['kits']));
+    if (isset($n['embalagens'])) $n['embalagens'] = loja_embalagens_limpar((array)$n['embalagens']);
+    if (isset($n['embalagemTam'])) $n['embalagemTam'] = array_filter(array_intersect_key((array)$n['embalagemTam'], array_flip(array_merge($ids, $idsKit))), fn($t) => in_array($t, MM_TAMANHOS_EMB, true));
     if (isset($n['desligados'])) $n['desligados'] = array_values(array_intersect(array_merge($ids, $idsKit), (array)$n['desligados']));
     $texto = fn($x, int $m) => mb_substr(trim(is_scalar($x ?? '') ? (string)($x ?? '') : ''), 0, $m);
     foreach (['comArgola', 'soOrcamento'] as $k) if (isset($n[$k])) $n[$k] = array_values(array_unique(array_map(fn($x) => $texto($x, 40), (array)$n[$k])));
@@ -193,9 +214,15 @@ try {
             }
             mm_json(la_painel());
 
+        case 'excluir':
+            $p = la_pedido((int)($in['id'] ?? 0));
+            loja_apagar((int)$p['order_id']);
+            db()->prepare('DELETE FROM orders WHERE id = :id')->execute([':id' => $p['order_id']]);
+            mm_json(la_painel() + ['aviso' => 'Pedido excluído.']);
+
         case 'conferir_mp':
             $p = la_pedido((int)($in['id'] ?? 0));
-            if ($p['mp_id'] === '') throw new LojaErro('Este pedido não foi aberto no Mercado Pago.');
+            if (empty($p['mp_id'])) throw new LojaErro('Este pedido não foi aberto no Mercado Pago.');
             $ok = loja_mp_conferir($p['mp_id']);
             mm_json(la_painel() + ['aviso' => $ok ? 'Pagamento confirmado pelo Mercado Pago.' : 'O Mercado Pago ainda não confirmou este pagamento.']);
 
@@ -228,6 +255,7 @@ try {
             $ids = isset($in['id']) ? [(int)$in['id']] : array_column(db()->query("SELECT o.id FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.anonimo_em IS NULL AND o.status IN ('entregue','cancelado') AND l.criado_em < NOW() - INTERVAL 90 DAY")->fetchAll(), 'id');
             foreach ($ids as $id) {
                 $p = la_pedido((int)$id);
+                if ($p['token'] === null) throw new LojaErro('Este pedido foi anotado à mão. Edite ou exclua o pedido.');
                 if (!in_array($p['status'], ['entregue', 'cancelado'], true)) throw new LojaErro('Só dá para apagar dados de pedidos entregues ou cancelados.');
                 $limpar = function (array $x): array { if (isset($x['cfg'])) { $x['cfg']['nome'] = 'apagado'; unset($x['cfg']['turma'], $x['cfg']['nfcTelefone'], $x['cfg']['nfcContatos']); } return $x; };
                 $it = array_map(function ($i) use ($limpar) { if (isset($i['pecas'])) $i['pecas'] = array_map($limpar, $i['pecas']); return $limpar($i); }, json_decode((string)$p['itens'], true) ?: []);

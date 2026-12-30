@@ -79,6 +79,14 @@ function mm_loja(string $o_que, int $id, bool $pago = false): void
     else loja_desfazer_pago($id);
 }
 
+function mm_loja_custos(): array
+{
+    require_once __DIR__ . '/loja_nucleo.php';
+    loja_preparar();
+    $a = loja_ajustes(true);
+    return ['argola' => (float)$a['precos']['argolaPreco'], 'comArgola' => $a['comArgola'], 'embalagens' => $a['embalagens']];
+}
+
 function body(): array
 {
     $raw = file_get_contents('php://input');
@@ -390,6 +398,7 @@ switch ($action) {
             'testimonials' => mm_setting_get('testimonials', []),
             'testimonialsEnabled' => (bool)mm_setting_get('testimonials_enabled', false),
             'stats'    => mm_stats(),
+            'loja'     => mm_loja_custos(),
         ]);
         break;
 
@@ -889,6 +898,23 @@ switch ($action) {
         break;
 
     // ----------------------------- configurações --------------------------
+    // argola e embalagens valem para o site todo e ficam nos ajustes da loja
+    case 'loja_custos':
+        if ($method !== 'POST') mm_fail('Use POST.', 405);
+        $in = body();
+        mm_loja_custos();
+        $s = (array)mm_setting_get('loja', []);
+        try {
+            if (isset($in['argola'])) {
+                if (!is_numeric($in['argola']) || $in['argola'] < 0 || $in['argola'] > 1000) throw new LojaErro('Confira o valor da argola.');
+                $s['precos']['argolaPreco'] = round((float)$in['argola'], 2);
+            }
+            if (isset($in['embalagens'])) $s['embalagens'] = loja_embalagens_limpar((array)$in['embalagens']);
+        } catch (LojaErro $e) { mm_fail($e->getMessage(), 422); }
+        mm_setting('loja', $s);
+        mm_json(['ok' => true, 'loja' => mm_loja_custos()]);
+        break;
+
     case 'settings_save':
         if ($method !== 'POST') mm_fail('Use POST.', 405);
         $in = body();

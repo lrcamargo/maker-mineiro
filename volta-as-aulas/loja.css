@@ -185,3 +185,8 @@
 
 .lj-abre{padding-bottom:0}.lj-abre+.lj-secao{padding-top:24px}.lj-sub{margin-top:44px}
 .lj-kits-grade{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+
+.lj-emb label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px;font-size:.92rem;font-weight:400;letter-spacing:0;text-transform:none;color:var(--ink)}
+.lj-emb select{min-height:44px;max-width:100%;padding:8px 10px;font:inherit;border:1.5px solid var(--ink);border-radius:6px;background:var(--white-warm);color:var(--ink)}
+.lj-zap{margin:0 0 20px}
+.lj-zap .lj-nota{margin:8px 0 0}

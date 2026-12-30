@@ -6,7 +6,7 @@
     "corExtra": 1, "gramaExtra": 0.25,
     "purgaG": 0.2, "segTroca": 35, "segFixo": 175, "segPorGrama": 120, "pecasPorMesa": 6, "perdaPct": 10,
     "watts": 120, "tarifa": 0.95, "desgasteHora": 0.4, "maoDeObraHora": 40,
-    "argola": 0.35, "argolaPreco": 1, "nfc": 1.8, "embalagem": 0.5,
+    "argolaPreco": 1, "nfc": 1.8, "embalagem": 0.5,
     "taxaPagamentoPct": 5, "impostoPct": 4, "comissaoPct": 15, "margemPct": 30
   },
   "atacado": [{ "produto": "tag-lapis", "min": 10, "desconto": 40 }],
@@ -20,6 +20,8 @@
     "PETG": [["Rosa", "#E58BB0"], ["Azul", "#2B62A8"], ["Ciano", "#22A8C4"], ["Branco", "#F4F1EA"]],
     "PLA": [["Amarelo", "#EDBE2B"], ["Azul", "#2B62A8"], ["Verde", "#2F8A57"], ["Vermelho", "#C2322A"], ["Marrom", "#6B4A2F"], ["Branco", "#F4F1EA"]]
   },
+  "embalagens": [],
+  "embalagemTam": {},
   "estoqueMinimoG": 50,
   "desligados": ["mochilinha-nfc"],
   "comArgola": [],

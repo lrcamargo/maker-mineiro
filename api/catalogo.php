@@ -32,17 +32,24 @@ function mm_catalogo_publico(): array
         )->fetchAll();
     }
 
-    $rollsById = [];
+    $rollsById = $porCor = [];
     if (mm_table_exists('filaments')) {
         $hasHex = mm_column_exists('filaments', 'color_hex');
         $hexCol = $hasHex ? 'color_hex' : "'' AS color_hex";
-        foreach (db()->query("SELECT id, material, color, brand, weight_total_g, weight_used_g, price_total, $hexCol FROM filaments WHERE weight_total_g > weight_used_g") as $roll) {
+        foreach (db()->query("SELECT id, material, color, brand, weight_total_g, weight_used_g, price_total, $hexCol FROM filaments ORDER BY (weight_total_g > weight_used_g) DESC, id DESC") as $roll) {
+            $k = mb_strtolower(trim($roll['material'] . '|' . $roll['color']));
+            if ((float)$roll['weight_total_g'] <= (float)$roll['weight_used_g']) {
+                // rolo acabou: o produto segue com outro rolo do mesmo material e cor
+                if (isset($porCor[$k])) $rollsById[(int)$roll['id']] = $porCor[$k];
+                continue;
+            }
             $rollsById[(int)$roll['id']] = [
                 'id' => (int)$roll['id'], 'material' => $roll['material'], 'color' => $roll['color'],
                 'colorHex' => (string)($roll['color_hex'] ?? ''),
                 'brand' => $roll['brand'], 'weightLeftG' => round((float)$roll['weight_total_g'] - (float)$roll['weight_used_g'], 1),
                 'pricePerKg' => mm_price_per_kg((float)$roll['price_total'], (float)$roll['weight_total_g']),
             ];
+            $porCor[$k] ??= $rollsById[(int)$roll['id']];
         }
     }
 
@@ -53,28 +60,15 @@ function mm_catalogo_publico(): array
     ], is_array($settings['costs'] ?? null) ? $settings['costs'] : []);
 
     return array_map(function ($r) use ($rollsById, $costs, $a) {
-        $argola = mm_e_chaveiro($a, (string)$r['id'], (string)$r['name']) ? (float)$a['precos']['argolaPreco'] : 0.0;
         $conf = json_decode((string)($r['product_configuration'] ?? '[]'), true) ?: [];
+        $argola = mm_argola($a, $conf, (string)$r['id'], (string)$r['name']);
         $recipes = is_array($conf['recipes'] ?? null) ? $conf['recipes'] : [];
         $prices = [];
         foreach ($recipes as $key => $recipe) {
-            $materialCost = 0.0;
-            $gramsByFilament = $recipe['grams'] ?? [];
-            $recipeValid = is_array($gramsByFilament) && count($gramsByFilament) > 0;
-            foreach ($gramsByFilament as $filamentId => $grams) {
-                $roll = $rollsById[(int)$filamentId] ?? null;
-                if (!$roll || (float)$grams <= 0) { $recipeValid = false; break; }
-                $materialCost += (float)$grams / 1000 * (float)$roll['pricePerKg'];
-            }
-            if (!$recipeValid) continue;
-            $hours = max(0, (float)($recipe['hours'] ?? 0));
-            $laborMinutes = max(0, (float)($recipe['laborMinutes'] ?? 0));
-            $energyCost = ((float)$costs['watts'] / 1000) * (float)$costs['tariff'] * $hours;
-            $wearCost = (float)$costs['dep'] * $hours;
-            $failureCost = ($materialCost + $energyCost + $wearCost) * ((float)$costs['fail'] / 100);
-            $laborCost = ($laborMinutes / 60) * (float)$costs['labor'];
-            $unitCost = $materialCost + $energyCost + $wearCost + $failureCost + $laborCost + (float)$costs['pack'];
-            $prices[(string)$key] = round($unitCost * max(1, (float)$costs['mult']) + $argola, 2);
+            $tam = explode('::', (string)$key)[1] ?? 'Único';
+            $emb = mm_embalagem_normal($a, mm_tamanho_embalagem($conf, $tam));
+            $preco = mm_preco_receita((array)$recipe, $rollsById, $costs, $emb ? (float)$emb['valor'] : (float)$costs['pack']);
+            if ($preco !== null) $prices[(string)$key] = round($preco + $argola, 2);
         }
         $comboOut = [];
         foreach (($conf['combos'] ?? []) as $combo) {
@@ -95,8 +89,6 @@ function mm_catalogo_publico(): array
             'models' => array_map(fn($m) => ['id' => $m['id'] ?? '', 'name' => $m['name'] ?? '', 'image' => $m['image'] ?? ''], $conf['models'] ?? []),
             'sizes' => array_values($conf['sizes'] ?? []),
             'combos' => $comboOut,
-            'giftEnabled' => !empty($conf['giftEnabled']),
-            'giftExtra' => max(0, (float)($conf['giftExtra'] ?? 0)),
             'prices' => $prices,
         ];
         return [
@@ -116,6 +108,7 @@ function mm_catalogo_publico(): array
             'stockMin'    => (int)($r['stock_min'] ?? 0),
             'sizeOptions' => array_map(fn($o) => ['size' => (string)($o['size'] ?? ''), 'price' => round((float)($o['price'] ?? 0) + ((float)($o['price'] ?? 0) > 0 ? $argola : 0), 2)] + (array)$o, json_decode((string)($r['size_options'] ?? '[]'), true) ?: []),
             'productConfiguration' => $publicConf,
+            'embalagens'  => mm_presentes_do_produto($a, $conf, $publicConf, json_decode((string)($r['size_options'] ?? '[]'), true) ?: []),
             'filamentOptions' => array_values(array_reduce(
                 json_decode((string)($r['filament_options'] ?? '[]'), true) ?: [],
                 function ($out, $id) use ($rollsById) {
@@ -177,11 +170,90 @@ function mm_catalogo_item(array $produtos, array $in): array
             $partes[] = $f['color'] . ' ' . $f['material'];
         }
     }
-    if ($v('presente') === '1' && $c['giftEnabled']) { $preco += $c['giftExtra']; $partes[] = 'para presente'; }
-    return ['catalogo' => $p['id'], 'nome' => $p['name'], 'opcoes' => implode(', ', $partes), 'unitario' => round((float)$preco, 2)];
+    $tamanho = $v('tamanho') !== '' ? $v('tamanho') : 'Único';
+    return ['catalogo' => $p['id'], 'nome' => $p['name'], 'opcoes' => implode(', ', $partes), 'unitario' => round((float)$preco, 2), 'grupo' => ($c['enabled'] ? $m['id'] : '') . '::' . $tamanho, 'embalagens' => $p['embalagens'][$tamanho] ?? []];
 }
 
 function mm_e_chaveiro(array $a, string $id, string $nome): bool
 {
     return in_array($id, $a['comArgola'], true) || str_contains(mm_category_slug($nome), 'chaveiro');
+}
+
+/** Valor da argola: o próprio do produto, nenhum, ou o padrão para chaveiros. */
+function mm_argola(array $a, array $conf, string $id, string $nome): float
+{
+    $x = (array)($conf['argola'] ?? []);
+    if (($x['modo'] ?? '') === 'sem') return 0.0;
+    if (($x['modo'] ?? '') === 'valor') return round(max(0, (float)($x['valor'] ?? 0)), 2);
+    return mm_e_chaveiro($a, $id, $nome) ? (float)$a['precos']['argolaPreco'] : 0.0;
+}
+
+/**
+ * Preço de uma receita de impressão, sem a argola; null se faltar dado.
+ * Gramas e horas são da mesa inteira; `pieces` diz quantas peças saem dela.
+ * A mesma conta está em admin/admin.js (recipeBreakdown).
+ */
+function mm_preco_receita(array $rec, array $rolos, array $custos, float $embalagem): ?float
+{
+    $n = max(1, (int)($rec['pieces'] ?? 1));
+    $gramas = $rec['grams'] ?? [];
+    $h = max(0, (float)($rec['hours'] ?? 0)) / $n;
+    if (!is_array($gramas) || !$gramas || $h <= 0) return null;
+    $mat = 0.0;
+    foreach ($gramas as $id => $g) {
+        $rolo = $rolos[(int)$id] ?? null;
+        if (!$rolo || (float)$g <= 0) return null;
+        $mat += (float)$g / $n / 1000 * (float)$rolo['pricePerKg'];
+    }
+    $maquina = ((float)$custos['watts'] / 1000 * (float)$custos['tariff'] + (float)$custos['dep']) * $h;
+    $custo = ($mat + $maquina) * (1 + (float)$custos['fail'] / 100) + max(0, (float)($rec['laborMinutes'] ?? 0)) / 60 * (float)$custos['labor'] + max(0, (float)($rec['extra'] ?? 0)) + $embalagem;
+    return ceil($custo * max(1, (float)$custos['mult']) * 2 - 1e-6) / 2; // sobe para os próximos R$ 0,50
+}
+
+// ---------------------------------------------------------------- embalagens
+const MM_TAMANHOS_EMB = ['P', 'M', 'G'];
+
+function mm_tamanho_embalagem(array $conf, string $tamanho): string
+{
+    $t = $conf['embTam'][$tamanho] ?? '';
+    return in_array($t, MM_TAMANHOS_EMB, true) ? $t : (['Médio' => 'M', 'Grande' => 'G'][$tamanho] ?? 'P');
+}
+
+/** Embalagens ativas do tamanho pedido; se não houver, as do próximo tamanho maior. */
+function mm_embalagens(array $a, string $tam, bool $presente): array
+{
+    $de = array_search($tam, MM_TAMANHOS_EMB, true);
+    foreach (array_slice(MM_TAMANHOS_EMB, (int)$de) as $t) {
+        $l = array_values(array_filter($a['embalagens'], fn($e) => !empty($e['ativa']) && $e['tamanho'] === $t && !empty($e['presente']) === $presente));
+        if ($l) return $l;
+    }
+    return [];
+}
+
+/** A embalagem comum entra no custo; havendo mais de uma, vale a mais barata. */
+function mm_embalagem_normal(array $a, string $tam): ?array
+{
+    $l = mm_embalagens($a, $tam, false);
+    usort($l, fn($x, $y) => $x['valor'] <=> $y['valor']);
+    return $l[0] ?? null;
+}
+
+/** O que o cliente pode escolher no lugar da embalagem comum, com o acréscimo. */
+function mm_presentes(array $a, string $tam): array
+{
+    return array_map(fn($e) => ['id' => $e['id'], 'nome' => $e['nome'], 'valor' => (float)$e['valor']], mm_embalagens($a, $tam, true));
+}
+
+function mm_presentes_do_produto(array $a, array $conf, array $pub, array $tamanhos): array
+{
+    if (!empty($conf['semPresente'])) return [];
+    $l = $pub['enabled'] ? $pub['sizes'] : array_column($tamanhos, 'size');
+    $out = [];
+    foreach ($l ?: ['Único'] as $t) {
+        $p = mm_presentes($a, mm_tamanho_embalagem($conf, (string)$t));
+        // cadastro antigo, de antes da lista de embalagens
+        if (!$a['embalagens'] && !empty($conf['giftEnabled'])) $p = [['id' => 'presente', 'nome' => 'Para presente', 'valor' => max(0, (float)($conf['giftExtra'] ?? 0))]];
+        if ($p) $out[(string)$t] = $p;
+    }
+    return $out;
 }

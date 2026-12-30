@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/styles.css?v=20261226-1">
-  <link rel="stylesheet" href="admin.css?v=20261229-1">
+  <link rel="stylesheet" href="admin.css?v=20261230-2">
 </head>
 <body class="admin-body">
 
@@ -48,7 +48,7 @@
 
       <nav class="side-nav" id="sideNav">
         <button data-view="painel" class="on">Painel</button>
-        <button data-view="pedidos">Pedidos <span class="pill zero" id="navOrders">0</span></button>
+        <button data-view="pedidos" title="Pedidos do site e anotados à mão">Pedidos <span class="pill zero" id="navOrders">0</span></button>
         <button data-view="gastos">Gastos</button>
         <button data-view="estoque">Estoque de filamento</button>
         <button data-view="estoque-produtos">Estoque de produtos</button>
@@ -56,7 +56,7 @@
         <button data-view="produtos">Produtos</button>
         <button data-view="depoimentos">Opiniões de clientes</button>
         <button data-view="ajustes">Ajustes</button>
-        <a class="side-link" href="loja.html">Loja de personalizados</a>
+        <a class="side-link" href="loja.html#vitrine">Loja: vitrine, preços e kits</a>
       </nav>
 
       <div class="side-foot">
@@ -549,6 +549,58 @@
               </label>
               <label class="fld" id="manualPriceField"><span>Preço manual (R$)</span><input type="number" id="f_price" step="0.01" min="0" placeholder="25.00"></label>
             </div>
+            <div class="stock-fieldset">
+              <strong>Opções de tamanho</strong>
+              <small class="hint">Marque só se a peça tiver tamanhos diferentes. No preço automático, cada tamanho pede os próprios dados de impressão. No manual, escreva o preço de cada um.</small>
+              <div class="size-option-editor">
+                <label class="size-option-row"><input type="checkbox" data-size="Pequeno" onchange="refreshProductRecipes()"><span>Pequeno</span><input type="number" data-size-price="Pequeno" min="0" step="0.01" placeholder="Preço (R$)"></label>
+                <label class="size-option-row"><input type="checkbox" data-size="Médio" onchange="refreshProductRecipes()"><span>Médio</span><input type="number" data-size-price="Médio" min="0" step="0.01" placeholder="Preço (R$)"></label>
+                <label class="size-option-row"><input type="checkbox" data-size="Grande" onchange="refreshProductRecipes()"><span>Grande</span><input type="number" data-size-price="Grande" min="0" step="0.01" placeholder="Preço (R$)"></label>
+              </div>
+            </div>
+
+            <div class="stock-fieldset product-config-panel">
+              <strong>Preço</strong>
+              <div class="price-mode">
+                <label class="check"><input type="radio" name="f_priceMode" id="f_useConfig" onchange="toggleProductConfig()"> Automático, pelos dados da impressão</label>
+                <label class="check"><input type="radio" name="f_priceMode" id="f_manualPrice" onchange="toggleProductConfig()"> Manual</label>
+              </div>
+              <div id="productConfigFields" style="display:none;">
+                <p class="hint">Marque os filamentos usados e copie do fatiador os gramas de cada um e o tempo. O preço sai do custo atual dos rolos e dos custos padrão de <b>Ajustes</b>, arredondado para cima de R$ 0,50 em R$ 0,50.</p>
+                <div class="config-section">
+                  <div class="config-section-head"><b>Modelos da peça</b> <small class="hint">Um basta, se a peça só tem uma versão.</small><button type="button" class="btn btn-ghost btn-sm" onclick="addProductModel()">+ Modelo</button></div>
+                  <div id="productModelEditor"></div>
+                </div>
+                <div class="row">
+                  <label class="fld"><span>Como tratar as cores/filamentos</span><select id="f_comboMode" onchange="handleComboModeChange()"><option value="fixed">Combinação fixa (cliente não escolhe)</option><option value="choices">Cliente escolhe uma combinação pronta</option><option value="color">Cliente escolhe a cor (uma cor por peça)</option></select></label>
+                </div>
+                <div class="config-section">
+                  <div class="config-section-head"><b id="comboSectionTitle">Combinações de filamento</b><button type="button" class="btn btn-ghost btn-sm" id="addProductComboButton" onclick="addProductCombo()">+ Combinação</button></div>
+                  <small class="hint" id="comboSectionHint">Impressão multicor: marque todos os rolos usados na mesma peça.</small>
+                  <div id="productComboEditor"></div>
+                </div>
+                <div class="config-section">
+                  <b>Dados da impressão</b>
+                  <small class="hint">Inclua nos gramas a purga e a torre que o fatiador mostra para cada cor. Se a mesa sai com várias peças, informe quantas.</small>
+                  <div id="productRecipeEditor"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stock-fieldset">
+              <strong>Argola e embalagem</strong>
+              <div class="row three">
+                <label class="fld"><span>Argola</span><select id="f_ringMode" onchange="syncRingField()"><option value="padrao">Padrão</option><option value="valor">Com argola, valor próprio</option><option value="sem">Sem argola</option></select></label>
+                <label class="fld"><span>Valor da argola (R$)</span><input type="number" id="f_ringValue" min="0" step="0.01" oninput="updateRecipePrices()"></label>
+                <label class="fld"><span>&nbsp;</span><small class="hint" id="ringHint"></small></label>
+              </div>
+              <div class="row three" id="productPackSizes"></div>
+              <label class="check"><input type="checkbox" id="f_giftOffer" checked> Oferecer embalagem de presente neste produto</label>
+              <small class="hint">As embalagens e os valores são cadastrados em <b>Ajustes</b>.</small>
+            </div>
+
+            <label class="fld full"><span>Nome do arquivo de impressão</span><input type="text" id="f_file" maxlength="160" placeholder="ex.: dino_fidget_v2.3mf"><small class="hint">Só aparece no painel: na lista de produtos e no pedido. O cliente não vê.</small></label>
+
             <div class="row">
               <label class="fld" id="manualPriceLabelField"><span>Etiqueta de preço</span><input type="text" id="f_priceLabel" placeholder="a partir de (opcional)"></label>
               <label class="fld"><span>Caminho da foto (opcional)</span><input type="text" id="f_image" oninput="previewProductPhotoPath()" placeholder="Será preenchido ao enviar uma foto"></label>
@@ -565,48 +617,6 @@
               <span class="fld"><span style="margin-bottom:8px;display:block;">Especificações</span></span>
               <div class="specs-editor" id="specsEditor"></div>
               <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;" onclick="addSpec()">+ Especificação</button>
-            </div>
-
-            <div class="stock-fieldset">
-              <strong>Opções de tamanho</strong>
-              <small class="hint">Marque os tamanhos desta peça. Sem cálculo avançado, o preço de cada tamanho é manual; com cálculo avançado, o preço vem da receita de impressão.</small>
-              <div class="size-option-editor">
-                <label class="size-option-row"><input type="checkbox" data-size="Pequeno" onchange="refreshProductRecipes()"><span>Pequeno</span><input type="number" data-size-price="Pequeno" min="0" step="0.01" placeholder="Preço (R$)"></label>
-                <label class="size-option-row"><input type="checkbox" data-size="Médio" onchange="refreshProductRecipes()"><span>Médio</span><input type="number" data-size-price="Médio" min="0" step="0.01" placeholder="Preço (R$)"></label>
-                <label class="size-option-row"><input type="checkbox" data-size="Grande" onchange="refreshProductRecipes()"><span>Grande</span><input type="number" data-size-price="Grande" min="0" step="0.01" placeholder="Preço (R$)"></label>
-              </div>
-            </div>
-
-            <div class="stock-fieldset product-config-panel">
-              <label class="check"><input type="checkbox" id="f_useConfig" onchange="toggleProductConfig()"> Configurar modelos, combinações e preço automático</label>
-              <div id="productConfigFields" style="display:none;">
-                <p class="hint">O preço usa os gramas e o tempo do fatiador, o custo atual dos rolos e as regras da calculadora.</p>
-                <div class="config-section">
-                  <div class="config-section-head"><b>Modelos da peça</b><button type="button" class="btn btn-ghost btn-sm" onclick="addProductModel()">+ Modelo</button></div>
-                  <div id="productModelEditor"></div>
-                </div>
-                <div class="row">
-                  <label class="fld"><span>Como tratar as cores/filamentos</span><select id="f_comboMode" onchange="handleComboModeChange()"><option value="fixed">Combinação fixa (cliente não escolhe)</option><option value="choices">Cliente escolhe uma combinação pronta</option><option value="color">Cliente escolhe a cor (uma cor por peça)</option></select></label>
-                </div>
-                <div class="config-section">
-                  <div class="config-section-head"><b id="comboSectionTitle">Combinações de filamento</b><button type="button" class="btn btn-ghost btn-sm" id="addProductComboButton" onclick="addProductCombo()">+ Combinação</button></div>
-                  <small class="hint" id="comboSectionHint">Cada combinação pode ter um ou mais rolos. Em modo fixo, use uma combinação. No modo “cliente escolhe a cor”, cada opção usa um rolo só.</small>
-                  <div id="productComboEditor"></div>
-                </div>
-                <div class="config-section">
-                  <b>Receita de impressão por modelo/tamanho/opção</b>
-                  <small class="hint">Copie os gramas e o tempo do fatiador (h, min e seg) para cada opção. O campo “Arquivo para reimprimir” aparece na lista de produtos e na baixa por teste.</small>
-                  <div id="productRecipeEditor"></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="stock-fieldset">
-              <label class="check"><input type="checkbox" id="f_giftEnabled"> Permitir embalagem para presente</label>
-              <div class="row">
-                <label class="fld"><span>Adicional de presente (R$)</span><input type="number" id="f_giftExtra" min="0" step="0.01" value="0"></label>
-                <small class="hint">A embalagem normal fica incluída. Esse adicional pode variar por produto.</small>
-              </div>
             </div>
 
             <div class="stock-fieldset">
@@ -674,7 +684,7 @@
           <div>
             <div class="panel">
               <h2>Custos padrão da calculadora</h2>
-              <p class="hint-block" style="margin-bottom:14px;">Estes valores preenchem a calculadora toda vez que você abrir o painel.</p>
+              <p class="hint-block" style="margin-bottom:14px;">Valem para a calculadora e para o preço automático dos produtos. A argola entra por fora, somada ao preço final, no site todo.</p>
               <div class="calc-fields">
                 <label class="fld"><span>PLA (R$/kg)</span><input type="number" id="s_pla" step="0.01" min="0"></label>
                 <label class="fld"><span>PETG (R$/kg)</span><input type="number" id="s_petg" step="0.01" min="0"></label>
@@ -683,11 +693,22 @@
                 <label class="fld"><span>Potência (W)</span><input type="number" id="s_watts" step="1" min="0"></label>
                 <label class="fld"><span>Desgaste (R$/h)</span><input type="number" id="s_dep" step="0.01" min="0"></label>
                 <label class="fld"><span>Sua hora (R$/h)</span><input type="number" id="s_labor" step="0.01" min="0"></label>
-                <label class="fld"><span>Embalagem (R$)</span><input type="number" id="s_pack" step="0.01" min="0"></label>
+                <label class="fld"><span>Embalagem comum, se não houver uma cadastrada (R$)</span><input type="number" id="s_pack" step="0.01" min="0"></label>
+                <label class="fld"><span>Argola de cada chaveiro (R$)</span><input type="number" id="s_ring" step="0.01" min="0"></label>
                 <label class="fld"><span>Falha (%)</span><input type="number" id="s_fail" step="1" min="0" max="50"></label>
                 <label class="fld"><span>Multiplicador (×)</span><input type="number" id="s_mult" step="0.1" min="1"></label>
               </div>
               <button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="saveSettings()">Salvar custos padrão</button>
+            </div>
+
+            <div class="panel" style="margin-top:18px;" id="packPanel">
+              <h2>Embalagens de entrega</h2>
+              <p class="hint-block" style="margin-bottom:14px;"><b>Comum:</b> o valor entra no custo da peça, e o cliente não escolhe. <b>De presente:</b> o cliente escolhe, e o valor é somado ao preço. Cada produto usa a do tamanho dele; se não houver, a do próximo tamanho maior.</p>
+              <div id="packEditor" class="pack-editor"></div>
+              <div class="actions-grid" style="margin-top:12px;">
+                <button type="button" class="btn btn-ghost" onclick="addPackRow()">+ Embalagem</button>
+                <button type="button" class="btn btn-primary" onclick="savePacks()">Salvar embalagens</button>
+              </div>
             </div>
 
             <div class="panel" style="margin-top:18px;">
@@ -990,6 +1011,6 @@
   </div>
 
   <script src="../js/products.js?v=20261226-1"></script>
-  <script src="admin.js?v=20261226-1"></script>
+  <script src="admin.js?v=20261230-2"></script>
 </body>
 </html>

@@ -303,8 +303,8 @@ function loja_custo(array $a, string $id, string $material, float $g, int $troca
         'filamento' => (($g + ($trocas * $P['purgaG']) / $mesa) / 1000) * $P['filamentoKg'][$material] * (1 + $P['perdaPct'] / 100),
         'maquina' => $h * (($P['watts'] / 1000) * $P['tarifa'] + $P['desgasteHora']),
         'maoDeObra' => (($P['minutos'][$id] ?? 2) / 60) * $P['maoDeObraHora'],
-        'acessorios' => ($ref['argola'] ? $P['argola'] : 0) + ($ref['nfc'] ? $P['nfc'] : 0),
-        'embalagem' => (float)$P['embalagem'],
+        'acessorios' => ($ref['argola'] ? $P['argolaPreco'] : 0) + ($ref['nfc'] ? $P['nfc'] : 0),
+        'embalagem' => (float)(mm_embalagem_normal($a, loja_tam_emb($a, $id))['valor'] ?? $P['embalagem']),
     ];
     return $c + ['total' => array_sum($c), 'segundos' => $seg];
 }
@@ -315,7 +315,7 @@ function loja_unitario(array $a, string $id, string $material, float $g, int $tr
     $ref = loja_refs()[$id];
     $resto = max(0.1, 1 - ($P['taxaPagamentoPct'] + $P['impostoPct'] + $P['comissaoPct'] + $P['margemPct']) / 100);
     // a argola entra por fora, com o valor definido no painel, e não some no preço mínimo
-    $v = max((loja_custo($a, $id, $material, $g, $trocas)['total'] - ($ref['argola'] ? $P['argola'] : 0)) / $resto, ($P['piso'][$id] ?? 0) + $P['corExtra'] * max(0, $cores - 2) + $P['gramaExtra'] * max(0, $g - $ref['gramas']));
+    $v = max((loja_custo($a, $id, $material, $g, $trocas)['total'] - ($ref['argola'] ? $P['argolaPreco'] : 0)) / $resto, ($P['piso'][$id] ?? 0) + $P['corExtra'] * max(0, $cores - 2) + $P['gramaExtra'] * max(0, $g - $ref['gramas']));
     if ($ref['argola']) $v += $P['argolaPreco'];
     $melhor = null;
     foreach ($a['atacado'] as $x) {
@@ -323,6 +323,39 @@ function loja_unitario(array $a, string $id, string $material, float $g, int $tr
     }
     if ($melhor) $v *= 1 - $melhor['desconto'] / 100;
     return ceil($v * 2 - 1e-6) / 2;
+}
+
+/** Lista de embalagens vinda do painel, conferida. */
+function loja_embalagens_limpar(array $l): array
+{
+    $out = []; $ids = [];
+    foreach (array_slice(array_values($l), 0, 40) as $e) {
+        $nome = mb_substr(trim((string)($e['nome'] ?? '')), 0, 40);
+        $v = $e['valor'] ?? null;
+        if ($nome === '') throw new LojaErro('Dê um nome a cada embalagem.');
+        if (!is_numeric($v) || $v < 0 || $v > 10000) throw new LojaErro('Confira o valor da embalagem ' . $nome . '.');
+        $id = preg_replace('/[^a-z0-9-]/', '', (string)($e['id'] ?? '')) ?: bin2hex(random_bytes(4));
+        if (isset($ids[$id])) throw new LojaErro('Há embalagens repetidas na lista.');
+        $ids[$id] = true;
+        $out[] = ['id' => $id, 'nome' => $nome, 'tamanho' => in_array($e['tamanho'] ?? '', MM_TAMANHOS_EMB, true) ? $e['tamanho'] : 'P', 'valor' => round((float)$v, 2), 'presente' => !empty($e['presente']), 'ativa' => !empty($e['ativa'])];
+    }
+    return $out;
+}
+
+/** Tamanho da embalagem de um personalizado (P) ou de um kit (M), ajustável no painel. */
+function loja_tam_emb(array $a, string $id): string
+{
+    $t = $a['embalagemTam'][$id] ?? '';
+    return in_array($t, MM_TAMANHOS_EMB, true) ? $t : (str_starts_with($id, 'kit:') ? 'M' : 'P');
+}
+
+/** Confere a embalagem escolhida; sem escolha, vai a comum, já incluída no preço. */
+function loja_emb_escolhida(array $i, array $opcoes, string $nome): ?array
+{
+    $id = is_scalar($i['embalagem'] ?? '') ? (string)($i['embalagem'] ?? '') : '';
+    if ($id === '') return null;
+    foreach ($opcoes as $e) if ($e['id'] === $id) return $e;
+    throw new LojaErro('A embalagem escolhida para ' . $nome . ' não está mais disponível. Escolha outra.');
 }
 
 function loja_preco_kit(float $soma, float $desconto): float
@@ -358,9 +391,11 @@ function loja_orcar(array $itens, string $cupom = '', string $entrega = 'retirad
         if (!empty($i['catalogo'])) {
             $catalogo ??= mm_catalogo_publico();
             $p = mm_catalogo_item($catalogo, $i);
+            $ops = $p['embalagens']; unset($p['embalagens']);
             $linhas[] = ['nome' => $p['nome'] . ($p['opcoes'] !== '' ? ' (' . $p['opcoes'] . ')' : ''), 'unitario' => $p['unitario'], 'qtd' => $q, 'total' => round($p['unitario'] * $q, 2), 'cores' => 0];
             $limpos[] = $p + ['qtd' => $q];
             $sub += $p['unitario'] * $q; $subCat += $p['unitario'] * $q;
+            $nome = $p['nome'];
         } elseif (!empty($i['kit'])) {
             $k = null;
             foreach ($a['kits'] as $x) if ($x['id'] === $i['kit'] && !in_array('kit:' . $x['id'], $a['desligados'], true)) $k = $x;
@@ -373,6 +408,7 @@ function loja_orcar(array $itens, string $cupom = '', string $entrega = 'retirad
             $linhas[] = ['nome' => $k['nome'], 'unitario' => $u, 'qtd' => $q, 'total' => round($u * $q, 2), 'cores' => 0];
             $limpos[] = ['kit' => $k['id'], 'nome' => $k['nome'], 'qtd' => $q, 'unitario' => $u, 'pecas' => $pecas];
             $sub += $s * $q; $desc += ($s - $u) * $q;
+            $ops = mm_presentes($a, loja_tam_emb($a, 'kit:' . $k['id'])); $nome = $k['nome'];
         } else {
             $p = loja_peca($i, $a);
             $u = loja_unitario($a, $p['produto'], $p['cfg']['material'], $p['metricas']['gramas'], $p['metricas']['trocasPorPlaca'], $p['cores'], $q);
@@ -380,6 +416,18 @@ function loja_orcar(array $itens, string $cupom = '', string $entrega = 'retirad
             $limpos[] = $p + ['qtd' => $q, 'unitario' => $u];
             $sub += $u * $q;
             if ($p['produto'] !== 'tag-lapis') { $av += $q; $somaAv += $u * $q; }
+            $ops = mm_presentes($a, loja_tam_emb($a, $p['produto'])); $nome = $p['nome'];
+        }
+        // a embalagem de presente entra por fora: sem desconto de kit nem comissão
+        $n = count($linhas) - 1;
+        $linhas[$n]['embalagens'] = $ops;
+        if ($e = loja_emb_escolhida($i, $ops, $nome)) {
+            $linhas[$n]['embalagem'] = $e['id'];
+            $linhas[$n]['nome'] .= ', ' . $e['nome'];
+            $linhas[$n]['unitario'] = $limpos[$n]['unitario'] = round($linhas[$n]['unitario'] + $e['valor'], 2);
+            $linhas[$n]['total'] = round($linhas[$n]['unitario'] * $q, 2);
+            $limpos[$n]['embalagem'] = $e;
+            $sub += $e['valor'] * $q; $subCat += $e['valor'] * $q;
         }
     }
     $melhor = null;

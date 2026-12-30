@@ -255,19 +255,21 @@ function telaKit(id) {
 }
 
 /* ------------------------------------------------------------- carrinho --- */
+const escolherEmbalagem = (i, l, n) => { const s = h('select', { id: 'emb-' + n, onchange: () => { i.embalagem = s.value || undefined; salvarCarrinho(); telaCarrinho(); } }, h('option', { value: '' }, 'Comum, incluída'), l.map((e) => h('option', { value: e.id, selected: e.id === i.embalagem }, `${e.nome}, + ${reais(e.valor)}`))); return h('label', { for: 'emb-' + n }, i.qtd > 1 ? 'Embalagem de cada um ' : 'Embalagem ', s); };
 function telaCarrinho() {
   if (!loja.carrinho.length) return app.replaceChildren(h('div', { classe: 'container lj-vazio' }, h('h1', {}, 'Seu carrinho está vazio'), h('p', {}, 'Personalize uma peça ou monte um kit para começar.'), meusPedidos(), h('a', { classe: 'btn btn-primary', href: '#produtos' }, 'Ver os produtos')));
-  const total = h('strong', { classe: 'lj-preco' }, '…'), linhas = [], desc = h('p', { classe: 'lj-desconto' }), erro = h('div', { classe: 'lj-avisos' }), ir = h('a', { classe: 'btn btn-primary', href: '#finalizar' }, 'Finalizar pedido');
+  const total = h('strong', { classe: 'lj-preco' }, '…'), linhas = [], embs = [], desc = h('p', { classe: 'lj-desconto' }), erro = h('div', { classe: 'lj-avisos' }), ir = h('a', { classe: 'btn btn-primary', href: '#finalizar' }, 'Finalizar pedido');
   const lista = h('div', { classe: 'lj-itens' }, loja.carrinho.map((i, n) => {
-    const v = h('b', {}, '…'); linhas.push(v); const p = i.kit || i.catalogo ? null : produto(i.produto), mudar = (d) => { i.qtd = Math.min(99, i.qtd + d); if (i.qtd < 1) loja.carrinho.splice(n, 1); salvarCarrinho(); telaCarrinho(); };
+    const v = h('b', {}, '…'), emb = h('div', { classe: 'lj-emb' }); linhas.push(v); embs.push(emb); const p = i.kit || i.catalogo ? null : produto(i.produto), mudar = (d) => { i.qtd = Math.min(99, i.qtd + d); if (i.qtd < 1) loja.carrinho.splice(n, 1); salvarCarrinho(); telaCarrinho(); };
     return h('article', { classe: 'lj-item' }, h('div', { classe: 'lj-item-fotos' }, (i.kit ? i.pecas : [i]).map((x) => h('img', { src: i.catalogo ? fotoSite(i.img) : x.img || foto(x.produto), alt: '' }))),
       h('div', {}, h('h3', {}, i.catalogo ? i.nome : i.kit ? loja.cat.kits.find((k) => k.id === i.kit)?.nome : p.nome), h('p', {}, i.catalogo ? i.variante || '' : i.kit ? i.pecas.map((x) => `${produto(x.produto).curto} (${x.cfg.nome})`).join(', ') : `“${i.cfg.nome}” · ${resumo(p, i.cfg)}`),
-        h('p', { classe: 'lj-item-acoes' }, p && h('a', { classe: 'lj-link', href: '#editar-' + i.uid }, 'Editar'), h('button', { type: 'button', classe: 'lj-link', onclick: () => { loja.carrinho.splice(n, 1); salvarCarrinho(); telaCarrinho(); } }, 'Tirar'))),
+        h('p', { classe: 'lj-item-acoes' }, p && h('a', { classe: 'lj-link', href: '#editar-' + i.uid }, 'Editar'), h('button', { type: 'button', classe: 'lj-link', onclick: () => { loja.carrinho.splice(n, 1); salvarCarrinho(); telaCarrinho(); } }, 'Tirar')), emb),
       h('div', { classe: 'lj-item-fim' }, h('div', { classe: 'lj-qtd', role: 'group', 'aria-label': 'Quantidade' }, h('button', { type: 'button', 'aria-label': 'Menos um', onclick: () => mudar(-1) }, '−'), h('output', {}, String(i.qtd)), h('button', { type: 'button', 'aria-label': 'Mais um', onclick: () => mudar(1) }, '+')), v));
   }));
   app.replaceChildren(h('div', { classe: 'container lj-telacarrinho' }, h('h1', {}, 'Seu carrinho'), lista, erro, desc, h('div', { classe: 'lj-fecho' }, h('span', {}, 'Total sem entrega ', total), h('a', { classe: 'btn btn-ghost', href: '#produtos' }, 'Continuar comprando'), ir)));
-  api('orcar', { itens: paraServidor() }).then((o) => { o.linhas.forEach((l, i) => { linhas[i].textContent = reais(l.total); }); total.textContent = reais(o.total); desc.textContent = o.desconto > 0 ? `Descontos já aplicados: ${reais(o.desconto)}` : ''; })
-    .catch((e) => { total.textContent = '—'; ir.classList.add('lj-off'); ir.removeAttribute('href'); erro.replaceChildren(...listaAvisos([{ nivel: 'erro', texto: e.message }])); });
+  api('orcar', { itens: paraServidor() }).then((o) => { o.linhas.forEach((l, i) => { linhas[i].textContent = reais(l.total); if (l.embalagens?.length) embs[i].replaceChildren(escolherEmbalagem(loja.carrinho[i], l.embalagens, i)); }); total.textContent = reais(o.total); desc.textContent = o.desconto > 0 ? `Descontos já aplicados: ${reais(o.desconto)}` : ''; })
+    .catch((e) => { if (loja.carrinho.some((i) => i.embalagem) && /embalagem/i.test(e.message)) { loja.carrinho.forEach((i) => { delete i.embalagem; }); salvarCarrinho(); recado('Uma embalagem escolhida acabou. Confira as embalagens do carrinho.'); return telaCarrinho(); }
+      total.textContent = '—'; ir.classList.add('lj-off'); ir.removeAttribute('href'); erro.replaceChildren(...listaAvisos([{ nivel: 'erro', texto: e.message }])); });
 }
 
 /* ----------------------------------------------------------------- rotas --- */
