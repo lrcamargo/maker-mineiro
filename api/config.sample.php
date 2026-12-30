@@ -45,14 +45,14 @@ const ADMIN_PASSWORD_HASH = '';
 // Fuso horário usado nas datas do painel
 date_default_timezone_set('America/Sao_Paulo');
 
-// Chave usada pelo instalador (install.php). Troque por algo seu.
-// Depois de instalar, o install.php se bloqueia sozinho.
-const INSTALL_KEY = 'instalar-maker-mineiro';
+// Chave do instalador, só para uma instalação nova (veja tools/install.php).
+// Use 8 caracteres ou mais. Vazia, o instalador fica bloqueado.
+const INSTALL_KEY = '';
 
 // Mostrar erros do PHP na tela? Deixe false em produção.
 const DEBUG = false;
 
-// Loja de personalizados (opcional, veja LOJA.md). Tire as barras para ligar.
+// Loja de personalizados (opcional, veja docs/LOJA.md). Tire as barras para ligar.
 // const SITE_URL = 'https://makermineiro.com.br';
 // const MP_ACCESS_TOKEN = '';     // Mercado Pago: access token
 // const MP_WEBHOOK_SECRET = '';   // Mercado Pago: assinatura secreta do webhook

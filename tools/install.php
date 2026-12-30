@@ -3,8 +3,11 @@
  * ============================================================================
  *  MAKER MINEIRO — instalador
  * ============================================================================
- *  Abra uma vez no navegador:
- *      https://seudominio.com.br/api/install.php?key=instalar-maker-mineiro
+ *  Só para uma instalação nova. Esta pasta é bloqueada no servidor; para usar:
+ *    1. em api/config.php, escreva uma chave sua em INSTALL_KEY
+ *    2. copie este arquivo para a pasta api/ do servidor
+ *    3. abra https://seudominio.com.br/api/install.php?key=SUA_CHAVE
+ *    4. apague a cópia da pasta api/
  *
  *  Ele:
  *    1. cria as tabelas no MySQL
@@ -18,9 +21,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 
 $key = $_GET['key'] ?? '';
-if (!hash_equals(INSTALL_KEY, (string)$key)) {
+// a chave de exemplo é pública: com ela, ou sem chave, o instalador não abre
+if (strlen(INSTALL_KEY) < 8 || INSTALL_KEY === 'instalar-maker-mineiro' || !is_string($key) || !hash_equals(INSTALL_KEY, $key)) {
     http_response_code(403);
-    echo '<h1>403</h1><p>Chave de instalação incorreta. Use <code>?key=instalar-maker-mineiro</code> (confira em api/config.php).</p>';
+    echo '<h1>403</h1><p>Não autorizado.</p>';
     exit;
 }
 
@@ -32,9 +36,10 @@ echo str_repeat('=', 40) . "\n\n";
 // 1. conexão
 try {
     $pdo = db();
-    echo "✔ Conectado ao banco " . DB_NAME . "\n";
+    echo "✔ Conectado ao banco\n";
 } catch (Throwable $e) {
-    echo "✘ Falha na conexão: " . $e->getMessage() . "\n";
+    error_log('[maker-mineiro] instalador: ' . $e->getMessage());
+    echo "✘ Falha na conexão\n";
     echo "  Confira api/config.php\n</pre>";
     exit;
 }
@@ -43,7 +48,11 @@ try {
 foreach (mm_schema() as $sql) {
     $pdo->exec($sql);
 }
-echo "✔ Tabelas criadas (products, orders, expenses, settings)\n";
+echo "✔ Tabelas criadas (products, orders, expenses, filaments, settings)\n";
+
+// 2b. migrações (bancos antigos: tabela/colunas novas)
+mm_migrate();
+echo "✔ Estrutura atualizada (schema v" . MM_SCHEMA_VERSION . ")\n";
 
 // 3. produtos iniciais
 $count = (int)$pdo->query('SELECT COUNT(*) FROM products')->fetchColumn();
@@ -99,8 +108,7 @@ if (empty($existing['costs'])) {
 echo "\n" . str_repeat('=', 40) . "\n";
 echo "INSTALAÇÃO CONCLUÍDA\n\n";
 echo "Acesse o painel: /admin/\n";
-echo "Usuário: " . ADMIN_USER . "\n";
-echo "Senha: a que está em api/config.php\n\n";
-echo "⚠️  Apague ou renomeie este arquivo depois de instalar.\n";
-echo "   (Rodar de novo não estraga nada, mas ninguém deve ter acesso a ele.)\n";
+echo "Usuário e senha: os que estão em api/config.php\n\n";
+echo "⚠️  Apague agora este arquivo da pasta api/.\n";
+echo "   (O original continua guardado na pasta tools/.)\n";
 echo '</pre>';

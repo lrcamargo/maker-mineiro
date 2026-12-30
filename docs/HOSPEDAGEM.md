@@ -65,21 +65,24 @@ public_html/
     ├── config.php     ← com seus dados
     ├── api.php
     ├── public.php
-    ├── db.php
-    └── install.php
+    └── db.php
 ```
 
-> ❌ **Não envie** `tools/`, `site-completo.html`, `painel-completo.html`, `marca.html` nem `README.md`/`HOSPEDAGEM.md` — são de uso local.
+> ❌ **Não precisa enviar** `tools/`, `docs/`, `capturas/` nem `marca.html`: são de uso local. Se forem junto, as três pastas ficam bloqueadas para visitantes.
 
 ---
 
 ## 4. Instalar o banco (uma vez só)
 
-Abra no navegador:
+1. Em `api/config.php`, escreva uma chave só sua em `INSTALL_KEY` (8 caracteres ou mais).
+2. Copie `tools/install.php` para a pasta `api/` do servidor.
+3. Abra no navegador, com a sua chave no fim:
 
 ```
-https://seudominio.com.br/api/install.php?key=instalar-maker-mineiro
+https://seudominio.com.br/api/install.php?key=SUA_CHAVE
 ```
+
+4. **Apague `api/install.php` do servidor** assim que terminar.
 
 Você deve ver:
 
@@ -94,7 +97,7 @@ INSTALAÇÃO CONCLUÍDA
 
 Se aparecer **erro de conexão**, os dados do passo 2 estão errados (nome do banco, usuário ou senha).
 
-> 🔁 **Já tinha instalado antes?** Rode o `install.php` de novo. Ele cria as tabelas
+> 🔁 **Já tinha instalado antes?** Não precisa do instalador. Se um dia usar, ele cria as tabelas
 > que faltam (`filaments`) **e aplica as migrações** (ex.: coluna `products.active`) —
 > sem duplicar produto e sem apagar pedidos, gastos ou configurações.
 >
@@ -103,8 +106,8 @@ Se aparecer **erro de conexão**, os dados do passo 2 estão errados (nome do ba
 > escapar, o painel mostra uma faixa vermelha com a mensagem do MySQL — nunca
 > mais uma tela vazia sem explicação.
 
-> 🔒 Depois de instalar, **apague ou renomeie o `install.php`** pelo gerenciador
-> de arquivos. Se precisar dele de novo, é só reenviar.
+> 🔒 O instalador nunca deve ficar na pasta `api/`: ele mostra dados do sistema.
+
 
 ---
 
@@ -143,10 +146,11 @@ Depois, force o HTTPS: **Avançado → Redirecionar HTTP para HTTPS**.
 | Sintoma | Causa provável | Solução |
 |---|---|---|
 | “Não foi possível conectar ao banco” | dados errados no `config.php` | confira nome, usuário e senha (sem espaços) |
-| “Banco não instalado” | falta rodar o `install.php` | abra a URL do passo 4 |
+| “Banco não instalado” | falta rodar o instalador | abra a URL do passo 4 |
 | Painel em “Modo local” | pasta `api/` não subiu, ou PHP inativo | confirme que `api/api.php` abre no navegador |
 | Erro 500 ao abrir a API | versão de PHP antiga | hPanel → Avançado → PHP: escolha **8.1 ou superior** |
 | Produto novo não aparece no site | cache de 60 s do catálogo | aguarde 1 minuto ou recarregue com Ctrl+Shift+R |
+| “Muitas senhas erradas” | 5 erros em 15 minutos | espere 15 minutos |
 | Esqueci a senha do painel | — | edite `ADMIN_PASSWORD` em `api/config.php` |
 | Site mostra catálogo antigo | banco fora do ar | o site usa o `js/products.js` como reserva |
 

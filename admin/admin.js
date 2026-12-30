@@ -217,7 +217,7 @@ async function detectMode() {
     Server.csrf = info.csrf;
     Server.user = info.user;
     if (!info.installed) {
-      showLogin('Banco de dados ainda não instalado. Acesse /api/install.php.');
+      showLogin('Banco de dados ainda não instalado. Veja o passo a passo em docs/HOSPEDAGEM.md, no GitHub.');
       return true;
     }
     return info.authenticated;
@@ -261,8 +261,8 @@ function showBootError(err) {
     </div>
     <div class="boot-error-hint">
       Na maioria dos casos falta uma tabela ou coluna no MySQL.
-      Abra <a href="../api/install.php" target="_blank" rel="noopener">api/install.php</a>
-      uma vez (com a chave de instalação) e recarregue esta página.
+      O sistema tenta criar o que falta sozinho: recarregue esta página. Se o aviso
+      continuar, veja o registro de erros do PHP na hospedagem.
     </div>
     <button type="button" onclick="location.reload()">Recarregar</button>`;
 }

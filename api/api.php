@@ -38,7 +38,7 @@ set_exception_handler(function (Throwable $e) {
     mm_json([
         'ok'    => false,
         'error' => $msg,
-        'dica'  => 'Se o detalhe citar tabela ou coluna faltando, abra /api/install.php uma vez.',
+        'dica'  => 'Se o erro continuar, veja o registro de erros do PHP na hospedagem.',
     ], 500);
 });
 
@@ -92,10 +92,58 @@ function body(): array
 // ---------------------------------------------------------------------------
 // Login
 // ---------------------------------------------------------------------------
+const LOGIN_MAX = 5;        // senhas erradas permitidas...
+const LOGIN_MINUTOS = 15;   // ...neste período
+
+/** Assina o cookie do aparelho; trocar a senha do painel invalida os antigos. */
+function login_assinar(string $id): string
+{
+    return hash_hmac('sha256', 'aparelho|' . $id, DB_PASS . '|' . ADMIN_PASSWORD . '|' . ADMIN_PASSWORD_HASH);
+}
+
+/**
+ * Quem está tentando entrar. Um aparelho que já entrou conta separado dos outros,
+ * para um robô na mesma rede (ou atrás do mesmo proxy) não trancar a dona do painel.
+ */
+function login_origem(): string
+{
+    $c = explode('.', is_string($_COOKIE['mm_aparelho'] ?? null) ? $_COOKIE['mm_aparelho'] : '');
+    if (count($c) === 2 && preg_match('/^[a-f0-9]{32}$/', $c[0]) && hash_equals(login_assinar($c[0]), $c[1])) {
+        return hash('sha256', 'aparelho|' . $c[0]);
+    }
+    return hash_hmac('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? ''), DB_PASS . 'login');
+}
+
+/** Registra a tentativa antes de conferir a senha: pedidos simultâneos também contam. */
+function login_tentar(string $origem): void
+{
+    db()->exec(
+        "CREATE TABLE IF NOT EXISTS login_tentativas (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            origem CHAR(64) NOT NULL,
+            criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_origem (origem, criado_em)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    db()->exec('DELETE FROM login_tentativas WHERE criado_em < NOW() - INTERVAL 1 DAY');
+    db()->prepare('INSERT INTO login_tentativas (origem) VALUES (:o)')->execute([':o' => $origem]);
+    $id = (int)db()->lastInsertId();
+    $st = db()->prepare('SELECT COUNT(*) FROM login_tentativas WHERE origem = :o AND id <= :id AND criado_em > NOW() - INTERVAL ' . LOGIN_MINUTOS . ' MINUTE');
+    $st->execute([':o' => $origem, ':id' => $id]);
+    if ((int)$st->fetchColumn() > LOGIN_MAX) {
+        // a tentativa barrada não conta: o bloqueio termina 15 minutos depois dos erros
+        db()->prepare('DELETE FROM login_tentativas WHERE id = :id')->execute([':id' => $id]);
+        header('Retry-After: ' . LOGIN_MINUTOS * 60);
+        mm_fail('Muitas senhas erradas. Espere ' . LOGIN_MINUTOS . ' minutos e tente de novo.', 429);
+    }
+}
+
 if ($action === 'login' && $method === 'POST') {
     $in = body();
     $user = trim((string)($in['user'] ?? ''));
     $pass = (string)($in['password'] ?? '');
+    $origem = login_origem();
+    login_tentar($origem);
 
     $userOk = hash_equals((string)ADMIN_USER, $user);
     if (ADMIN_PASSWORD_HASH !== '') {
@@ -108,6 +156,12 @@ if ($action === 'login' && $method === 'POST') {
         usleep(400000); // atrasa tentativa errada
         mm_fail('Usuário ou senha incorretos.', 401);
     }
+
+    db()->prepare('DELETE FROM login_tentativas WHERE origem = :o')->execute([':o' => $origem]);
+    $aparelho = bin2hex(random_bytes(16));
+    setcookie('mm_aparelho', $aparelho . '.' . login_assinar($aparelho), [
+        'expires' => time() + 180 * 86400, 'path' => '/', 'httponly' => true, 'secure' => $isHttps, 'samesite' => 'Lax',
+    ]);
 
     session_regenerate_id(true);
     $_SESSION['mm_admin'] = true;

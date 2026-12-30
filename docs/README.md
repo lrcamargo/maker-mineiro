@@ -23,18 +23,18 @@ site-3d/
 ├── api/                    ← PHP + MySQL (só no servidor)
 │   ├── config.php          ← ⭐ banco e senha do painel
 │   ├── config.sample.php   ← modelo para editar
-│   ├── db.php · api.php · public.php · install.php
+│   ├── db.php · api.php · public.php
 ├── images/                 ← suas fotos de produtos + favicon.svg
 ├── marca.html              ← manual da marca (logo, cores, tipografia)
 ├── tools/
-│   └── build-single-file.py ← gera a versão de arquivo único (abaixo)
-├── HOSPEDAGEM.md           ← passo a passo da Hostinger
-├── site-completo.html      ← site TUDO-EM-UM (testar/compartilhar)
-├── painel-completo.html    ← painel TUDO-EM-UM (testar sem servidor)
-└── README.md               ← este guia
+│   ├── build-single-file.py ← gera a versão de arquivo único (abaixo)
+│   └── install.php         ← instalador, só para uma instalação nova
+└── docs/                   ← este guia, HOSPEDAGEM.md, LOJA.md e outros
 ```
 
 ### Dois jeitos de abrir o site
+
+Os dois arquivos únicos não ficam mais no projeto. Gere quando precisar, com os comandos abaixo, e não os envie ao servidor.
 
 | Arquivo | Para que serve |
 |---|---|
@@ -193,7 +193,7 @@ O painel mostra no topo qual está ativo: **“MySQL conectado”** (verde) ou *
 | `db.php` | conexão e estrutura das tabelas |
 | `api.php` | ações do painel (login, pedidos, gastos, produtos) |
 | `public.php` | catálogo público que o site consome |
-| `install.php` | cria as tabelas, aplica migrações e cadastra os 10 produtos — pode rodar de novo sem duplicar nada |
+| `tools/install.php` | só para instalação nova: cria as tabelas e cadastra produtos de exemplo (veja `HOSPEDAGEM.md`) |
 
 ### Tabelas criadas
 

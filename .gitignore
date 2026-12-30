@@ -12,3 +12,7 @@ uploads/products/*
 
 # arquivos de produção dos pedidos
 api/privado/pedidos/
+
+# versões em arquivo único, geradas por tools/ para uso local
+site-completo.html
+painel-completo.html
