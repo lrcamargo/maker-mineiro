@@ -29,7 +29,7 @@ site-3d/
 ├── tools/
 │   ├── build-single-file.py ← gera a versão de arquivo único (abaixo)
 │   └── install.php         ← instalador, só para uma instalação nova
-└── docs/                   ← este guia, HOSPEDAGEM.md, LOJA.md e outros
+└── docs/                   ← este guia, HOSPEDAGEM.md e outros
 ```
 
 ### Dois jeitos de abrir o site
@@ -508,4 +508,4 @@ Feito para quem faz. Bom trabalho! 🧡
 
 ## Loja de personalizados
 
-Geradores 3D, pedidos e papelarias parceiras: veja [LOJA.md](LOJA.md).
+Geradores 3D, pedidos e papelarias parceiras: veja [LOJA.md](../LOJA.md).
