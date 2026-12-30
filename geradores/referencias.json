@@ -1,8 +1,9 @@
 {
- "versao": "1.0.0",
+ "versao": "1.1.0",
  "produtos": {
   "mochilinha": {
    "nome": "Mochilinha personalizada",
+   "resumo": "Uma miniatura de mochila com bolsos, zíper e o nome da criança.",
    "materiais": [
     "PLA",
     "PETG"
@@ -31,6 +32,7 @@
   },
   "mochilinha-nfc": {
    "nome": "Mochilinha com NFC",
+   "resumo": "A mesma mochilinha com etiqueta NFC lacrada por dentro: encoste o celular e abra o contato.",
    "materiais": [
     "PLA",
     "PETG"
@@ -59,6 +61,7 @@
   },
   "chaveiro": {
    "nome": "Chaveiro de nome",
+   "resumo": "O nome vira a própria peça, com contorno e argola.",
    "materiais": [
     "PLA",
     "PETG"
@@ -87,6 +90,7 @@
   },
   "tag-mochila": {
    "nome": "Identificador de mochila",
+   "resumo": "Etiqueta grande e firme, com passagem para tira ou argola.",
    "materiais": [
     "PETG",
     "PLA"
@@ -115,6 +119,7 @@
   },
   "tag-lancheira": {
    "nome": "Identificador de lancheira",
+   "resumo": "Uma minilancheira com tampa e fechos, para prender na alça.",
    "materiais": [
     "PETG"
    ],
@@ -142,6 +147,7 @@
   },
   "tag-garrafa": {
    "nome": "Identificador de garrafinha",
+   "resumo": "Fica do lado de fora: veste o gargalo ou prende com elástico.",
    "materiais": [
     "PETG"
    ],
@@ -169,6 +175,7 @@
   },
   "tag-estojo": {
    "nome": "Identificador de estojo",
+   "resumo": "Um miniestojo com zíper em relevo, preso por argola. O zíper original continua no lugar.",
    "materiais": [
     "PLA",
     "PETG"
@@ -197,6 +204,7 @@
   },
   "marcador": {
    "nome": "Marcador de página",
+   "resumo": "Fino e leve, com desenho no topo e furo para fita.",
    "materiais": [
     "PLA",
     "PETG"
@@ -225,6 +233,7 @@
   },
   "tag-lapis": {
    "nome": "Identificador de lápis e caneta",
+   "resumo": "Desliza no lápis ou na caneta, e duas garras por dentro seguram espessuras diferentes.",
    "materiais": [
     "PETG",
     "PLA"
@@ -239,10 +248,10 @@
    "maxNome": 10,
    "nfc": false,
    "argola": false,
-   "gramas": 2.75,
+   "gramas": 3.77,
    "trocas": 1,
-   "min": 1.43,
-   "max": 6.41,
+   "min": 2.15,
+   "max": 7.49,
    "maxTrocas": 6,
    "padrao": {
     "material": "PETG",

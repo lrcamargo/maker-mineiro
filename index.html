@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261229-1">
+  <link rel="stylesheet" href="css/styles.css?v=20261230-1">
 </head>
 <body>
 
@@ -35,17 +35,17 @@
       </a>
       <div class="nav-overlay" id="navOverlay"></div>
       <nav class="nav" id="mainNav">
-        <a href="volta-as-aulas/">Volta às aulas</a>
-        <a href="#catalogo">Catálogo</a>
+        <span id="navCampanhas" class="nav-campanhas"></span>
+        <a href="#catalogo">Produtos</a>
         <a href="#como-funciona">Como funciona</a>
 
         <a href="#faq">FAQ</a>
         <a href="#contato">Contato</a>
         <a href="#contato" class="nav-cta">Orçamento</a>
       </nav>
-      <button class="cart-btn" id="cartBtn" aria-label="Abrir lista de orçamento">
-        <span class="cart-label">Lista</span> <span class="cart-badge" id="cartBadge" style="display:none">0</span>
-      </button>
+      <a class="cart-btn" id="cartBtn" href="loja/#carrinho" aria-label="Abrir o carrinho">
+        <span class="cart-label">Carrinho</span> <span class="cart-badge" id="cartBadge" style="display:none">0</span>
+      </a>
       <button class="menu-toggle" id="menuToggle" aria-label="Abrir menu">☰</button>
     </div>
   </header>
@@ -91,53 +91,9 @@
       </div>
     </section>
 
-    <!-- ========================= VOLTA ÀS AULAS ========================= -->
-    <section class="section section-soft" id="volta-as-aulas">
-      <div class="container">
-        <div class="section-head">
-          <h2>Volta às aulas com o nome da criança.</h2>
-          <p>Escolha o nome, o desenho e as cores, gire a peça em 3D e veja o preço na hora. Compre uma só ou <a href="volta-as-aulas/#kits">monte um kit</a>.</p>
-        </div>
-        <div class="products-grid volta-grade">
-          <article class="product-card" data-loja="mochilinha">
-            <a class="product-img" href="volta-as-aulas/#p-mochilinha" tabindex="-1" aria-hidden="true"><img src="volta-as-aulas/fotos/mochilinha.webp" alt="" loading="lazy" width="640" height="480"></a>
-            <div class="volta-info"><h3>Mochilinha com nome</h3><p class="volta-preco" hidden></p><a class="btn btn-primary btn-sm" href="volta-as-aulas/#p-mochilinha" aria-label="Personalizar e comprar: Mochilinha com nome">Personalizar e comprar</a></div>
-          </article>
-          <article class="product-card" data-loja="mochilinha-nfc">
-            <a class="product-img" href="volta-as-aulas/#p-mochilinha-nfc" tabindex="-1" aria-hidden="true"><img src="volta-as-aulas/fotos/mochilinha-nfc.webp" alt="" loading="lazy" width="640" height="480"></a>
-            <div class="volta-info"><h3>Mochilinha com NFC</h3><p class="volta-preco" hidden></p><a class="btn btn-primary btn-sm" href="volta-as-aulas/#p-mochilinha-nfc" aria-label="Personalizar e comprar: Mochilinha com NFC">Personalizar e comprar</a></div>
-          </article>
-          <article class="product-card" data-loja="chaveiro">
-            <a class="product-img" href="volta-as-aulas/#p-chaveiro" tabindex="-1" aria-hidden="true"><img src="volta-as-aulas/fotos/chaveiro.webp" alt="" loading="lazy" width="640" height="480"></a>
-            <div class="volta-info"><h3>Chaveiro de nome</h3><p class="volta-preco" hidden></p><a class="btn btn-primary btn-sm" href="volta-as-aulas/#p-chaveiro" aria-label="Personalizar e comprar: Chaveiro de nome">Personalizar e comprar</a></div>
-          </article>
-          <article class="product-card" data-loja="tag-mochila">
-            <a class="product-img" href="volta-as-aulas/#p-tag-mochila" tabindex="-1" aria-hidden="true"><img src="volta-as-aulas/fotos/tag-mochila.webp" alt="" loading="lazy" width="640" height="480"></a>
-            <div class="volta-info"><h3>Identificador de mochila</h3><p class="volta-preco" hidden></p><a class="btn btn-primary btn-sm" href="volta-as-aulas/#p-tag-mochila" aria-label="Personalizar e comprar: Identificador de mochila">Personalizar e comprar</a></div>
-          </article>
-          <article class="product-card" data-loja="tag-lancheira">
-            <a class="product-img" href="volta-as-aulas/#p-tag-lancheira" tabindex="-1" aria-hidden="true"><img src="volta-as-aulas/fotos/tag-lancheira.webp" alt="" loading="lazy" width="640" height="480"></a>
-            <div class="volta-info"><h3>Identificador de lancheira</h3><p class="volta-preco" hidden></p><a class="btn btn-primary btn-sm" href="volta-as-aulas/#p-tag-lancheira" aria-label="Personalizar e comprar: Identificador de lancheira">Personalizar e comprar</a></div>
-          </article>
-          <article class="product-card" data-loja="tag-garrafa">
-            <a class="product-img" href="volta-as-aulas/#p-tag-garrafa" tabindex="-1" aria-hidden="true"><img src="volta-as-aulas/fotos/tag-garrafa.webp" alt="" loading="lazy" width="640" height="480"></a>
-            <div class="volta-info"><h3>Identificador de garrafinha</h3><p class="volta-preco" hidden></p><a class="btn btn-primary btn-sm" href="volta-as-aulas/#p-tag-garrafa" aria-label="Personalizar e comprar: Identificador de garrafinha">Personalizar e comprar</a></div>
-          </article>
-          <article class="product-card" data-loja="tag-estojo">
-            <a class="product-img" href="volta-as-aulas/#p-tag-estojo" tabindex="-1" aria-hidden="true"><img src="volta-as-aulas/fotos/tag-estojo.webp" alt="" loading="lazy" width="640" height="480"></a>
-            <div class="volta-info"><h3>Identificador de estojo</h3><p class="volta-preco" hidden></p><a class="btn btn-primary btn-sm" href="volta-as-aulas/#p-tag-estojo" aria-label="Personalizar e comprar: Identificador de estojo">Personalizar e comprar</a></div>
-          </article>
-          <article class="product-card" data-loja="marcador">
-            <a class="product-img" href="volta-as-aulas/#p-marcador" tabindex="-1" aria-hidden="true"><img src="volta-as-aulas/fotos/marcador.webp" alt="" loading="lazy" width="640" height="480"></a>
-            <div class="volta-info"><h3>Marcador de página</h3><p class="volta-preco" hidden></p><a class="btn btn-primary btn-sm" href="volta-as-aulas/#p-marcador" aria-label="Personalizar e comprar: Marcador de página">Personalizar e comprar</a></div>
-          </article>
-          <article class="product-card" data-loja="tag-lapis">
-            <a class="product-img" href="volta-as-aulas/#p-tag-lapis" tabindex="-1" aria-hidden="true"><img src="volta-as-aulas/fotos/tag-lapis.webp" alt="" loading="lazy" width="640" height="480"></a>
-            <div class="volta-info"><h3>Identificador de lápis</h3><p class="volta-preco" hidden></p><a class="btn btn-primary btn-sm" href="volta-as-aulas/#p-tag-lapis" aria-label="Personalizar e comprar: Identificador de lápis">Personalizar e comprar</a></div>
-          </article>
-        </div>
-      </div>
-    </section>
+    <!-- ============================ CAMPANHAS ============================
+         Preenchido por js/app.js com as campanhas ligadas no painel (Loja de personalizados → Vitrine). -->
+    <div id="campanhas"></div>
 
     <!-- ============================ CATÁLOGO ============================ -->
     <section class="section" id="catalogo">
@@ -145,7 +101,7 @@
         <div class="section-head">
           <span class="sec-label"><span class="num">§ 01</span> Catálogo</span>
           <h2>Peças prontas, peças inventadas.</h2>
-          <p>Itens de pronta entrega e sob encomenda. Personalize do seu jeito, escolha um modelo pronto ou mande uma ideia do zero.</p>
+          <p>Personalize com nome, desenho e cores, leve um kit ou escolha um modelo pronto. Você compra e paga pelo site. Se a ideia ainda não existe, peça um orçamento.</p>
         </div>
 
         <div class="catalog-tools">
@@ -174,13 +130,13 @@
             <div class="step-num">1</div>
             <span class="step-tag">Briefing</span>
             <h3>Escolha a peça</h3>
-            <p>Navegue pelo catálogo ou descreva sua ideia — foto, desenho ou arquivo 3D.</p>
+            <p>Escolha no catálogo ou descreva sua ideia, com foto, desenho ou arquivo 3D.</p>
           </div>
           <div class="step">
             <div class="step-num">2</div>
             <span class="step-tag">Orçamento</span>
-            <h3>Peça o valor</h3>
-            <p>Monte sua lista e envie pelo WhatsApp ou pelo formulário. Respondemos em até 24h.</p>
+            <h3>Compre ou peça o valor</h3>
+            <p>Produtos do catálogo têm preço e pagamento no site. Para ideias novas, respondemos o orçamento em até 24h.</p>
           </div>
           <div class="step">
             <div class="step-num">3</div>
@@ -419,21 +375,6 @@
   <!-- WhatsApp fixo -->
   <a class="wa-float wa-link" href="#" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">WhatsApp</a>
 
-  <!-- Carrinho de orçamento -->
-  <div class="cart-overlay" id="cartOverlay"></div>
-  <aside class="cart-drawer" id="cartDrawer" aria-label="Orçamento">
-    <div class="cart-head">
-      <h3>Orçamento</h3>
-      <button onclick="closeCart()" id="cartClose" aria-label="Fechar">✕</button>
-    </div>
-    <div class="cart-items" id="cartItems"></div>
-    <div class="cart-foot" id="cartFoot" style="display:none;">
-      <div class="cart-total"><span>Total estimado</span><span id="cartTotal">R$ 0,00</span></div>
-      <button class="btn btn-whats" onclick="sendCartWhats()">Enviar via WhatsApp</button>
-      <button class="btn btn-ghost" onclick="sendCartEmail()">Enviar por email</button>
-    </div>
-  </aside>
-
   <!-- Modal de produto -->
   <div class="modal-overlay" id="productModal">
     <div class="modal" role="dialog" aria-modal="true">
@@ -461,7 +402,7 @@
         </div>
         <div class="product-actions">
           <button class="btn btn-whats btn-sm" id="modalWhats">WhatsApp</button>
-          <button class="btn btn-primary btn-sm" id="modalCart">+ Orçamento</button>
+          <button class="btn btn-primary btn-sm" id="modalCart">Pôr no carrinho</button>
         </div>
       </div>
     </div>
@@ -470,18 +411,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="js/products.js?v=20261226-1"></script>
-  <script src="js/app.js?v=20261226-1"></script>
+  <script src="js/app.js?v=20261230-1"></script>
   <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
-  <script>
-    // Preços da loja de personalizados. Sem resposta do servidor, os cartões ficam sem preço.
-    fetch('api/loja.php?action=catalogo').then((r) => r.json()).then((d) => {
-      if (!d.ok) return;
-      document.querySelectorAll('[data-loja]').forEach((c) => {
-        const id = c.dataset.loja, p = c.querySelector('.volta-preco');
-        if (d.desligados.includes(id)) { c.remove(); return; }
-        p.textContent = 'a partir de ' + d.aPartir[id].toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); p.hidden = false;
-      });
-    }).catch(() => {});
-  </script>
 </body>
 </html>

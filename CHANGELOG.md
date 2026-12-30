@@ -1,5 +1,18 @@
 # Histórico de versões
 
+## 1.6.0 — 30/12/2026
+- Corrige a palavra "false" que aparecia no resumo do pedido.
+- Um carrinho só para o site: os produtos do painel da oficina também têm pedido e pagamento, em `/loja/`. Sem preço fechado, continuam por orçamento.
+- Painel da loja, aba Vitrine: liga e desliga produtos e kits, escolhe os que levam argola e cuida das campanhas da página principal, com datas opcionais.
+- Página principal: kits e personalizados junto dos outros produtos, e área de destaque para a campanha no ar.
+- Argola somada ao preço dos chaveiros (R$ 1,00, ajustável).
+- Identificador de lápis com duas garras flexíveis por dentro, em dois tamanhos (6,5 a 8,6 mm e 8,6 a 11,5 mm).
+- Mochilinha com NFC começa desligada, até as etiquetas chegarem.
+- E-mail de aviso também quando chega um pedido novo, ainda não pago.
+- Mercado Pago: tocar de novo em pagar reabre a mesma cobrança, e o pagamento de uma cobrança anterior também confirma o pedido.
+- O aparelho do cliente lembra dos pedidos por 60 dias, para voltar ao Pix depois de fechar a página.
+- Os botões de comprar só liberam com o preço atualizado na tela.
+
 ## 1.5.2 — 29/12/2026
 - Seis desenhos novos: óculos com raio (no lugar dos óculos sozinhos), avião, carro, planeta, tulipa e rosa.
 
