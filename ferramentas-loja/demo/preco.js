@@ -9,7 +9,8 @@ export function custo(L, ref, id, material, g, trocas) {
 }
 export function unitario(L, ref, id, material, g, trocas, cores, qtd = 1) {
   const P = L.precos, c = custo(L, ref, id, material, g, trocas), resto = Math.max(0.1, 1 - (P.taxaPagamentoPct + P.impostoPct + P.comissaoPct + P.margemPct) / 100);
-  let v = Math.max(c.total / resto, (P.piso[id] ?? 0) + P.corExtra * Math.max(0, cores - 2) + P.gramaExtra * Math.max(0, g - ref.gramas));
+  let v = Math.max((c.total - (ref.argola ? P.argola : 0)) / resto, (P.piso[id] ?? 0) + P.corExtra * Math.max(0, cores - 2) + P.gramaExtra * Math.max(0, g - ref.gramas));
+  if (ref.argola) v += P.argolaPreco;
   const a = L.atacado.filter((x) => x.produto === id && qtd >= x.min).sort((x, y) => y.min - x.min)[0]; if (a) v *= 1 - a.desconto / 100;
   return meio(v);
 }

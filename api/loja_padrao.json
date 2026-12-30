@@ -6,7 +6,7 @@
     "corExtra": 1, "gramaExtra": 0.25,
     "purgaG": 0.2, "segTroca": 35, "segFixo": 175, "segPorGrama": 120, "pecasPorMesa": 6, "perdaPct": 10,
     "watts": 120, "tarifa": 0.95, "desgasteHora": 0.4, "maoDeObraHora": 40,
-    "argola": 0.35, "nfc": 1.8, "embalagem": 0.5,
+    "argola": 0.35, "argolaPreco": 1, "nfc": 1.8, "embalagem": 0.5,
     "taxaPagamentoPct": 5, "impostoPct": 4, "comissaoPct": 15, "margemPct": 30
   },
   "atacado": [{ "produto": "tag-lapis", "min": 10, "desconto": 40 }],
@@ -21,7 +21,14 @@
     "PLA": [["Amarelo", "#EDBE2B"], ["Azul", "#2B62A8"], ["Verde", "#2F8A57"], ["Vermelho", "#C2322A"], ["Marrom", "#6B4A2F"], ["Branco", "#F4F1EA"]]
   },
   "estoqueMinimoG": 50,
-  "desligados": [],
+  "desligados": ["mochilinha-nfc"],
+  "comArgola": [],
+  "soOrcamento": [],
+  "campanhas": [
+    { "id": "volta-as-aulas", "nome": "Volta às aulas", "titulo": "Volta às aulas com o nome da criança", "texto": "Escolha o nome, o desenho e as cores, gire a peça em 3D e veja o preço na hora. Compre uma só ou monte um kit.", "itens": ["mochilinha", "chaveiro", "kit:essencial", "kit:identidade", "mochilinha-nfc", "tag-mochila", "tag-lancheira", "tag-garrafa", "tag-estojo", "marcador", "tag-lapis", "kit:conecta"], "ativa": true, "inicio": "", "fim": "" },
+    { "id": "carnaval", "nome": "Carnaval", "titulo": "Carnaval com a sua cor", "texto": "Chaveiros com nome para o bloco inteiro.", "itens": ["chaveiro"], "ativa": false, "inicio": "", "fim": "" },
+    { "id": "pascoa", "nome": "Páscoa", "titulo": "Um presente com nome nesta Páscoa", "texto": "Lembranças personalizadas para acompanhar o chocolate.", "itens": ["chaveiro", "marcador"], "ativa": false, "inicio": "", "fim": "" }
+  ],
   "entrega": { "envio": null },
   "prazo": "até 5 dias úteis",
   "nfc": { "diametro": 25, "espessura": 0.4 },

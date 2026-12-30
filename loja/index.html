@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loja | Maker Mineiro</title>
+<meta name="description" content="Peças em impressão 3D feitas em Pouso Alegre (MG). Personalize com nome, desenho e cores, veja em 3D e compre pelo site.">
+<meta property="og:title" content="Loja | Maker Mineiro">
+<meta property="og:description" content="Escolha o nome, o desenho e as cores. A prévia em 3D é a mesma peça que vai para a impressora.">
+<meta name="theme-color" content="#F6F0E5">
+<link rel="icon" href="../images/favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Fraunces:opsz,wght@9..144,600..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css?v=20261230-1">
+<link rel="stylesheet" href="../volta-as-aulas/loja.css?v=20261230-1">
+</head>
+<body class="loja" data-loja="geral">
+<header class="header">
+  <div class="container header-inner">
+    <a href="../index.html" class="logo" aria-label="Maker Mineiro, página inicial"><img src="../images/logo-horizontal.png" alt="Maker Mineiro" class="logo-img" width="220" height="44"></a>
+    <nav class="lj-nav" aria-label="Loja"><a href="#produtos">Produtos</a><a href="#kits">Kits</a></nav>
+    <a class="cart-btn" href="#carrinho">Carrinho <span class="cart-badge" id="selo" hidden>0</span></a>
+  </div>
+</header>
+<div id="faixa-parceiro" class="lj-faixa" hidden></div>
+<main id="app" tabindex="-1"><p class="container lj-carregando">Abrindo a loja…</p></main>
+<footer class="footer lj-pe">
+  <div class="container"><p><strong>Ideias ganham forma.</strong> Maker Mineiro · Pouso Alegre, MG</p><p><a href="../index.html">Site principal</a> · <a href="#privacidade">Privacidade</a> · <a href="../index.html#contato">Contato</a></p></div>
+</footer>
+<div class="toast" id="toast" role="status"></div>
+<noscript><p class="container">A personalização em 3D precisa de JavaScript ligado no navegador.</p></noscript>
+<script type="module" src="../volta-as-aulas/loja.js?v=20261230-1"></script>
+</body>
+</html>

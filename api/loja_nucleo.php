@@ -12,6 +12,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/catalogo.php';
 
 class LojaErro extends RuntimeException {}
 
@@ -91,6 +92,15 @@ function loja_preparar(): void
             db()->exec($sql);
         }
         mm_setting('loja_schema', 1);
+    }
+    if ((int)mm_setting_get('loja_schema', 0) < 2) {
+        // 1.6.0: a mochilinha com NFC começa desligada, até as etiquetas chegarem. Religa-se em Vitrine.
+        $s = (array)mm_setting_get('loja', []);
+        if (isset($s['desligados'])) {
+            $s['desligados'] = array_values(array_unique([...(array)$s['desligados'], 'mochilinha-nfc']));
+            mm_setting('loja', $s);
+        }
+        mm_setting('loja_schema', 2);
     }
 }
 
@@ -304,7 +314,9 @@ function loja_unitario(array $a, string $id, string $material, float $g, int $tr
     $P = $a['precos'];
     $ref = loja_refs()[$id];
     $resto = max(0.1, 1 - ($P['taxaPagamentoPct'] + $P['impostoPct'] + $P['comissaoPct'] + $P['margemPct']) / 100);
-    $v = max(loja_custo($a, $id, $material, $g, $trocas)['total'] / $resto, ($P['piso'][$id] ?? 0) + $P['corExtra'] * max(0, $cores - 2) + $P['gramaExtra'] * max(0, $g - $ref['gramas']));
+    // a argola entra por fora, com o valor definido no painel, e não some no preço mínimo
+    $v = max((loja_custo($a, $id, $material, $g, $trocas)['total'] - ($ref['argola'] ? $P['argola'] : 0)) / $resto, ($P['piso'][$id] ?? 0) + $P['corExtra'] * max(0, $cores - 2) + $P['gramaExtra'] * max(0, $g - $ref['gramas']));
+    if ($ref['argola']) $v += $P['argolaPreco'];
     $melhor = null;
     foreach ($a['atacado'] as $x) {
         if ($x['produto'] === $id && $qtd >= $x['min'] && (!$melhor || $x['min'] > $melhor['min'])) $melhor = $x;
@@ -339,13 +351,19 @@ function loja_orcar(array $itens, string $cupom = '', string $entrega = 'retirad
     $a = loja_ajustes();
     if (!$itens) throw new LojaErro('O carrinho está vazio.');
     if (count($itens) > 60) throw new LojaErro('Para pedidos grandes, fale com a gente pelo WhatsApp.');
-    $linhas = []; $limpos = []; $sub = 0.0; $desc = 0.0; $av = 0; $somaAv = 0.0;
+    $linhas = []; $limpos = []; $sub = 0.0; $desc = 0.0; $av = 0; $somaAv = 0.0; $subCat = 0.0; $catalogo = null;
     foreach ($itens as $i) {
         if (!is_array($i)) throw new LojaErro('Carrinho inválido.');
         $q = max(1, min(99, (int)($i['qtd'] ?? 1)));
-        if (!empty($i['kit'])) {
+        if (!empty($i['catalogo'])) {
+            $catalogo ??= mm_catalogo_publico();
+            $p = mm_catalogo_item($catalogo, $i);
+            $linhas[] = ['nome' => $p['nome'] . ($p['opcoes'] !== '' ? ' (' . $p['opcoes'] . ')' : ''), 'unitario' => $p['unitario'], 'qtd' => $q, 'total' => round($p['unitario'] * $q, 2), 'cores' => 0];
+            $limpos[] = $p + ['qtd' => $q];
+            $sub += $p['unitario'] * $q; $subCat += $p['unitario'] * $q;
+        } elseif (!empty($i['kit'])) {
             $k = null;
-            foreach ($a['kits'] as $x) if ($x['id'] === $i['kit']) $k = $x;
+            foreach ($a['kits'] as $x) if ($x['id'] === $i['kit'] && !in_array('kit:' . $x['id'], $a['desligados'], true)) $k = $x;
             $pecas = array_map(fn($p) => loja_peca((array)$p, $a), array_values((array)($i['pecas'] ?? [])));
             $ids = array_column($pecas, 'produto'); $def = $k['pecas'] ?? []; sort($ids); sort($def);
             if (!$k || $ids !== $def) throw new LojaErro('Um dos kits mudou. Monte-o de novo.');
@@ -367,15 +385,18 @@ function loja_orcar(array $itens, string $cupom = '', string $entrega = 'retirad
     $melhor = null;
     foreach ($a['monte'] as $m) if ($av >= $m['pecas'] && (!$melhor || $m['pecas'] > $melhor['pecas'])) $melhor = $m;
     if ($melhor) $desc += $somaAv * $melhor['desconto'] / 100;
+    $antes = $sub - $desc;
     $c = loja_cupom($cupom);
     if ($c) $desc += $c['tipo'] === 'pct' ? ($sub - $desc) * min(100, (float)$c['valor']) / 100 : min((float)$c['valor'], $sub - $desc);
+    // comissão da papelaria só sobre os personalizados: o preço dos outros produtos não prevê comissão
+    $baseComissao = $antes > 0 ? round(($antes - $subCat) * ($sub - $desc) / $antes, 2) : 0.0;
     $frete = 0.0;
     if ($entrega === 'envio') {
         if ($a['entrega']['envio'] === null) throw new LojaErro('A entrega em casa não está disponível.');
         $frete = (float)$a['entrega']['envio'];
     }
     $sub = round($sub + 1e-9, 2); $desc = round($desc + 1e-9, 2);
-    return ['linhas' => $linhas, 'subtotal' => $sub, 'desconto' => $desc, 'frete' => $frete, 'total' => round($sub - $desc + $frete, 2), 'cupom' => $c['codigo'] ?? null, 'itens' => $limpos];
+    return ['linhas' => $linhas, 'subtotal' => $sub, 'desconto' => $desc, 'frete' => $frete, 'total' => round($sub - $desc + $frete, 2), 'cupom' => $c['codigo'] ?? null, 'itens' => $limpos, 'baseComissao' => $baseComissao];
 }
 
 function loja_vitrine(array $a): array
@@ -388,6 +409,26 @@ function loja_vitrine(array $a): array
         $kits[] = ['id' => $k['id'], 'nome' => $k['nome'], 'frase' => $k['frase'], 'pecas' => $k['pecas'], 'avulso' => $s, 'aPartir' => loja_preco_kit($s, (float)$k['desconto'])];
     }
     return ['aPartir' => $v, 'kits' => $kits];
+}
+
+/** Kits que dá para comprar: ligados e com todas as peças ligadas. */
+function loja_kit_ligado(array $a, array $k): bool
+{
+    return !in_array('kit:' . $k['id'], $a['desligados'], true) && !array_intersect($k['pecas'], $a['desligados']);
+}
+
+/** Campanhas no ar hoje, só com itens que estão à venda. */
+function loja_campanhas(array $a, array $catalogo): array
+{
+    $hoje = date('Y-m-d');
+    $ok = array_merge(array_diff(array_keys(loja_refs()), $a['desligados']), array_map(fn($k) => 'kit:' . $k['id'], array_filter($a['kits'], fn($k) => loja_kit_ligado($a, $k))), array_map(fn($p) => 'cat:' . $p['id'], $catalogo));
+    $out = [];
+    foreach ($a['campanhas'] as $c) {
+        if (empty($c['ativa']) || ($c['inicio'] !== '' && $hoje < $c['inicio']) || ($c['fim'] !== '' && $hoje > $c['fim'])) continue;
+        $itens = array_values(array_intersect($c['itens'], $ok));
+        if ($itens) $out[] = ['id' => $c['id'], 'nome' => $c['nome'], 'titulo' => $c['titulo'], 'texto' => $c['texto'], 'itens' => $itens];
+    }
+    return $out;
 }
 
 // ---------------------------------------------------------------- parceiros
@@ -454,7 +495,7 @@ function loja_url(string $caminho = ''): string
 
 function loja_mp_criar(array $p): string
 {
-    $url = loja_url('volta-as-aulas/#pedido-' . $p['token']);
+    $url = loja_url('loja/#pedido-' . $p['token']);
     $total = number_format((float)$p['total'], 2, '.', '');
     $r = loja_mp('POST', '/v1/orders', [
         'type' => 'online', 'processing_mode' => 'manual', 'capture_mode' => 'automatic_async', 'total_amount' => $total,
@@ -567,7 +608,7 @@ function loja_criar_pedido(array $in): array
         $code = 'PED-' . str_pad((string)$id, 3, '0', STR_PAD_LEFT);
         db()->prepare('UPDATE orders SET code = :c WHERE id = :id')->execute([':c' => $code, ':id' => $id]);
         db()->prepare('INSERT INTO loja_pedidos (order_id, token, itens, email, entrega, endereco, subtotal, cupom, parceiro_id, comissao_pct, comissao, aceite_em, ip_hash) VALUES (:id, :t, :i, :e, :en, :ed, :s, :cu, :pa, :pc, :co, NOW(), :ip)')
-            ->execute([':id' => $id, ':t' => $token, ':i' => json_encode($o['itens'], JSON_UNESCAPED_UNICODE), ':e' => $email, ':en' => $entrega, ':ed' => $end, ':s' => $o['subtotal'], ':cu' => (string)$o['cupom'], ':pa' => $parc['id'] ?? null, ':pc' => $pct, ':co' => round(($o['total'] - $o['frete']) * $pct / 100, 2), ':ip' => $ip]);
+            ->execute([':id' => $id, ':t' => $token, ':i' => json_encode($o['itens'], JSON_UNESCAPED_UNICODE), ':e' => $email, ':en' => $entrega, ':ed' => $end, ':s' => $o['subtotal'], ':cu' => (string)$o['cupom'], ':pa' => $parc['id'] ?? null, ':pc' => $pct, ':co' => round($o['baseComissao'] * $pct / 100, 2), ':ip' => $ip]);
         db()->commit();
     } catch (Throwable $e) {
         db()->rollBack();

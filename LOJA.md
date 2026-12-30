@@ -5,7 +5,7 @@ Guia para instalar, usar e manter a loja com geradores 3D (`/volta-as-aulas`) e 
 ## Instalar no site atual
 
 1. **Faça backup**: no painel da oficina, "Baixar backup"; no hPanel, exporte o banco e copie `public_html`.
-2. Envie estes itens para `public_html`, por cima dos atuais: `index.html`, `css/`, `admin/`, `api/`, `geradores/`, `volta-as-aulas/` e `c/`. **Não apague `api/config.php`**: ele não vem no pacote, e é ele que guarda suas senhas. Envie também os arquivos `.htaccess`, que o gerenciador pode esconder.
+2. Envie estes itens para `public_html`, por cima dos atuais: `index.html`, `css/`, `admin/`, `api/`, `js/`, `geradores/`, `loja/`, `volta-as-aulas/` e `c/`. **Não apague `api/config.php`**: ele não vem no pacote, e é ele que guarda suas senhas. Envie também os arquivos `.htaccess`, que o gerenciador pode esconder.
 3. Abra `/volta-as-aulas/` uma vez. As tabelas novas são criadas sozinhas; as antigas não mudam.
 4. Confira a proteção: `/api/privado/pedidos/` precisa responder "Forbidden" (403).
 5. Entre em `/admin/` e abra **Loja de personalizados**. Preencha os Ajustes: chave Pix, e-mail de aviso, frete (vazio deixa só retirada), prazo e medidas da etiqueta NFC.
@@ -23,6 +23,17 @@ As cores vêm do **Estoque de filamento** do painel da oficina. Enquanto não h�
 **Cor na tela**: vale a cor escolhida no rolo. Sem ela, a loja usa as cores citadas no nome ("Vermelho velvet", "Azul e vermelho matte"). Se a tela não parecer com o filamento, edite o rolo e escolha a cor exata. Em Ajustes, "sem cor definida" marca os nomes que a loja não reconheceu.
 
 Os identificadores de lancheira e garrafinha são vendidos só em PETG. PETG suporta mais calor que PLA, mas também deforma, por exemplo dentro de um carro ao sol. Nada aqui foi avaliado para contato com alimentos.
+
+## Vitrine e campanhas
+
+Na aba **Vitrine** do painel da loja:
+
+- **À venda agora**: desmarque o que não dá para produzir no momento. Um kit sai da loja se uma peça dele estiver desmarcada.
+- **Outros produtos**: os do painel da oficina entram no mesmo carrinho. O preço é o do cadastro. Os que só têm "a partir de", sem tamanhos, e os que você desmarcar ficam para orçamento pelo WhatsApp. O estoque de peças prontas não baixa sozinho: ajuste no painel da oficina.
+- **Produtos com argola**: o valor da argola é somado a cada chaveiro. Vale para as peças com argola da loja, para produtos com "chaveiro" no nome e para os que você marcar.
+- **Campanhas**: as ligadas, dentro das datas, aparecem em destaque na página principal. `/volta-as-aulas/` continua no ar mesmo com a campanha desligada, por causa dos QR Codes das papelarias.
+
+A comissão da papelaria vale só para personalizados e kits.
 
 ## Dia a dia
 
