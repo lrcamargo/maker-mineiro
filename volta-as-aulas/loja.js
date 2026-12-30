@@ -10,7 +10,7 @@ import MINI from './miniaturas.js';
 import { COMBINACOES, PAPEL, MATERIAL } from './dados.js';
 import { $, h, reais, num, clone, uid, recado, figura, fundo, cor1 } from './util.js';
 import { loja, api, salvarCarrinho, paraServidor, lembrarParceiro } from './estado.js';
-import { telaFinalizar, telaPedido, telaPrivacidade } from './compra.js';
+import { telaFinalizar, telaPedido, telaPrivacidade, meusPedidos } from './compra.js';
 
 const app = $('#app');
 const foto = (id) => new URL(`fotos/${id}.webp`, import.meta.url).href;
@@ -128,7 +128,7 @@ function avisosDe(p, cfg, r) {
 let fecharTela = () => {};
 /** ed: { cfg, qtd, titulo, botao, salvar(cfg, resultado, qtd), voltar, semPreco } */
 function telaPersonalizar(p, ed) {
-  const cfg = ed.cfg; let res = null, tPreco = 0, vez = 0, qtd = ed.qtd || 1;
+  const cfg = ed.cfg; let res = null, barrado = true, tPreco = 0, vez = 0, qtd = ed.qtd || 1;
   const canvas = h('canvas', { 'aria-label': 'Prévia 3D da peça', role: 'img' }), estado = h('p', { classe: 'lj-estado', role: 'status' }, 'Preparando a prévia 3D…'), medidas = h('p', { classe: 'lj-medidas' });
   const avisos = h('div', { classe: 'lj-avisos', 'aria-live': 'polite' }), preco = h('strong', { classe: 'lj-preco' }, '…'), detalhe = h('small', {});
   const botao = h('button', { classe: 'btn btn-primary', type: 'button', disabled: true, onclick: () => faltaNome(cfg) || faltaTelefone(cfg) || ed.salvar(clone(cfg), res, qtd, fotografar(res.malhas, corDe(cfg), 240, 240)) }, ed.botao);
@@ -137,17 +137,17 @@ function telaPersonalizar(p, ed) {
     h('div', { classe: 'lj-lentes' }, h('button', { type: 'button', 'aria-label': 'Aproximar', onclick: () => vis?.aproximar(0.82) }, '+'), h('button', { type: 'button', 'aria-label': 'Afastar', onclick: () => vis?.aproximar(1.22) }, '−'), h('button', { type: 'button', 'aria-label': 'Centralizar', onclick: () => vis?.enquadrar() }, '⟲')), medidas);
   const pedir = canal();
   const mudar = () => {
-    vis?.colorir(corDe(cfg)); botao.disabled = true;
+    vis?.colorir(corDe(cfg)); botao.disabled = true; barrado = true; vez++; clearTimeout(tPreco);
     pedir(p.id, clone(cfg), (r) => {
       if (!vis?.vivo) return; res = r; vis.mostrar(r.malhas, corDe(cfg)); estado.hidden = true;
       const m = r.metricas; medidas.textContent = `${m.dimensoes.map((x) => num(x)).join(' × ')} mm · cerca de ${num(m.gramas)} g (estimativa)`;
-      const av = avisosDe(p, cfg, r); avisos.replaceChildren(...listaAvisos(av)); botao.disabled = av.some((a) => a.nivel === 'erro'); precificar();
+      const av = avisosDe(p, cfg, r); avisos.replaceChildren(...listaAvisos(av)); barrado = av.some((a) => a.nivel === 'erro'); botao.disabled = barrado; precificar();
     }, (e) => { estado.hidden = false; estado.textContent = 'Não consegui montar esta combinação. Mude o nome ou o tamanho.'; console.error(e); });
   };
   function precificar() {
-    if (ed.semPreco || !res) return; clearTimeout(tPreco); const eu = ++vez;
+    if (ed.semPreco || !res) return; clearTimeout(tPreco); const eu = ++vez; botao.disabled = true; // só libera com o preço novo na tela
     tPreco = setTimeout(async () => {
-      try { const r = await api('orcar', { itens: [{ produto: p.id, cfg: { ...cfg, nfcContatos: undefined }, metricas: enxuto(res.metricas), qtd }] }); if (eu !== vez) return; preco.textContent = reais(r.subtotal); detalhe.textContent = qtd > 1 ? `${reais(r.linhas[0].unitario)} cada` : `${r.linhas[0].cores} ${r.linhas[0].cores > 1 ? 'cores' : 'cor'}`; if (loja.cat.comArgola?.includes(p.id)) detalhe.textContent += ', com argola'; }
+      try { const r = await api('orcar', { itens: [{ produto: p.id, cfg: { ...cfg, nfcContatos: undefined }, metricas: enxuto(res.metricas), qtd }] }); if (eu !== vez) return; botao.disabled = barrado; preco.textContent = reais(r.subtotal); detalhe.textContent = qtd > 1 ? `${reais(r.linhas[0].unitario)} cada` : `${r.linhas[0].cores} ${r.linhas[0].cores > 1 ? 'cores' : 'cor'}`; if (loja.cat.comArgola?.includes(p.id)) detalhe.textContent += ', com argola'; }
       catch (e) { if (eu === vez) { preco.textContent = '—'; detalhe.textContent = e.message; botao.disabled = true; } }
     }, 180);
   }
@@ -177,8 +177,9 @@ function telaCampanha(id) {
   return true;
 }
 function telaInicio(ancora) {
-  const l = ativos(), tem = (k) => k.pecas.every((id) => l.some((p) => p.id === id)), c = loja.cat;
+  const l = ativos(), tem = (k) => k.pecas.every((id) => l.some((p) => p.id === id)), c = loja.cat, meus = meusPedidos();
   app.replaceChildren(...[
+    meus && h('div', { classe: 'container' }, meus),
     GERAL ? h('section', { classe: 'container lj-secao lj-abre' }, h('h1', {}, 'Produtos da oficina'), h('p', { classe: 'lj-resumo' }, 'Personalize com nome, desenho e cores, ou escolha uma peça pronta. Tudo vai para o mesmo carrinho.')) : h('section', { classe: 'lj-topo' }, h('div', { classe: 'container' }, h('div', {}, h('h1', {}, 'O nome de quem você ama, em cada item da mochila'), h('p', {}, 'Escolha o nome, o desenho e as cores. A prévia em 3D é a mesma peça que vai para a impressora, aqui em Pouso Alegre.'), h('p', { classe: 'lj-acoes' }, h('a', { classe: 'btn btn-primary', href: '#p-mochilinha' }, 'Personalizar a mochilinha'), h('a', { classe: 'btn btn-ghost', href: '#kits' }, 'Ver os kits'))),
       h('img', { src: foto('capa'), alt: 'Mochilinhas, chaveiro e identificadores em prévia 3D', width: 1080, height: 1000 }))),
     h('section', { classe: 'container lj-secao', id: 'produtos' }, h('h2', {}, GERAL ? 'Com o seu nome' : 'Escolha uma peça'), h('div', { classe: 'lj-grade' }, l.map(cartao))),
@@ -255,7 +256,7 @@ function telaKit(id) {
 
 /* ------------------------------------------------------------- carrinho --- */
 function telaCarrinho() {
-  if (!loja.carrinho.length) return app.replaceChildren(h('div', { classe: 'container lj-vazio' }, h('h1', {}, 'Seu carrinho está vazio'), h('p', {}, 'Personalize uma peça ou monte um kit para começar.'), h('a', { classe: 'btn btn-primary', href: '#produtos' }, 'Ver os produtos')));
+  if (!loja.carrinho.length) return app.replaceChildren(h('div', { classe: 'container lj-vazio' }, h('h1', {}, 'Seu carrinho está vazio'), h('p', {}, 'Personalize uma peça ou monte um kit para começar.'), meusPedidos(), h('a', { classe: 'btn btn-primary', href: '#produtos' }, 'Ver os produtos')));
   const total = h('strong', { classe: 'lj-preco' }, '…'), linhas = [], desc = h('p', { classe: 'lj-desconto' }), erro = h('div', { classe: 'lj-avisos' }), ir = h('a', { classe: 'btn btn-primary', href: '#finalizar' }, 'Finalizar pedido');
   const lista = h('div', { classe: 'lj-itens' }, loja.carrinho.map((i, n) => {
     const v = h('b', {}, '…'); linhas.push(v); const p = i.kit || i.catalogo ? null : produto(i.produto), mudar = (d) => { i.qtd = Math.min(99, i.qtd + d); if (i.qtd < 1) loja.carrinho.splice(n, 1); salvarCarrinho(); telaCarrinho(); };

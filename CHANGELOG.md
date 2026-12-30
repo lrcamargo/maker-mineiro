@@ -8,6 +8,10 @@
 - Argola somada ao preço dos chaveiros (R$ 1,00, ajustável).
 - Identificador de lápis com duas garras flexíveis por dentro, em dois tamanhos (6,5 a 8,6 mm e 8,6 a 11,5 mm).
 - Mochilinha com NFC começa desligada, até as etiquetas chegarem.
+- E-mail de aviso também quando chega um pedido novo, ainda não pago.
+- Mercado Pago: tocar de novo em pagar reabre a mesma cobrança, e o pagamento de uma cobrança anterior também confirma o pedido.
+- O aparelho do cliente lembra dos pedidos por 60 dias, para voltar ao Pix depois de fechar a página.
+- Os botões de comprar só liberam com o preço atualizado na tela.
 
 ## 1.5.2 — 29/12/2026
 - Seis desenhos novos: óculos com raio (no lugar dos óculos sozinhos), avião, carro, planeta, tulipa e rosa.

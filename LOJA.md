@@ -39,7 +39,7 @@ A comissão da papelaria vale só para personalizados e kits.
 
 1. O pedido entra em **Pedidos** e também no caixa do painel da oficina.
 2. **Pagamento**: com Mercado Pago ligado, a confirmação é automática. No Pix com a sua chave, confira o extrato e toque em "Confirmar pagamento".
-3. **Arquivos**: com o painel da loja aberto, os arquivos dos pedidos pagos são gerados sozinhos, no seu navegador. Se ele estiver fechado, são gerados quando você abrir. O e-mail de aviso sai na hora do pagamento.
+3. **Arquivos**: com o painel da loja aberto, os arquivos dos pedidos pagos são gerados sozinhos, no seu navegador. Se ele estiver fechado, são gerados quando você abrir. Saem dois e-mails de aviso: quando o pedido chega e quando ele é pago.
 4. Baixe o ZIP: `ficha.html` (imprima), `pedido.json` e uma pasta por peça com 3MF, STL e imagem.
 5. No fatiador, abra o **3MF** e associe os filamentos na ordem da ficha. O STL é a peça inteira em uma cor só.
 6. **NFC**: crie a pausa na altura da ficha, coloque a etiqueta na cavidade e continue. Depois grave o endereço que está na ficha. No Chrome do Android, o pedido mostra o botão "Gravar etiqueta"; nos outros celulares, leia o QR Code da ficha e use um aplicativo de NFC. Teste em um iPhone e em um Android.
@@ -65,6 +65,8 @@ const MP_WEBHOOK_SECRET = 'assinatura secreta do webhook';
 
 3. Cadastre o webhook do tópico **Order** com o endereço mostrado em Ajustes.
 4. Teste primeiro com as credenciais de teste. Esta integração foi verificada com um servidor simulado, **ainda não com uma conta real**.
+
+Cada pedido usa uma cobrança só: tocar de novo em pagar reabre a mesma, enquanto ela estiver válida.
 
 O pedido só é liberado depois que o servidor consulta o Mercado Pago e confere valor e número. Nunca coloque essas chaves no GitHub.
 

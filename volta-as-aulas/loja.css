@@ -117,6 +117,8 @@
 .lj-telakit .lj-form h2{margin-bottom:16px;font-size:1.4rem}
 /* carrinho e pedido */
 .lj-vazio,.lj-telacarrinho,.lj-pedido,.lj-texto,.lj-finalizar{padding:44px 0 64px}
+.lj-meus{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:18px 0;padding:12px 16px;background:var(--white-warm);border:1px solid var(--linha);border-radius:var(--radius)}
+.lj-pedido>.btn{margin:0 10px 10px 0}
 .lj-vazio p{margin:14px 0 22px;max-width:60ch}
 .lj-texto{max-width:70ch}.lj-texto h2{font-size:1.3rem;margin:26px 0 8px}
 .lj-itens{margin:24px 0;border-top:1.5px solid var(--ink)}

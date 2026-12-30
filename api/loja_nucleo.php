@@ -477,7 +477,7 @@ function loja_mp(string $metodo, string $caminho, ?array $corpo = null, string $
     $d = json_decode((string)$r, true);
     if ($http < 200 || $http >= 300 || !is_array($d)) {
         error_log('[loja] Mercado Pago HTTP ' . $http . ' em ' . $caminho . ': ' . substr((string)$r, 0, 400));
-        throw new LojaErro('O Mercado Pago não respondeu. Tente de novo ou use outra forma de pagamento.');
+        throw new LojaErro('O Mercado Pago não respondeu. Tente de novo ou use outra forma de pagamento.', $http);
     }
     return $d;
 }
@@ -497,6 +497,14 @@ function loja_mp_criar(array $p): string
 {
     $url = loja_url('loja/#pedido-' . $p['token']);
     $total = number_format((float)$p['total'], 2, '.', '');
+    // Um pedido, uma cobrança: a que já existe é reaproveitada enquanto puder ser paga.
+    if ($p['mp_id'] !== '' && $p['mp_url'] !== '') {
+        if (loja_mp_conferir($p['mp_id'])) return $url;
+        try {
+            $r = loja_mp('GET', '/v1/orders/' . rawurlencode($p['mp_id']));
+            if (in_array($r['status'] ?? '', ['created', 'action_required', 'processing'], true) && abs((float)($r['total_amount'] ?? 0) - (float)$p['total']) < 0.005) return $p['mp_url'];
+        } catch (LojaErro $e) { if ($e->getCode() !== 404) throw $e; }
+    }
     $r = loja_mp('POST', '/v1/orders', [
         'type' => 'online', 'processing_mode' => 'manual', 'capture_mode' => 'automatic_async', 'total_amount' => $total,
         'external_reference' => (string)$p['code'], 'payer' => ['email' => $p['email']],
@@ -517,9 +525,16 @@ function loja_mp_conferir(string $mpId): bool
     $st = db()->prepare('SELECT o.id, o.code, o.total, o.paid FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.mp_id = :m');
     $st->execute([':m' => $mpId]);
     $p = $st->fetch();
-    if (!$p) return false;
-    if ((int)$p['paid']) return true;
-    $r = loja_mp('GET', '/v1/orders/' . rawurlencode($mpId));
+    if ($p && (int)$p['paid']) return true;
+    try { $r = loja_mp('GET', '/v1/orders/' . rawurlencode($mpId)); } catch (LojaErro $e) { if (in_array($e->getCode(), [400, 404], true)) return false; throw $e; }
+    if (!$p) {
+        // cobrança anterior do mesmo pedido: a referência vem do próprio Mercado Pago, não de quem mandou o aviso
+        $st = db()->prepare('SELECT o.id, o.code, o.total, o.paid FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE o.code = :c');
+        $st->execute([':c' => (string)($r['external_reference'] ?? '')]);
+        $p = $st->fetch();
+        if (!$p) return false;
+        if ((int)$p['paid']) return true;
+    }
     $pago = (float)($r['total_paid_amount'] ?? 0);
     if (($r['status'] ?? '') !== 'processed' || ($r['external_reference'] ?? '') !== $p['code'] || $pago + 0.005 < (float)$p['total']) return false;
     loja_confirmar((int)$p['id'], 'Mercado Pago');
@@ -545,7 +560,8 @@ function loja_desfazer_pago(int $id): void
     db()->prepare('UPDATE loja_pedidos SET pago_em = NULL, avisado_em = NULL WHERE order_id = :id')->execute([':id' => $id]);
 }
 
-function loja_avisar(int $id): bool
+/** E-mail à oficina: pedido novo (esperando pagamento) ou pago (liberado para produção). */
+function loja_avisar(int $id, bool $novo = false): bool
 {
     $para = trim((string)loja_ajustes()['emailAviso']);
     if (!filter_var($para, FILTER_VALIDATE_EMAIL)) return false;
@@ -554,9 +570,11 @@ function loja_avisar(int $id): bool
     $o = $st->fetch();
     if (!$o) return false;
     // sem nomes nem contatos no e-mail: os dados ficam só no painel
-    $txt = "O pedido {$o['code']} foi pago e está liberado para produção.\nValor: R$ " . number_format((float)$o['total'], 2, ',', '.') . "\n\nAbra o painel para gerar e baixar os arquivos:\n" . loja_url('admin/loja.html') . "\n";
-    $ok = @mail($para, '=?UTF-8?B?' . base64_encode("Pedido {$o['code']} liberado para produção") . '?=', $txt, "From: {$para}\r\nContent-Type: text/plain; charset=utf-8\r\n");
-    if ($ok) db()->prepare('UPDATE loja_pedidos SET avisado_em = NOW() WHERE order_id = :id')->execute([':id' => $id]);
+    $titulo = $novo ? "Pedido novo {$o['code']}, esperando pagamento" : "Pedido {$o['code']} liberado para produção";
+    $txt = ($novo ? "Chegou o pedido {$o['code']}. Ele ainda não foi pago.\n" : "O pedido {$o['code']} foi pago e está liberado para produção.\n") . 'Valor: R$ ' . number_format((float)$o['total'], 2, ',', '.')
+        . ($novo ? "\n\nSe o cliente pagar com o Pix da sua chave, confira o valor no banco e confirme o pagamento no painel:\n" : "\n\nAbra o painel para gerar e baixar os arquivos:\n") . loja_url('admin/loja.html') . "\n";
+    $ok = @mail($para, '=?UTF-8?B?' . base64_encode($titulo) . '?=', $txt, "From: {$para}\r\nContent-Type: text/plain; charset=utf-8\r\n");
+    if ($ok && !$novo) db()->prepare('UPDATE loja_pedidos SET avisado_em = NOW() WHERE order_id = :id')->execute([':id' => $id]);
     return $ok;
 }
 
@@ -614,6 +632,8 @@ function loja_criar_pedido(array $in): array
         db()->rollBack();
         throw $e;
     }
+    // o pedido já está gravado: uma falha no e-mail não pode virar erro para o cliente
+    try { loja_avisar($id, true); } catch (Throwable $e) { error_log('[loja] aviso de pedido novo: ' . $e->getMessage()); }
     return ['token' => $token, 'codigo' => $code, 'total' => $o['total']];
 }
 
