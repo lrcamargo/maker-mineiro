@@ -549,8 +549,7 @@ label,
 }
 .product-card:hover .product-img img { transform: scale(1.04); }
 .product-img .placeholder,
-.modal-img .placeholder,
-.cart-item .ph {
+.modal-img .placeholder {
   display: grid;
   place-content: center;
   width: 100%;
@@ -1030,8 +1029,6 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   box-shadow: 0 0 0 3px rgba(222,160,44,.25);
 }
 
-/* ============================== CARRINHO ================================ */
-.cart-overlay,
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -1041,33 +1038,8 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   transition: opacity .22s ease;
   z-index: 90;
 }
-.cart-overlay.open,
 .modal-overlay.open { opacity: 1; pointer-events: auto; }
 
-.cart-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  height: 100%;
-  width: min(430px, 94vw);
-  background: var(--paper);
-  border-left: 1.5px solid var(--ink);
-  transform: translateX(102%);
-  transition: transform .25s cubic-bezier(.2,.8,.2,1);
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-}
-.cart-drawer.open { transform: translateX(0); }
-.cart-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 22px;
-  border-bottom: 1.5px solid var(--ink);
-}
-.cart-head h3 { font-size: 1.4rem; }
-.cart-head button,
 .modal-head button {
   width: 34px;
   height: 34px;
@@ -1077,85 +1049,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   line-height: 1;
   transition: background .14s ease, color .14s ease;
 }
-.cart-head button:hover,
 .modal-head button:hover { background: var(--ink); color: var(--paper); }
-.cart-items { flex: 1; overflow-y: auto; padding: 6px 22px; }
-.cart-empty {
-  padding: 50px 10px;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.9;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.cart-item {
-  display: flex;
-  gap: 14px;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--line);
-}
-.cart-item img,
-.cart-item .ph {
-  width: 70px;
-  height: 70px;
-  object-fit: cover;
-  border: 1px solid var(--ink);
-  flex: none;
-  font-size: 7px;
-  letter-spacing: .1em;
-}
-.cart-item .info { flex: 1; }
-.cart-item .name { font-family: var(--font-display); font-size: 1.02rem; color: var(--ink); line-height: 1.2; }
-.cart-item .meta {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: .08em;
-  color: var(--muted);
-  margin: 5px 0 9px;
-}
-.cart-item .qty { display: inline-flex; align-items: center; border: 1px solid var(--ink); }
-.cart-item .qty button { width: 26px; height: 26px; border: 0; background: transparent; font-size: 13px; }
-.cart-item .qty button:hover { background: var(--ink); color: var(--paper); }
-.cart-item .qty span { min-width: 26px; text-align: center; font-family: var(--font-mono); font-size: 11px; }
-.cart-item .remove {
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: var(--terra);
-  margin-left: 12px;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.cart-foot {
-  border-top: 1.5px solid var(--ink);
-  padding: 20px 22px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  background: var(--paper-2);
-}
-.cart-total {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 8px;
-}
-.cart-total span:last-child {
-  font-family: var(--font-display);
-  font-size: 1.45rem;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--ink);
-}
 
 /* =============================== MODAL ================================== */
 .modal-overlay {
@@ -1410,16 +1304,33 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   .ticker-track { animation: none; }
 }
 
-/* ------------------------- Volta às aulas (home) ------------------------- */
-.volta-grade { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
-.volta-info { padding: 14px 16px 18px; display: grid; gap: 8px; justify-items: start; }
-.volta-info h3 { font-size: 1.1rem; margin: 0; }
-.volta-preco { margin: 0; color: var(--muted); font-size: .92rem; }
+/* ------------------------- Campanhas e loja (home) ------------------------ */
+.campanha { background: var(--verde); color: #EDE6D6; border-top: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); }
+.campanha + .campanha { background: var(--paper-2); color: var(--muted); border-top: 0; }
+.campanha h2 { color: #FFFDF8; font-size: clamp(2rem, 4.4vw, 3.4rem); margin-bottom: 14px; text-wrap: balance; }
+.campanha + .campanha h2 { color: var(--ink); }
+.campanha-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; margin-bottom: 34px; }
+.campanha-topo p { margin: 0; max-width: 58ch; }
+.campanha-topo .btn { flex: none; background: var(--terra); border-color: var(--terra); color: #fff; }
+.campanha .product-card { color: var(--text, var(--ink)); }
+.campanha-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.card-loja .product-img { display: block; }
+.card-loja .product-img img { object-fit: contain; filter: none; mix-blend-mode: normal; }
+.card-loja .product-price s { white-space: nowrap; font-family: var(--font-body, inherit); font-size: .9rem; color: var(--muted); }
+.kit-fotos { height: 100%; padding: 8px; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; }
+.product-img .kit-fotos img { width: 33.33%; height: 50%; }
+.nav-campanhas { display: contents; }
+@media (max-width: 1000px) { .campanha-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
-  .volta-grade { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .volta-info { padding: 10px 10px 14px; }
-  .volta-info h3 { font-size: .98rem; }
-  .volta-info .btn { width: 100%; justify-content: center; text-align: center; padding-left: 6px; padding-right: 6px; min-height: 44px; }
+  .campanha { padding: 52px 0; }
+  .campanha-topo { display: block; }
+  .campanha-topo .btn { margin-top: 18px; }
+  .campanha-grade { gap: 12px; }
+  .campanha-grade .product-body { padding: 14px 12px; }
+  .campanha-grade .product-desc { display: none; }
+  .campanha-grade .product-title { font-size: 1.05rem; }
+  .campanha-grade .product-body::before { content: none; }
+  .campanha-grade .product-cat { padding-right: 0; }
+  .search-box { flex: none; width: 100%; max-width: none; }
+  .campanha-grade .btn { text-align: center; justify-content: center; padding-left: 6px; padding-right: 6px; min-height: 44px; }
 }
-.volta-grade .product-img { display: block; aspect-ratio: 1; }
-.volta-grade .product-img img { object-fit: contain; filter: none; mix-blend-mode: normal; }

@@ -41,10 +41,10 @@ function la_painel(): array
     $v = loja_vitrine($a);
     foreach (loja_refs() as $id => $r) {
         $c = loja_custo($a, $id, $r['padrao']['material'], (float)$r['gramas'], (int)$r['trocas']);
-        $produtos[] = ['id' => $id, 'nome' => $r['nome'], 'gramas' => $r['gramas'], 'trocas' => $r['trocas'], 'material' => $r['padrao']['material'], 'custo' => $c, 'preco' => $v['aPartir'][$id]];
+        $produtos[] = ['id' => $id, 'nome' => $r['nome'], 'argola' => $r['argola'], 'gramas' => $r['gramas'], 'trocas' => $r['trocas'], 'material' => $r['padrao']['material'], 'custo' => $c, 'preco' => $v['aPartir'][$id]];
     }
     return ['ok' => true, 'pedidos' => $pedidos, 'parceiros' => $parc, 'cupons' => db()->query('SELECT * FROM loja_cupons ORDER BY id DESC')->fetchAll(),
-        'ajustes' => $a, 'cores' => loja_cores($a), 'semRolos' => !loja_rolos(), 'produtos' => $produtos, 'kits' => $v['kits'],
+        'ajustes' => $a, 'cores' => loja_cores($a), 'semRolos' => !loja_rolos(), 'catalogo' => array_map(fn($p) => ['id' => $p['id'], 'nome' => $p['name'], 'chaveiroNoNome' => mm_e_chaveiro(['comArgola' => []] + $a, $p['id'], $p['name']), 'semPreco' => $p['soOrcamento'] && !in_array($p['id'], $a['soOrcamento'], true)], mm_catalogo_publico()), 'produtos' => $produtos, 'kits' => $v['kits'],
         'servicos' => ['mercadoPago' => loja_mp_token() !== '', 'segredoAviso' => defined('MP_WEBHOOK_SECRET') && constant('MP_WEBHOOK_SECRET') !== '', 'siteUrl' => defined('SITE_URL') && constant('SITE_URL') !== '', 'urlAviso' => loja_url('api/loja.php?action=mp_aviso'), 'pasta' => (is_dir(loja_pasta()) || @mkdir(loja_pasta(), 0750, true)) && is_writable(loja_pasta())]];
 }
 
@@ -94,7 +94,22 @@ function la_ajustes_salvar(array $novo): void
         $n['entrega']['envio'] = $e === null || $e === '' ? null : max(0, (float)$e);
     }
     $ids = array_keys(loja_refs());
-    if (isset($n['desligados'])) $n['desligados'] = array_values(array_intersect($ids, (array)$n['desligados']));
+    $idsKit = array_map(fn($k) => 'kit:' . mm_category_slug((string)($k['id'] ?? '')), (array)($n['kits'] ?? loja_ajustes()['kits']));
+    if (isset($n['desligados'])) $n['desligados'] = array_values(array_intersect(array_merge($ids, $idsKit), (array)$n['desligados']));
+    $texto = fn($x, int $m) => mb_substr(trim(is_scalar($x ?? '') ? (string)($x ?? '') : ''), 0, $m);
+    foreach (['comArgola', 'soOrcamento'] as $k) if (isset($n[$k])) $n[$k] = array_values(array_unique(array_map(fn($x) => $texto($x, 40), (array)$n[$k])));
+    if (isset($n['campanhas'])) {
+        $dia = fn($x) => preg_match('/^\d{4}-\d\d-\d\d$/', $texto($x, 10)) ? $texto($x, 10) : '';
+        $n['campanhas'] = array_map(function ($c) use ($texto, $dia) {
+            $c = (array)$c;
+            $r = ['id' => mm_category_slug($texto($c['id'] ?? $c['nome'] ?? '', 40)), 'nome' => $texto($c['nome'] ?? '', 40), 'titulo' => $texto($c['titulo'] ?? '', 90), 'texto' => $texto($c['texto'] ?? '', 240), 'itens' => array_values(array_unique(array_map(fn($x) => $texto($x, 60), (array)($c['itens'] ?? [])))), 'ativa' => !empty($c['ativa']), 'inicio' => $dia($c['inicio'] ?? ''), 'fim' => $dia($c['fim'] ?? '')];
+            if ($r['id'] === '' || $r['nome'] === '' || $r['titulo'] === '') throw new LojaErro('Cada campanha precisa de nome e título.');
+            if ($r['ativa'] && !$r['itens']) throw new LojaErro('Marque pelo menos um item na campanha ' . $r['nome'] . '.');
+            if ($r['inicio'] !== '' && $r['fim'] !== '' && $r['fim'] < $r['inicio']) throw new LojaErro('Na campanha ' . $r['nome'] . ', o fim está antes do início.');
+            return $r;
+        }, array_slice(array_values((array)$n['campanhas']), 0, 20));
+        if (count(array_unique(array_column($n['campanhas'], 'id'))) !== count($n['campanhas'])) throw new LojaErro('Duas campanhas têm o mesmo nome.');
+    }
     if (isset($n['nomesBloqueados'])) $n['nomesBloqueados'] = array_values(array_filter(array_map(fn($x) => mb_strtolower(trim((string)$x)), (array)$n['nomesBloqueados'])));
     if (isset($n['nfc']) && (($n['nfc']['diametro'] ?? 25) < 18 || ($n['nfc']['diametro'] ?? 25) > 32 || ($n['nfc']['espessura'] ?? 0.4) < 0.2 || ($n['nfc']['espessura'] ?? 0.4) > 1.6)) throw new LojaErro('A etiqueta NFC precisa ter de 18 a 32 mm de diâmetro e de 0,2 a 1,6 mm de espessura.');
     if (isset($n['emailAviso']) && $n['emailAviso'] !== '' && !filter_var($n['emailAviso'], FILTER_VALIDATE_EMAIL)) throw new LojaErro('Confira o e-mail de aviso.');

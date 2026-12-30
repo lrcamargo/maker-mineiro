@@ -12,4 +12,4 @@ import { marcador, lapis } from './papelaria.js';
 export const PRODUTOS = [mochilinha, mochilinhaNFC, chaveiro, tagMochila, tagLancheira, tagGarrafa, tagEstojo, marcador, lapis];
 export const produto = (id) => PRODUTOS.find((p) => p.id === id);
 /** Versão gravada em cada pedido. Aumente quando mudar a geometria de algum produto. */
-export const VERSAO_GERADORES = '1.0.0';
+export const VERSAO_GERADORES = '1.1.0';

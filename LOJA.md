@@ -5,7 +5,7 @@ Guia para instalar, usar e manter a loja com geradores 3D (`/volta-as-aulas`) e 
 ## Instalar no site atual
 
 1. **Faça backup**: no painel da oficina, "Baixar backup"; no hPanel, exporte o banco e copie `public_html`.
-2. Envie estes itens para `public_html`, por cima dos atuais: `index.html`, `css/`, `admin/`, `api/`, `geradores/`, `volta-as-aulas/` e `c/`. **Não apague `api/config.php`**: ele não vem no pacote, e é ele que guarda suas senhas. Envie também os arquivos `.htaccess`, que o gerenciador pode esconder.
+2. Envie estes itens para `public_html`, por cima dos atuais: `index.html`, `css/`, `admin/`, `api/`, `js/`, `geradores/`, `loja/`, `volta-as-aulas/` e `c/`. **Não apague `api/config.php`**: ele não vem no pacote, e é ele que guarda suas senhas. Envie também os arquivos `.htaccess`, que o gerenciador pode esconder.
 3. Abra `/volta-as-aulas/` uma vez. As tabelas novas são criadas sozinhas; as antigas não mudam.
 4. Confira a proteção: `/api/privado/pedidos/` precisa responder "Forbidden" (403).
 5. Entre em `/admin/` e abra **Loja de personalizados**. Preencha os Ajustes: chave Pix, e-mail de aviso, frete (vazio deixa só retirada), prazo e medidas da etiqueta NFC.
@@ -24,11 +24,22 @@ As cores vêm do **Estoque de filamento** do painel da oficina. Enquanto não h�
 
 Os identificadores de lancheira e garrafinha são vendidos só em PETG. PETG suporta mais calor que PLA, mas também deforma, por exemplo dentro de um carro ao sol. Nada aqui foi avaliado para contato com alimentos.
 
+## Vitrine e campanhas
+
+Na aba **Vitrine** do painel da loja:
+
+- **À venda agora**: desmarque o que não dá para produzir no momento. Um kit sai da loja se uma peça dele estiver desmarcada.
+- **Outros produtos**: os do painel da oficina entram no mesmo carrinho. O preço é o do cadastro. Os que só têm "a partir de", sem tamanhos, e os que você desmarcar ficam para orçamento pelo WhatsApp. O estoque de peças prontas não baixa sozinho: ajuste no painel da oficina.
+- **Produtos com argola**: o valor da argola é somado a cada chaveiro. Vale para as peças com argola da loja, para produtos com "chaveiro" no nome e para os que você marcar.
+- **Campanhas**: as ligadas, dentro das datas, aparecem em destaque na página principal. `/volta-as-aulas/` continua no ar mesmo com a campanha desligada, por causa dos QR Codes das papelarias.
+
+A comissão da papelaria vale só para personalizados e kits.
+
 ## Dia a dia
 
 1. O pedido entra em **Pedidos** e também no caixa do painel da oficina.
 2. **Pagamento**: com Mercado Pago ligado, a confirmação é automática. No Pix com a sua chave, confira o extrato e toque em "Confirmar pagamento".
-3. **Arquivos**: com o painel da loja aberto, os arquivos dos pedidos pagos são gerados sozinhos, no seu navegador. Se ele estiver fechado, são gerados quando você abrir. O e-mail de aviso sai na hora do pagamento.
+3. **Arquivos**: com o painel da loja aberto, os arquivos dos pedidos pagos são gerados sozinhos, no seu navegador. Se ele estiver fechado, são gerados quando você abrir. Saem dois e-mails de aviso: quando o pedido chega e quando ele é pago.
 4. Baixe o ZIP: `ficha.html` (imprima), `pedido.json` e uma pasta por peça com 3MF, STL e imagem.
 5. No fatiador, abra o **3MF** e associe os filamentos na ordem da ficha. O STL é a peça inteira em uma cor só.
 6. **NFC**: crie a pausa na altura da ficha, coloque a etiqueta na cavidade e continue. Depois grave o endereço que está na ficha. No Chrome do Android, o pedido mostra o botão "Gravar etiqueta"; nos outros celulares, leia o QR Code da ficha e use um aplicativo de NFC. Teste em um iPhone e em um Android.
@@ -54,6 +65,8 @@ const MP_WEBHOOK_SECRET = 'assinatura secreta do webhook';
 
 3. Cadastre o webhook do tópico **Order** com o endereço mostrado em Ajustes.
 4. Teste primeiro com as credenciais de teste. Esta integração foi verificada com um servidor simulado, **ainda não com uma conta real**.
+
+Cada pedido usa uma cobrança só: tocar de novo em pagar reabre a mesma, enquanto ela estiver válida.
 
 O pedido só é liberado depois que o servidor consulta o Mercado Pago e confere valor e número. Nunca coloque essas chaves no GitHub.
 

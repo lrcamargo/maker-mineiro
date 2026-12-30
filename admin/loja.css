@@ -40,3 +40,4 @@
 .admin-body .panel h2 { font-family: var(--font-display); font-size: 1.25rem; letter-spacing: 0; text-transform: none; color: var(--ink); }
 .admin-body table.tbl th, .admin-body table.tbl td, .admin-body .st { font-family: var(--font-body); font-size: .88rem; letter-spacing: 0; text-transform: none; }
 .pl-acoes select, .pl-acoes input, .pl-linha input, .pl-linha select, .pl-linha textarea { border-radius: 6px !important; }
+.pl-sub { margin: 34px 0 6px; }

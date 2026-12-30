@@ -11,15 +11,17 @@ const store = {
   set(key, value) { try { localStorage.setItem(key, value); } catch (e) {} },
   remove(key) { try { localStorage.removeItem(key); } catch (e) {} },
 };
+/* Um carrinho só para o site inteiro: o mesmo da loja de personalizados (/loja/). */
+const CART_KEY = 'mm_loja_carrinho';
 function loadCart() {
-  try { const c = JSON.parse(store.get('pf_cart', '[]')); return Array.isArray(c) ? c : []; }
+  try { const c = JSON.parse(store.get(CART_KEY, '[]')); return Array.isArray(c) ? c : []; }
   catch (e) { return []; }
 }
+let LOJA = null; // resposta de api/loja.php; sem ela, o site mostra os produtos e atende pelo WhatsApp
 
 const state = {
   filter: 'all',
   search: '',
-  cart: loadCart(),
 };
 
 // ---------- Helpers ----------
@@ -74,7 +76,6 @@ function toast(msg) {
   t._t = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
-function saveCart() { store.set('pf_cart', JSON.stringify(state.cart)); }
 
 // ---------- Render products ----------
 function productBadge(type, product) {
@@ -115,36 +116,111 @@ function renderProducts() {
     return;
   }
   empty.style.display = 'none';
-  grid.innerHTML = list.map(p => {
-    const sizeOptions = p.sizeOptions || [];
-    const config = p.productConfiguration || {};
-    const computedPrices = Object.values(config.prices || {}).map(Number).filter(v => Number.isFinite(v) && v > 0);
-    const hasChoices = !!config.enabled || !!config.giftEnabled || sizeOptions.length || (p.filamentOptions || []).length;
-    const cardPrice = config.enabled ? (computedPrices.length ? Math.min(...computedPrices) : Number(p.price)) : (sizeOptions.length ? Math.min(...sizeOptions.map(o => Number(o.price))) : Number(p.price));
+  grid.innerHTML = list.map(cardHTML).join('');
+}
+
+const canBuy = (p) => !!LOJA && !p.link && p.soOrcamento === false;
+
+function cardImage(p) {
+  if (p.images) return `<div class="kit-fotos">${p.images.map(src => `<img src="${safeText(src)}" alt="" loading="lazy">`).join('')}</div>`;
+  return p.image ? `<img src="${safeText(p.image)}" alt="${safeText(p.name)}" loading="lazy">` : `<div class="placeholder">sem foto<br>sob encomenda</div>`;
+}
+
+function cardHTML(p) {
+  const id = safeText(p.id);
+  // personalizados e kits: a compra acontece no gerador
+  if (p.link) {
     return `
-    <article class="product-card" data-id="${p.id}">
+    <article class="product-card card-loja">
+      <a class="product-img" href="${safeText(p.link)}" tabindex="-1" aria-hidden="true">${cardImage(p)}</a>
+      <div class="product-body">
+        <div class="product-cat">${p.kit ? 'Kit com desconto' : 'Personalize em 3D'}</div>
+        <h3 class="product-title">${safeText(p.name)}</h3>
+        <p class="product-desc">${safeText(p.description)}</p>
+        <div class="product-meta"><div class="product-price"><span class="from">A partir de</span>${fmt(p.price)}${p.oldPrice ? ` <s>${fmt(p.oldPrice)}</s>` : ''}</div></div>
+        <div class="product-actions"><a class="btn btn-primary btn-sm" href="${safeText(p.link)}" aria-label="${p.kit ? 'Montar' : 'Personalizar e comprar'}: ${safeText(p.name)}">${p.kit ? 'Montar este kit' : 'Personalizar e comprar'}</a></div>
+      </div>
+    </article>`;
+  }
+  const sizeOptions = p.sizeOptions || [];
+  const config = p.productConfiguration || {};
+  const computedPrices = Object.values(config.prices || {}).map(Number).filter(v => Number.isFinite(v) && v > 0);
+  const hasChoices = !!config.enabled || !!config.giftEnabled || sizeOptions.length || (p.filamentOptions || []).length;
+  const cardPrice = config.enabled ? (computedPrices.length ? Math.min(...computedPrices) : Number(p.price)) : (sizeOptions.length ? Math.min(...sizeOptions.map(o => Number(o.price))) : Number(p.price));
+  const variesPrice = config.enabled ? computedPrices.length > 1 : sizeOptions.length > 1;
+  const main = canBuy(p)
+    ? `<button class="btn btn-primary btn-sm" data-${hasChoices ? 'open' : 'buy'}="${id}">${hasChoices ? 'Escolher e comprar' : 'Comprar'}</button>`
+    : `<button class="btn btn-primary btn-sm" data-quote="${id}">Pedir orçamento</button>`;
+  return `
+    <article class="product-card" data-id="${id}">
       <div class="product-img">
-        ${p.image ? `<img src="${p.image}" alt="${p.name}" loading="lazy">` : `<div class="placeholder">sem foto<br>sob encomenda</div>`}
+        ${cardImage(p)}
         ${productBadge(p.type, p)}
       </div>
       <div class="product-body">
-        <div class="product-cat">${categoryLabel(p.category)}</div>
-        <h3 class="product-title">${p.name}</h3>
-        <p class="product-desc">${p.description}</p>
+        <div class="product-cat">${safeText(categoryLabel(p.category))}</div>
+        <h3 class="product-title">${safeText(p.name)}</h3>
+        <p class="product-desc">${safeText(p.description)}</p>
         <div class="product-meta">
           <div class="product-price">
-            ${p.priceLabel || ((config.enabled ? computedPrices.length > 0 : sizeOptions.length > 0) ? 'A partir de' : '') ? `<span class="from">${p.priceLabel || 'A partir de'}</span>` : ''}
-            ${config.enabled && !computedPrices.length ? 'Preço sob consulta' : fmt(cardPrice)}
+            ${p.priceLabel || variesPrice ? `<span class="from">${safeText(p.priceLabel || 'A partir de')}</span>` : ''}
+            ${!(cardPrice > 0) || (config.enabled && !computedPrices.length) ? 'Preço sob consulta' : fmt(cardPrice)}
           </div>
         </div>
         <div class="product-actions">
-          <button class="btn btn-ghost btn-sm" onclick="openProduct('${p.id}')">Detalhes</button>
-          <button class="btn btn-primary btn-sm" onclick="${hasChoices ? `openProduct('${p.id}')` : `addToCart('${p.id}')`}">${hasChoices ? 'Escolher opções' : 'Encomendar'}</button>
+          <button class="btn btn-ghost btn-sm" data-open="${id}">Detalhes</button>
+          ${main}
         </div>
       </div>
     </article>
   `;
-  }).join('');
+}
+
+// um só ouvinte para todos os cartões, no catálogo e nas campanhas
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-open],[data-buy],[data-quote]');
+  if (!b) return;
+  if (b.dataset.open) openProduct(b.dataset.open);
+  else if (b.dataset.buy) addToCart(b.dataset.buy);
+  else { const p = PRODUCTS.find(x => x.id === b.dataset.quote); if (p) whatsProduct(p); }
+});
+
+// ---------- Personalizados, kits e campanhas ----------
+async function loadLoja() {
+  if (location.protocol === 'file:') return;
+  try {
+    const r = await fetch('api/loja.php?action=catalogo', { cache: 'no-store' });
+    const d = await r.json();
+    if (d.ok) LOJA = d;
+  } catch (e) { /* sem a loja, o site segue com o catálogo e o WhatsApp */ }
+}
+function addLojaProducts() {
+  if (!LOJA) return;
+  const foto = (id) => `volta-as-aulas/fotos/${id}.webp`;
+  const vendaveis = new Set(LOJA.personalizaveis.map(p => p.id));
+  const kits = LOJA.kits.filter(k => k.pecas.every(id => vendaveis.has(id)));
+  kits.forEach(k => PRODUCTS.push({ id: 'kit:' + k.id, kit: true, name: k.nome, category: 'kits', price: k.aPartir, oldPrice: k.avulso, description: k.frase, images: k.pecas.map(foto), link: 'loja/#kit-' + encodeURIComponent(k.id) }));
+  LOJA.personalizaveis.forEach(p => PRODUCTS.push({ id: 'loja:' + p.id, name: p.nome, category: 'personalizado', price: p.aPartir, description: p.resumo, image: foto(p.id), link: 'loja/#p-' + p.id }));
+  if (kits.length) CATEGORIES.splice(1, 0, { id: 'kits', label: 'Kits' });
+  if (!CATEGORIES.some(c => c.id === 'personalizado')) CATEGORIES.splice(1, 0, { id: 'personalizado', label: 'Personalizados' });
+}
+function renderCampaigns() {
+  const host = $('#campanhas'), nav = $('#navCampanhas');
+  if (!host || !LOJA) return;
+  const url = (c) => c.id === 'volta-as-aulas' ? 'volta-as-aulas/' : 'loja/#campanha-' + encodeURIComponent(c.id);
+  const find = (i) => PRODUCTS.find(p => p.id === (i.startsWith('kit:') ? i : i.startsWith('cat:') ? i.slice(4) : 'loja:' + i));
+  const list = LOJA.campanhas.map(c => ({ ...c, produtos: c.itens.map(find).filter(Boolean) })).filter(c => c.produtos.length);
+  host.innerHTML = list.map(c => `
+    <section class="section campanha" id="campanha-${safeText(c.id)}">
+      <div class="container">
+        <div class="campanha-topo">
+          <div><h2>${safeText(c.titulo)}</h2><p>${safeText(c.texto)}</p></div>
+          <a class="btn btn-primary" href="${url(c)}">Ver tudo de ${safeText(c.nome)}</a>
+        </div>
+        <div class="products-grid campanha-grade">${c.produtos.slice(0, 4).map(cardHTML).join('')}</div>
+      </div>
+    </section>`).join('');
+  if (nav) nav.innerHTML = list.slice(0, 2).map(c => `<a href="${url(c)}">${safeText(c.nome)}</a>`).join('');
 }
 
 function categoryLabel(id) {
@@ -177,7 +253,9 @@ function initFilters() {
 function openProduct(id) {
   const p = PRODUCTS.find(x => x.id === id);
   if (!p) return;
+  if (p.link) { location.href = p.link; return; }
   const modal = $('#productModal');
+  $('#modalCart').style.display = canBuy(p) ? '' : 'none';
   $('#modalImg').innerHTML = p.image ? `<img src="${p.image}" alt="${safeText(p.name)}">` : `<div class="placeholder">sem foto · sob encomenda</div>`;
   $('#modalTitle').textContent = p.name;
   $('#modalCat').textContent = categoryLabel(p.category) + ' · ' + (p.type === 'custom' ? 'Personalizado' : p.type === 'stock' ? 'Em estoque' : 'Sob encomenda');
@@ -324,7 +402,7 @@ function openProduct(id) {
     $('#modalCart').onclick = () => {
       const pick = chosenOptions();
       if (pick.price === null) return;
-      addToCart(p.id, { price: pick.price, variant: pick.variant, model: pick.model });
+      addToCart(p.id, { variant: pick.variant, image: pick.model.image, opcoes: { modelo: pick.model.id, tamanho: pick.size, combo: pick.combo?.id || '', presente: pick.isGift ? '1' : '' } });
       closeModal();
     };
     renderAdvanced();
@@ -390,7 +468,11 @@ function openProduct(id) {
     paintGift(false);
     updateLegacyPrice();
     $('#modalWhats').onclick = () => whatsProduct(p, legacyChoice());
-    $('#modalCart').onclick = () => { addToCart(p.id, legacyChoice()); closeModal(); };
+    $('#modalCart').onclick = () => {
+      const pick = legacyChoice();
+      addToCart(p.id, { variant: pick.variant, opcoes: { tamanho: pick.size?.size || '', cor: pick.filament?.color || '', material: pick.filament?.material || '', presente: pick.isGift ? '1' : '' } });
+      closeModal();
+    };
   }
   modal.classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -419,109 +501,27 @@ window.openProduct = openProduct;
 window.closeModal = closeModal;
 
 // ---------- Cart ----------
-function addToCart(id, filament = null) {
+// O preço não vai no carrinho: quem calcula é o servidor, com as opções escolhidas.
+function addToCart(id, pick = null) {
   const p = PRODUCTS.find(x => x.id === id);
-  if (!p) return;
+  if (!p || !canBuy(p)) return;
   const hasChoices = !!p.productConfiguration?.enabled || !!p.productConfiguration?.giftEnabled || (p.filamentOptions || []).length || (p.sizeOptions || []).length;
-  if (hasChoices && !filament) return openProduct(id);
-  const picked = filament || {};
-  const variantParts = picked.variant ? [picked.variant] : [];
-  if (!picked.variant && picked.size) variantParts.push(picked.size.size);
-  if (!picked.variant && picked.filament) variantParts.push(`${picked.filament.color} · ${picked.filament.material}`);
-  const variant = variantParts.join(' / ');
-  const price = Number(picked.price ?? p.price);
-  const existing = state.cart.find(i => i.id === id && (i.variant || '') === variant);
-  if (existing) existing.qty += 1;
-  else state.cart.push({ id, name: p.name, price, image: picked.model?.image || p.image, qty: 1, variant });
-  saveCart();
+  if (hasChoices && !pick) return openProduct(id);
+  const opcoes = pick?.opcoes || {}, cart = loadCart();
+  const same = cart.find(i => i.catalogo === id && JSON.stringify(i.opcoes) === JSON.stringify(opcoes));
+  if (same) same.qtd = Math.min(99, same.qtd + 1);
+  else cart.push({ uid: Math.random().toString(36).slice(2, 10), catalogo: id, opcoes, nome: p.name, variante: pick?.variant || '', img: pick?.image || p.image || '', qtd: 1 });
+  store.set(CART_KEY, JSON.stringify(cart));
   updateCartUI();
-  toast('Adicionado ao orçamento: ' + p.name);
+  toast(loadCart().length ? 'No carrinho: ' + p.name : 'Este navegador não guardou o carrinho. Fale com a gente pelo WhatsApp.');
 }
-window.addToCart = addToCart;
-
-function removeFromCart(index) {
-  state.cart.splice(Number(index), 1);
-  saveCart(); updateCartUI();
-}
-function changeQty(index, delta) {
-  const item = state.cart[Number(index)];
-  if (!item) return;
-  item.qty += delta;
-  if (item.qty <= 0) removeFromCart(index);
-  else { saveCart(); updateCartUI(); }
-}
-window.removeFromCart = removeFromCart;
-window.changeQty = changeQty;
-
-function cartTotal() { return state.cart.reduce((s, i) => s + i.price * i.qty, 0); }
 
 function updateCartUI() {
   const badge = $('#cartBadge');
-  const count = state.cart.reduce((s, i) => s + i.qty, 0);
+  const count = loadCart().reduce((s, i) => s + (Number(i.qtd) || 0), 0);
   badge.textContent = count;
   badge.style.display = count ? 'grid' : 'none';
-  const items = $('#cartItems');
-  const foot = $('#cartFoot');
-  if (!state.cart.length) {
-    items.innerHTML = `<div class="cart-empty">Seu orçamento está vazio.<br>Adicione produtos para solicitar um orçamento.</div>`;
-    foot.style.display = 'none';
-    return;
-  }
-  foot.style.display = 'block';
-  items.innerHTML = state.cart.map((i, index) => `
-    <div class="cart-item">
-      ${i.image ? `<img src="${i.image}" alt="">` : `<div class="ph">—</div>`}
-      <div class="info">
-        <div class="name">${i.name}</div>
-        ${i.variant ? `<div class="meta">Opções: ${i.variant}</div>` : ''}
-        <div class="meta">${fmt(i.price)} × ${i.qty} = ${fmt(i.price * i.qty)}</div>
-        <div class="qty">
-          <button onclick="changeQty(${index},-1)">−</button>
-          <span>${i.qty}</span>
-          <button onclick="changeQty(${index},1)">+</button>
-        </div>
-        <div class="remove" onclick="removeFromCart(${index})">Remover</div>
-      </div>
-    </div>
-  `).join('');
-  $('#cartTotal').textContent = fmt(cartTotal());
 }
-
-function openCart() {
-  $('#cartOverlay').classList.add('open');
-  $('#cartDrawer').classList.add('open');
-  document.body.style.overflow = 'hidden';
-}
-function closeCart() {
-  $('#cartOverlay').classList.remove('open');
-  $('#cartDrawer').classList.remove('open');
-  document.body.style.overflow = '';
-}
-window.openCart = openCart;
-window.closeCart = closeCart;
-
-function buildWhatsMessage() {
-  if (!state.cart.length) return 'Olá! Gostaria de um orçamento.';
-  let msg = 'Olá! Gostaria de solicitar um orçamento:\n\n';
-  state.cart.forEach(i => {
-    msg += `• ${i.name}${i.variant ? ` (${i.variant})` : ''} — ${i.qty}x — ${fmt(i.price * i.qty)}\n`;
-  });
-  msg += `\nTotal estimado: ${fmt(cartTotal())}\n\n`;
-  msg += 'Aguardo retorno. Obrigado!';
-  return msg;
-}
-
-function sendCartWhats() {
-  const msg = encodeURIComponent(buildWhatsMessage());
-  window.open(`https://wa.me/${STORE_CONFIG.whatsapp}?text=${msg}`, '_blank');
-}
-function sendCartEmail() {
-  const subject = encodeURIComponent('Solicitação de orçamento - ' + STORE_CONFIG.name);
-  const body = encodeURIComponent(buildWhatsMessage());
-  window.location.href = `mailto:${STORE_CONFIG.email}?subject=${subject}&body=${body}`;
-}
-window.sendCartWhats = sendCartWhats;
-window.sendCartEmail = sendCartEmail;
 
 function whatsProduct(p, choices = {}) {
   const filament = choices.filament;
@@ -686,7 +686,9 @@ function renderStoreInfo() {
 
 // ---------- Init ----------
 document.addEventListener('DOMContentLoaded', async () => {
-  await loadRemoteCatalog();
+  await Promise.all([loadRemoteCatalog(), loadLoja()]);
+  addLojaProducts();
+  renderCampaigns();
   renderStoreInfo();
   initFilters();
   renderProducts();
@@ -694,14 +696,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   initContactForm();
   initMenu();
   updateCartUI();
+  window.addEventListener('pageshow', updateCartUI);
+  // guarda a papelaria também quando o cliente entra pela página principal
+  const parceiro = new URLSearchParams(location.search).get('parceiro');
+  if (parceiro) $$('a[href^="loja/"], a[href^="volta-as-aulas/"]').forEach(a => { const [path, hash] = a.getAttribute('href').split('#'); a.setAttribute('href', `${path}?parceiro=${encodeURIComponent(parceiro)}${hash ? '#' + hash : ''}`); });
+  const pedido = new URLSearchParams(location.search).get('produto');
+  if (pedido) openProduct(pedido);
+  else if (location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 
   // Modal close
   $('#modalClose')?.addEventListener('click', closeModal);
   $('#productModal')?.addEventListener('click', e => { if (e.target.id === 'productModal') closeModal(); });
-  // Cart
-  $('#cartBtn')?.addEventListener('click', openCart);
-  $('#cartOverlay')?.addEventListener('click', closeCart);
-  $('#cartClose')?.addEventListener('click', closeCart);
   // Smooth scroll for anchors
   $$('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
     const id = a.getAttribute('href');

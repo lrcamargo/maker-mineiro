@@ -19,11 +19,14 @@ export function telaFinalizar(app) {
   const total = h('div', { classe: 'lj-contas' }), erro = h('p', { classe: 'lj-aviso erro', hidden: true, role: 'alert' }), endereco = h('div', { hidden: true }, campo('CEP', 'cep', { inputmode: 'numeric', autocomplete: 'postal-code', maxlength: 9 }), campo('Endereço completo', 'endereco', { autocomplete: 'street-address', maxlength: 200 }, 'Rua, número, complemento, bairro, cidade e estado.'));
   const enviar = h('button', { classe: 'btn btn-primary', type: 'submit' }, 'Fazer o pedido');
   const falhar = (t) => { erro.textContent = t; erro.hidden = !t; if (t) erro.scrollIntoView({ block: 'center' }); };
+  let vez = 0, somado = false;
   async function contas() {
-    try { const o = await api('orcar', { itens: paraServidor(), entrega: st.entrega, cupom: st.cupom });
-      total.replaceChildren(h('p', {}, 'Peças', h('b', {}, reais(o.subtotal))), o.desconto > 0 && h('p', {}, 'Descontos', h('b', {}, '− ' + reais(o.desconto))), h('p', {}, 'Entrega', h('b', {}, o.frete > 0 ? reais(o.frete) : 'grátis')), h('p', { classe: 'tot' }, 'Total', h('b', {}, reais(o.total))));
+    const eu = ++vez; somado = false; enviar.disabled = true;
+    try { const o = await api('orcar', { itens: paraServidor(), entrega: st.entrega, cupom: st.cupom }); if (eu !== vez) return; somado = true;
+      total.replaceChildren(...[h('p', {}, 'Peças', h('b', {}, reais(o.subtotal))), o.desconto > 0 && h('p', {}, 'Descontos', h('b', {}, '− ' + reais(o.desconto))), h('p', {}, 'Entrega', h('b', {}, o.frete > 0 ? reais(o.frete) : 'grátis')), h('p', { classe: 'tot' }, 'Total', h('b', {}, reais(o.total)))].filter(Boolean));
       if (st.cupom && !o.cupom) recado('Este cupom não vale para o pedido.'); falhar('');
-    } catch (e) { falhar(e.message); }
+    } catch (e) { if (eu !== vez) return; total.replaceChildren(); falhar(e.message); }
+    enviar.disabled = false;
   }
   const entregas = [['retirada', 'Retirar na oficina, em Pouso Alegre', 'grátis'], loja.parceiro?.retirada && ['parceiro', `Retirar em ${loja.parceiro.nome}`, 'grátis'], c.entrega.envio !== null && ['envio', 'Receber em casa', reais(c.entrega.envio)]].filter(Boolean);
   const cupom = h('input', { id: 'f-cupom', type: 'text', maxlength: 30, autocomplete: 'off' }), parc = h('input', { id: 'f-parceiro', type: 'text', maxlength: 40, autocomplete: 'off', value: loja.parceiro?.codigo || '' });
@@ -32,12 +35,13 @@ export function telaFinalizar(app) {
     if (!v('nome')) return falhar('Escreva seu nome.'); if (v('telefone').replace(/\D/g, '').length < 10) return falhar('Confira o WhatsApp com DDD.'); if (!/^\S+@\S+\.\S+$/.test(v('email'))) return falhar('Confira o e-mail.');
     if (st.entrega === 'envio' && (v('cep').replace(/\D/g, '').length !== 8 || v('endereco').length < 10)) return falhar('Preencha o CEP e o endereço completo.');
     if (!f.get('aceite')) return falhar('Confirme que você é o responsável e aceita o uso dos dados para o pedido.');
+    if (!somado) return contas(); // ninguém envia sem ver o total
     enviar.disabled = true; enviar.textContent = 'Enviando…'; falhar('');
     try {
       const digitado = parc.value.trim().toLowerCase(); if (digitado !== (loja.parceiro?.codigo || '')) await definirParceiro(digitado, true);
       const cliente = { nome: v('nome'), telefone: v('telefone'), email: v('email'), cep: v('cep'), endereco: v('endereco') };
       const r = await api('pedido', { itens: paraServidor(), cliente, entrega: st.entrega, cupom: st.cupom, parceiro: loja.parceiro?.codigo || '', observacao: v('obs'), aceite: true, site: v('site') });
-      guardar.gravar('mm_loja_cliente', { nome: cliente.nome, telefone: cliente.telefone, email: cliente.email }); loja.carrinho = []; salvarCarrinho(); location.hash = `pedido-${r.token}`;
+      guardar.gravar('mm_loja_cliente', { nome: cliente.nome, telefone: cliente.telefone, email: cliente.email }); lembrarPedido(r.token, r.codigo); loja.carrinho = []; salvarCarrinho(); location.hash = `pedido-${r.token}`;
     } catch (e) { falhar(e.message); enviar.disabled = false; enviar.textContent = 'Fazer o pedido'; }
   } },
     h('div', { classe: 'lj-form' }, h('h1', {}, 'Finalizar pedido'),
@@ -49,6 +53,15 @@ export function telaFinalizar(app) {
       h('div', { classe: 'lj-campo lj-cupom' }, h('label', { for: 'f-cupom' }, 'Cupom'), cupom, h('button', { type: 'button', classe: 'btn btn-ghost btn-sm', onclick: () => { st.cupom = cupom.value.trim(); contas(); } }, 'Usar')),
       h('div', { classe: 'lj-campo' }, h('label', { for: 'f-parceiro' }, 'Código da papelaria (opcional)'), parc), erro, enviar, h('p', { classe: 'lj-nota' }, `Prazo de produção: ${c.prazo}. Ele começa a contar depois da confirmação do pagamento.`)));
   app.replaceChildren(form); contas();
+}
+
+/* Pedidos feitos neste aparelho: só número e endereço, por 60 dias. */
+const pedidos = () => guardar.ler('mm_loja_pedidos', []).filter((p) => /^[a-f0-9]{40}$/.test(p.token) && Date.now() - p.em < 60 * 864e5);
+const lembrarPedido = (token, codigo) => guardar.gravar('mm_loja_pedidos', [{ token, codigo, em: Date.now() }, ...pedidos().filter((p) => p.token !== token)].slice(0, 5));
+export function meusPedidos() {
+  const l = pedidos(); if (!l.length) return null;
+  return h('div', { classe: 'lj-meus' }, h('b', {}, l.length > 1 ? 'Seus pedidos neste aparelho' : 'Seu pedido neste aparelho'), l.map((p) => h('span', {}, h('a', { classe: 'lj-link', href: '#pedido-' + p.token }, p.codigo))),
+    h('button', { type: 'button', classe: 'lj-link', onclick: (e) => { guardar.gravar('mm_loja_pedidos', []); e.target.closest('.lj-meus').remove(); } }, 'Esquecer'));
 }
 
 const SITUACAO = { novo: 'Na fila de impressão', producao: 'Em produção', pronto: 'Pronto para entrega', enviado: 'Enviado', entregue: 'Entregue', cancelado: 'Cancelado' };
@@ -64,14 +77,15 @@ export async function telaPedido(app, token) {
   }
   app.replaceChildren(h('div', { classe: 'container lj-pedido' }, h('h1', {}, p.pago ? 'Pagamento confirmado' : p.situacao === 'cancelado' ? 'Pedido cancelado' : 'Pedido recebido'), h('p', { classe: 'lj-resumo' }, `Pedido ${p.codigo}. `, p.pago || p.situacao === 'cancelado' ? SITUACAO[p.situacao] || p.situacao : 'A produção começa depois do pagamento.'),
     pagar, h('div', { classe: 'lj-caixa' }, h('h2', {}, 'Itens'), p.itens.map((i) => h('p', {}, `${i.qtd} × ${i.nome}`, h('b', {}, reais(i.total)))), p.desconto > 0 && h('p', {}, 'Descontos', h('b', {}, '− ' + reais(p.desconto))), p.frete > 0 && h('p', {}, 'Entrega', h('b', {}, reais(p.frete))), h('p', { classe: 'tot' }, 'Total', h('b', {}, reais(p.total)))),
-    h('p', { classe: 'lj-nota' }, 'Guarde o endereço desta página para acompanhar o pedido. Quem tiver o endereço vê as informações acima.'), h('button', { type: 'button', classe: 'btn btn-ghost', onclick: () => telaPedido(app, token) }, 'Atualizar situação')));
+    h('p', { classe: 'lj-nota' }, 'Este aparelho lembra do pedido por 60 dias, no carrinho e na página da loja. Para abrir em outro, copie o endereço. Quem tiver o endereço vê as informações acima.'),
+    h('button', { type: 'button', classe: 'btn btn-ghost', onclick: async () => { try { await navigator.clipboard.writeText(location.href); recado('Endereço do pedido copiado.'); } catch { recado('Não consegui copiar. Use o endereço no alto do navegador.'); } } }, 'Copiar endereço do pedido'), h('button', { type: 'button', classe: 'btn btn-ghost', onclick: () => telaPedido(app, token) }, 'Atualizar situação')));
 }
 
 export function telaPrivacidade(app) {
   app.replaceChildren(h('div', { classe: 'container lj-texto' }, h('h1', {}, 'Privacidade'),
-    h('p', {}, 'Usamos seu nome, WhatsApp, e-mail e endereço (quando há entrega) para produzir, cobrar e entregar o pedido. O nome escrito na peça é usado só para fabricá-la.'),
+    h('p', {}, 'Usamos seu nome, WhatsApp, e-mail e endereço (quando há entrega) para produzir, cobrar e entregar o pedido. O nome escrito em uma peça personalizada é usado só para fabricá-la.'),
     h('h2', {}, 'Dados de crianças'), h('p', {}, 'Pedimos só o primeiro nome ou apelido. Não escreva sobrenome, escola, endereço ou documento na peça. A compra deve ser feita por um adulto responsável.'),
     h('h2', {}, 'NFC'), h('p', {}, 'A etiqueta NFC pode ser lida por qualquer celular encostado nela. Por isso gravamos só os nomes e telefones de responsáveis que você informar, nunca o nome da criança. Quando há mais de um dado, a etiqueta abre uma página do nosso site; os contatos ficam no próprio endereço gravado na etiqueta e não são enviados ao servidor.'),
     h('h2', {}, 'Com quem compartilhamos'), h('p', {}, 'Com o serviço de pagamento e com a transportadora, no que for necessário. A papelaria que indicou a compra vê o número do pedido, a data, o valor e a comissão, sem nomes nem contatos.'),
-    h('h2', {}, 'Seus direitos'), h('p', {}, 'Você pode pedir acesso, correção ou exclusão dos dados pelo e-mail contato@makermineiro.com.br. Registros exigidos por lei, como os fiscais, são mantidos pelo prazo legal.')));
+    h('h2', {}, 'Seus direitos'), h('p', {}, 'Você pode pedir acesso, correção ou exclusão dos dados pelo e-mail contato@makermineiro.com.br. Registros exigidos por lei, como os fiscais, são mantidos pelo prazo legal. O número e o endereço dos seus pedidos ficam guardados neste aparelho por 60 dias, para você voltar ao pagamento; toque em Esquecer para apagar.')));
 }

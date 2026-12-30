@@ -9,7 +9,7 @@ for (const p of PRODUTOS) {
   for (const formato of (p.formatos || [{}]).map((f) => f.id)) for (const i of [0, 1]) for (const nome of ['Io', 'W'.repeat(p.maxNome)]) for (const [desenho, modoDesenho] of [['nenhum', 'uma'], [p.desenhos ? 'coracao' : 'futebol', 'duas']]) for (const fonte of ['nunito', 'luckiest']) {
     const r = med({ ...ext(i), formato, nome, desenho, modoDesenho, fonte, cores: cores[0], turma: p.turma && i ? '2º ano B' : '' }); min = Math.min(min, r.gramas); max = Math.max(max, r.gramas); tr = Math.max(tr, r.trocasPorPlaca);
   }
-  out[p.id] = { nome: p.nome, materiais: p.materiais, papeis: p.unicaCorDesenho ? 3 : 4, desenhos: p.desenhos || null, maxNome: p.maxNome, nfc: !!p.nfc, argola: p.acessorios.includes('argola'), gramas: ref.gramas, trocas: ref.trocasPorPlaca, min: +(min * 0.8).toFixed(2), max: +(max * 1.25).toFixed(2), maxTrocas: tr + 2, padrao: { material: p.padrao.material, desenho: p.padrao.desenho, modoDesenho: p.padrao.modoDesenho, cores: p.padrao.cores } };
+  out[p.id] = { nome: p.nome, resumo: p.resumo, materiais: p.materiais, papeis: p.unicaCorDesenho ? 3 : 4, desenhos: p.desenhos || null, maxNome: p.maxNome, nfc: !!p.nfc, argola: p.acessorios.includes('argola'), gramas: ref.gramas, trocas: ref.trocasPorPlaca, min: +(min * 0.8).toFixed(2), max: +(max * 1.25).toFixed(2), maxTrocas: tr + 2, padrao: { material: p.padrao.material, desenho: p.padrao.desenho, modoDesenho: p.padrao.modoDesenho, cores: p.padrao.cores } };
   console.log(p.id, out[p.id].min, ref.gramas, out[p.id].max, 'trocas', ref.trocasPorPlaca, tr);
 }
 fs.writeFileSync(new URL('../geradores/referencias.json', import.meta.url), JSON.stringify({ versao: VERSAO_GERADORES, produtos: out }, null, 1) + '\n');
