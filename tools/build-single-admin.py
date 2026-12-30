@@ -34,7 +34,7 @@ def build():
     html = read("admin/index.html")
     site_css = read("css/styles.css")
     admin_css = read("admin/admin.css")
-    products_js = read("js/products.js")
+    products_js = read("js/products.js") + "\n" + read("admin/produtos-exemplo.js")
     admin_js = read("admin/admin.js")
 
     # 1. favicon (não existe dentro de um arquivo único) sai fora
@@ -53,6 +53,7 @@ def build():
     )
 
     # 3. JS inline
+    html = re.sub(r'\s*<script[^>]*src="produtos-exemplo\.js[^"]*"[^>]*></script>', "", html)  # já vai junto do products.js
     html = re.sub(
         r'<script[^>]*src="\.\./js/products\.js(?:\?[^"]*)?"[^>]*></script>',
         lambda m: "<script>\n" + products_js + "\n</script>",

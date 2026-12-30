@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 1.7.1 — 30/12/2026
+- Página principal: menu, contatos e formulário funcionam sem esperar o servidor, e o catálogo avisa quando não consegue abrir.
+- Sem produtos de exemplo nem telefone de exemplo no site.
+- Formulário de contato: abre o WhatsApp com a mensagem pronta e não apaga o que foi escrito.
+- Letras maiores em todo o site, e janela do produto com teclado (Esc fecha).
+- Busca sem acento, selo "Em estoque" conforme a quantidade, e só categorias com produto.
+- Ajustes: o formulário dos dados da loja abre com o que está no banco. Antes, abria com valores padrão, e salvar os gravava por cima.
+- Ajustes com nome, CPF ou CNPJ e endereço de quem vende, mostrados no rodapé do site e da loja.
+- Textos de entrega e modelagem conforme a oficina trabalha hoje, mapa do site para o Google e foto ao compartilhar o link.
+
 ## 1.7.0 — 30/12/2026
 - Produtos com preço automático pelos dados da impressão: vários filamentos, peças por mesa, outros materiais e uma receita por tamanho, com a conta na tela.
 - Embalagens cadastráveis por tamanho, com as de presente à escolha do cliente.

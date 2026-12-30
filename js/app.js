@@ -22,6 +22,7 @@ let LOJA = null; // resposta de api/loja.php; sem ela, o site mostra os produtos
 const state = {
   filter: 'all',
   search: '',
+  loaded: false, // vira true quando o catálogo responde ou desiste de esperar
 };
 
 // ---------- Helpers ----------
@@ -29,6 +30,8 @@ const $ = (sel, ctx = document) => ctx.querySelector(sel);
 const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
 const fmt = (n) => STORE_CONFIG.currency + ' ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 const safeText = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// sem acento e em minúsculas: "reposicao" encontra "reposição"
+const plain = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const SWATCH_HEX = {
   preto: '#1A1613', branco: '#F6F1E4', 'branco gelo': '#F1EEE5', cinza: '#8A8378',
   'cinza claro': '#BAB5AD', 'cinza escuro': '#55524C', prata: '#B9BCC0',
@@ -102,21 +105,20 @@ function renderProducts() {
   const grid = $('#productsGrid');
   const empty = $('#productsEmpty');
   let list = PRODUCTS.filter(p => state.filter === 'all' || p.category === state.filter);
-  if (state.search.trim()) {
-    const q = state.search.toLowerCase();
-    list = list.filter(p =>
-      p.name.toLowerCase().includes(q) ||
-      (p.description || '').toLowerCase().includes(q) ||
-      (p.category || '').toLowerCase().includes(q)
-    );
-  }
+  const q = plain(state.search.trim());
+  if (q) list = list.filter(p => plain([p.name, p.description, categoryLabel(p.category)].join(' ')).includes(q));
   if (!list.length) {
     grid.innerHTML = '';
     empty.style.display = 'block';
+    const wa = `<a href="https://wa.me/${safeText(STORE_CONFIG.whatsapp)}" target="_blank" rel="noopener">Fale com a gente pelo WhatsApp</a>`;
+    empty.innerHTML = !state.loaded ? 'Carregando o catálogo…'
+      : PRODUCTS.length ? 'Nenhuma peça encontrada com esse filtro.'
+      : `O catálogo não abriu agora. ${wa} ou <button type="button" class="link-btn" id="catalogRetry">tente de novo</button>.`;
     return;
   }
   empty.style.display = 'none';
   grid.innerHTML = list.map(cardHTML).join('');
+  keepPartner();
 }
 
 const canBuy = (p) => !!LOJA && !p.link && p.soOrcamento === false;
@@ -186,11 +188,19 @@ document.addEventListener('click', e => {
 });
 
 // ---------- Personalizados, kits e campanhas ----------
+// desiste depois de 12 segundos, para a página não esperar para sempre
+async function fetchJSON(url) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 12000);
+  try {
+    const r = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store', signal: stop.signal });
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
 async function loadLoja() {
   if (location.protocol === 'file:') return;
   try {
-    const r = await fetch('api/loja.php?action=catalogo', { cache: 'no-store' });
-    const d = await r.json();
+    const d = await fetchJSON('api/loja.php?action=catalogo');
     if (d.ok) LOJA = d;
   } catch (e) { /* sem a loja, o site segue com o catálogo e o WhatsApp */ }
 }
@@ -233,16 +243,20 @@ function categoryLabel(id) {
 }
 
 // ---------- Filters ----------
+function renderFilters() {
+  // só categorias que têm produto
+  const list = CATEGORIES.filter(c => c.id === 'all' || PRODUCTS.some(p => p.category === c.id));
+  $('#filters').innerHTML = list.length < 2 ? '' : list.map(c =>
+    `<button type="button" class="filter-btn ${c.id === state.filter ? 'active' : ''}" aria-pressed="${c.id === state.filter}" data-cat="${safeText(c.id)}">${safeText(c.label)}</button>`
+  ).join('');
+}
 function initFilters() {
   const wrap = $('#filters');
-  wrap.innerHTML = CATEGORIES.map(c =>
-    `<button class="filter-btn ${c.id === 'all' ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`
-  ).join('');
   wrap.addEventListener('click', e => {
     const btn = e.target.closest('.filter-btn');
     if (!btn) return;
     state.filter = btn.dataset.cat;
-    $$('.filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+    $$('.filter-btn').forEach(b => { b.classList.toggle('active', b === btn); b.setAttribute('aria-pressed', String(b === btn)); });
     renderProducts();
   });
   const search = $('#searchInput');
@@ -488,6 +502,29 @@ function closeModal() {
 window.openProduct = openProduct;
 window.closeModal = closeModal;
 
+// Teclado na janela do produto: o foco entra ao abrir, volta ao fechar, e Esc fecha.
+function initModalKeyboard() {
+  const overlay = $('#productModal');
+  let opener = null, wasOpen = false;
+  new MutationObserver(() => {
+    const open = overlay.classList.contains('open');
+    if (open === wasOpen) return;
+    wasOpen = open;
+    if (open) { opener = document.activeElement; $('#modalClose').focus(); }
+    else if (opener?.isConnected) opener.focus({ preventScroll: true });
+  }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('keydown', e => {
+    if (!overlay.classList.contains('open')) return;
+    if (e.key === 'Escape') return closeModal();
+    if (e.key !== 'Tab') return;
+    const items = $$('button, a[href], input, select, textarea', overlay).filter(el => !el.disabled && el.offsetParent);
+    const first = items[0], last = items[items.length - 1];
+    if (!overlay.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+}
+
 // ---------- Cart ----------
 // O preço não vai no carrinho: quem calcula é o servidor, com as opções escolhidas.
 function addToCart(id, pick = null) {
@@ -519,16 +556,19 @@ function whatsProduct(p, choices = {}) {
   const price = Object.prototype.hasOwnProperty.call(choices, 'price') ? choices.price : (size ? Number(size.price) : Number(p.price));
   const priceText = price === null || !Number.isFinite(Number(price)) ? 'a confirmar' : fmt(price);
   const msg = encodeURIComponent(`Olá! Tenho interesse no produto: ${p.name} (${priceText}).${details ? ` Opções: ${details}.` : ''} Poderia me dar mais informações?`);
-  window.open(`https://wa.me/${STORE_CONFIG.whatsapp}?text=${msg}`, '_blank');
+  const url = `https://wa.me/${STORE_CONFIG.whatsapp}?text=${msg}`;
+  if (!window.open(url, '_blank')) location.href = url; // janela bloqueada: abre nesta mesma
 }
 window.whatsProduct = whatsProduct;
 
 // ---------- FAQ ----------
 function initFAQ() {
-  $$('.faq-item').forEach(item => {
-    item.querySelector('.faq-q').addEventListener('click', () => {
-      item.classList.toggle('open');
-    });
+  $$('.faq-item').forEach((item, i) => {
+    const q = item.querySelector('.faq-q'), a = item.querySelector('.faq-a');
+    a.id = 'faq-' + (i + 1);
+    q.setAttribute('aria-controls', a.id);
+    q.setAttribute('aria-expanded', 'false');
+    q.addEventListener('click', () => q.setAttribute('aria-expanded', String(item.classList.toggle('open'))));
   });
 }
 
@@ -538,17 +578,20 @@ function initContactForm() {
   form.addEventListener('submit', e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
-    // Monta mensagem para WhatsApp + mailto fallback
     let msg = `Olá! Meu nome é ${data.name}.\n`;
     if (data.email) msg += `Email: ${data.email}\n`;
     if (data.phone) msg += `Telefone: ${data.phone}\n`;
     if (data.subject) msg += `Assunto: ${data.subject}\n`;
     msg += `\nMensagem:\n${data.message}`;
-    const encoded = encodeURIComponent(msg);
-    // Abre WhatsApp (canal principal) e também tenta email
-    window.open(`https://wa.me/${STORE_CONFIG.whatsapp}?text=${encoded}`, '_blank');
-    toast('Mensagem enviada! Abrimos o WhatsApp para você.');
-    form.reset();
+    // o site não envia nada sozinho: a mensagem só sai quando a pessoa toca em enviar no WhatsApp
+    const url = `https://wa.me/${STORE_CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
+    const opened = window.open(url, '_blank');
+    const note = $('#contactNote');
+    note.textContent = opened ? 'Abrimos o WhatsApp com a sua mensagem pronta. Falta tocar em enviar por lá. ' : 'O navegador não deixou abrir o WhatsApp sozinho. ';
+    const link = document.createElement('a');
+    link.href = url; link.target = '_blank'; link.rel = 'noopener';
+    link.textContent = opened ? 'Não abriu? Toque aqui.' : 'Toque aqui para abrir com a sua mensagem.';
+    note.append(link);
   });
 }
 
@@ -565,6 +608,7 @@ function initMenu() {
     document.body.classList.toggle('menu-open', open);
     toggle.textContent = open ? '✕' : '☰';
     toggle.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+    toggle.setAttribute('aria-expanded', String(open));
   };
 
   toggle.addEventListener('click', () => setOpen(!nav.classList.contains('open')));
@@ -576,28 +620,23 @@ function initMenu() {
 }
 
 // ---------- Catálogo vindo do servidor (PHP + MySQL) ----------
-// Se a API responder, o site mostra o que está no banco.
-// Se não (site aberto como arquivo, servidor fora do ar), segue com o
-// catálogo de reserva que está em js/products.js.
+// Sem resposta (site aberto como arquivo, servidor fora do ar), a área do
+// catálogo mostra um aviso com o WhatsApp.
 async function loadRemoteCatalog() {
   if (location.protocol === 'file:') return false;
   try {
-    const r = await fetch('api/public.php', {
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-    });
-    if (!r.ok) return false;
-    const data = await r.json();
+    const data = await fetchJSON('api/public.php');
     if (!data.ok) return false;
-    renderTestimonials(data.testimonialsEnabled ? data.testimonials : []);
-    if (!Array.isArray(data.products) || !data.products.length) return true;
-
+    if (data.config) Object.assign(STORE_CONFIG, data.config);
     PRODUCTS.length = 0;
-    data.products.forEach(p => PRODUCTS.push(p));
+    (Array.isArray(data.products) ? data.products : []).forEach(p => {
+      // com estoque controlado, "em estoque" ou "sob encomenda" segue a quantidade
+      if (p.trackStock && p.type !== 'custom') p.type = Number(p.stockQty) > 0 ? 'stock' : 'order';
+      PRODUCTS.push(p);
+    });
     if (Array.isArray(data.categories) && data.categories.length) {
       applyCategories(data.categories);
     }
-    if (data.config) Object.assign(STORE_CONFIG, data.config);
     renderTestimonials(data.testimonialsEnabled ? data.testimonials : []);
     return true;
   } catch (e) {
@@ -624,7 +663,7 @@ function renderTestimonials(reviews) {
     const quote = document.createElement('span'); quote.className = 'quote-mark'; quote.textContent = '“';
     const text = document.createElement('p'); text.textContent = review.text;
     const who = document.createElement('div'); who.className = 'who';
-    const avatar = document.createElement('div'); avatar.className = 'avatar'; avatar.textContent = String(review.name || '?').trim().split(/\\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase();
+    const avatar = document.createElement('div'); avatar.className = 'avatar'; avatar.textContent = String(review.name || '?').trim().split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase();
     const info = document.createElement('div');
     const name = document.createElement('div'); name.className = 'name'; name.textContent = review.name;
     const role = document.createElement('div'); role.className = 'role'; role.textContent = review.role || '';
@@ -657,6 +696,7 @@ function applyCategories(list) {
 
 // ---------- Render store info ----------
 function renderStoreInfo() {
+  mostrarEmpresa(STORE_CONFIG);
   // Logo / name
   $$('.store-name').forEach(el => el.textContent = STORE_CONFIG.name);
   $$('.store-tagline').forEach(el => el.textContent = STORE_CONFIG.tagline);
@@ -674,24 +714,40 @@ function renderStoreInfo() {
 }
 
 // ---------- Init ----------
-document.addEventListener('DOMContentLoaded', async () => {
+async function loadCatalog() {
+  state.loaded = false;
+  renderProducts();
   await Promise.all([loadRemoteCatalog(), loadLoja()]);
+  state.loaded = true;
   addLojaProducts();
   renderCampaigns();
   renderStoreInfo();
-  initFilters();
+  renderFilters();
   renderProducts();
+  keepPartner();
+}
+// guarda a papelaria também quando o cliente entra pela página principal
+function keepPartner() {
+  const parceiro = new URLSearchParams(location.search).get('parceiro');
+  if (!parceiro) return;
+  $$('a[href^="loja/"], a[href^="volta-as-aulas/"]').forEach(a => {
+    const [path, hash] = a.getAttribute('href').split('#');
+    if (!path.includes('?')) a.setAttribute('href', `${path}?parceiro=${encodeURIComponent(parceiro)}${hash ? '#' + hash : ''}`);
+  });
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  // menu, contatos e formulário funcionam já, sem esperar o servidor
+  renderStoreInfo();
+  initFilters();
+  initModalKeyboard();
   initFAQ();
   initContactForm();
   initMenu();
   updateCartUI();
   window.addEventListener('pageshow', updateCartUI);
-  // guarda a papelaria também quando o cliente entra pela página principal
-  const parceiro = new URLSearchParams(location.search).get('parceiro');
-  if (parceiro) $$('a[href^="loja/"], a[href^="volta-as-aulas/"]').forEach(a => { const [path, hash] = a.getAttribute('href').split('#'); a.setAttribute('href', `${path}?parceiro=${encodeURIComponent(parceiro)}${hash ? '#' + hash : ''}`); });
-  const pedido = new URLSearchParams(location.search).get('produto');
-  if (pedido) openProduct(pedido);
-  else if (location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  keepPartner();
+  $('#productsEmpty').addEventListener('click', e => { if (e.target.id === 'catalogRetry') loadCatalog(); });
 
   // Modal close
   $('#modalClose')?.addEventListener('click', closeModal);
@@ -701,4 +757,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const id = a.getAttribute('href');
     if (id.length > 1) { e.preventDefault(); document.querySelector(id)?.scrollIntoView?.({ behavior: 'smooth' }); }
   }));
+
+  // quem já rolou a página enquanto o catálogo carregava não é puxado de volta
+  let moved = false;
+  ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(t => window.addEventListener(t, () => { moved = true; }, { once: true, passive: true }));
+  await loadCatalog();
+  const pedido = new URLSearchParams(location.search).get('produto');
+  if (pedido) openProduct(pedido);
+  else if (!moved && location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 });

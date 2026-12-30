@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/styles.css?v=20261226-1">
+  <link rel="stylesheet" href="../css/styles.css?v=20261230-3">
   <link rel="stylesheet" href="admin.css?v=20261230-2">
 </head>
 <body class="admin-body">
@@ -674,10 +674,15 @@
             <h2>Dados da loja (aparecem no site)</h2>
             <label class="fld"><span>Nome</span><input type="text" id="c_name"></label>
             <label class="fld"><span>Frase de apresentação</span><input type="text" id="c_tagline"></label>
-            <label class="fld"><span>WhatsApp (só números, com DDI)</span><input type="text" id="c_whatsapp" placeholder="5511999999999"></label>
+            <label class="fld"><span>WhatsApp (só números, com DDI)</span><input type="text" id="c_whatsapp" placeholder="5535999999999"></label>
             <label class="fld"><span>Email</span><input type="text" id="c_email"></label>
             <label class="fld"><span>Instagram</span><input type="text" id="c_instagram" placeholder="@makermineiro"></label>
-            <label class="fld"><span>Endereço / cidade</span><input type="text" id="c_address"></label>
+            <label class="fld"><span>Cidade (aparece no contato)</span><input type="text" id="c_address" placeholder="Pouso Alegre - MG"></label>
+            <h2 style="margin-top:22px;">Quem vende (aparece no rodapé)</h2>
+            <p class="hint-block" style="margin-bottom:14px;">O Decreto 7.962/2013 pede estes dados em site de venda. Eles ficam visíveis para qualquer visitante, no site e na loja, quando nome e documento estiverem preenchidos.</p>
+            <label class="fld"><span>Nome completo ou razão social</span><input type="text" id="c_legalName" maxlength="120" autocomplete="off"></label>
+            <label class="fld"><span>CPF ou CNPJ</span><input type="text" id="c_document" maxlength="18" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00"></label>
+            <label class="fld"><span>Endereço completo, com CEP</span><input type="text" id="c_legalAddress" maxlength="200" autocomplete="off"></label>
             <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="saveConfigValues()">Salvar dados da loja</button>
             <p class="hint-block" style="margin-top:12px;">Salvou aqui, <b>o site já mostra</b> — o catálogo vem direto do banco de dados. O <b>Exportar products.js</b> serve apenas como cópia de reserva.</p>
           </div>
@@ -1011,7 +1016,8 @@
     </div>
   </div>
 
-  <script src="../js/products.js?v=20261226-1"></script>
-  <script src="admin.js?v=20261230-2"></script>
+  <script src="../js/products.js?v=20261230-3"></script>
+  <script src="produtos-exemplo.js?v=20261230-1"></script>
+  <script src="admin.js?v=20261230-3"></script>
 </body>
 </html>

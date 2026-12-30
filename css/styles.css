@@ -121,7 +121,7 @@ label,
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: .22em;
   text-transform: uppercase;
   color: var(--terra);
@@ -142,10 +142,10 @@ label,
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 14px 22px;
-  font-size: 10.5px;
+  padding: 14px 20px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: .14em;
+  letter-spacing: .06em;
   text-transform: uppercase;
   border: 1.5px solid var(--ink);
   border-radius: 2px;
@@ -161,7 +161,7 @@ label,
 .btn-ghost:hover { background: var(--paper-2); }
 .btn-whats { background: var(--verde); color: var(--paper); border-color: var(--ink); }
 .btn-whats:hover { background: var(--ink); }
-.btn-sm { padding: 10px 14px; font-size: 9.5px; }
+.btn-sm { padding: 10px 14px; font-size: 13px; }
 
 /* ============================== TICKER ================================== */
 .ticker {
@@ -171,7 +171,7 @@ label,
   color: var(--paper);
   overflow: hidden;
   border-bottom: 1.5px solid var(--ink);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: .2em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -184,7 +184,7 @@ label,
   animation: marquee 44s linear infinite;
 }
 .ticker-track span { display: inline-flex; align-items: center; gap: 38px; }
-.ticker-track span::after { content: "✳"; color: var(--mostarda); font-size: 11px; }
+.ticker-track span::after { content: "✳"; color: var(--mostarda); font-size: 12px; }
 @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
 /* ============================== HEADER ================================== */
@@ -247,7 +247,7 @@ label,
 }
 .logo-sub {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: .18em;
   text-transform: uppercase;
   color: var(--muted);
@@ -257,8 +257,8 @@ label,
 .nav { display: flex; align-items: center; gap: 24px; }
 .nav a {
   position: relative;
-  font-size: 10px;
-  letter-spacing: .16em;
+  font-size: 14px;
+  letter-spacing: .05em;
   text-transform: uppercase;
   color: var(--ink-soft);
   padding: 6px 0;
@@ -290,7 +290,7 @@ label,
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
-  font-size: 9.5px;
+  font-size: 12px;
   letter-spacing: .14em;
   text-transform: uppercase;
   background: transparent;
@@ -308,7 +308,7 @@ label,
   background: var(--terra);
   color: #fff;
   border-radius: 50%;
-  font-size: 9.5px;
+  font-size: 12px;
   letter-spacing: 0;
 }
 .menu-toggle {
@@ -380,7 +380,7 @@ label,
   gap: 12px;
   padding: 10px 2px 2px;
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .16em;
   text-transform: uppercase;
   color: var(--muted);
@@ -410,7 +410,7 @@ label,
   border: 1.5px solid var(--ink);
   padding: 9px 13px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: .16em;
   text-transform: uppercase;
   transform: rotate(5deg);
@@ -442,7 +442,7 @@ label,
 .stat .num em { font-style: normal; color: var(--terra); }
 .stat .lbl {
   margin-top: 9px;
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .18em;
   text-transform: uppercase;
   color: var(--muted);
@@ -493,19 +493,17 @@ label,
   background: transparent;
   width: 100%;
   font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: .12em;
-  text-transform: uppercase;
+  font-size: 16px; /* menor que isso, o iPhone dá zoom ao tocar */
   color: var(--ink);
 }
-.search-box input::placeholder { color: var(--muted); letter-spacing: .12em; }
+.search-box input::placeholder { color: var(--muted); }
 
 .filters { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .filter-btn {
   background: none;
   border: 0;
   padding: 6px 0;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: .14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -555,7 +553,7 @@ label,
   width: 100%;
   height: 100%;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: .18em;
   text-transform: uppercase;
   color: var(--muted);
@@ -569,7 +567,7 @@ label,
   padding: 5px 8px;
   background: var(--paper);
   border: 1px solid var(--ink);
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: .16em;
   text-transform: uppercase;
   color: var(--ink);
@@ -591,12 +589,12 @@ label,
   top: 18px;
   right: 20px;
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .12em;
   color: var(--muted);
 }
 .product-cat {
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .2em;
   text-transform: uppercase;
   color: var(--terra);
@@ -636,20 +634,20 @@ label,
 }
 .product-price .from {
   display: block;
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: .16em;
   text-transform: uppercase;
   color: var(--muted);
   margin-bottom: 3px;
 }
 .product-actions { display: flex; gap: 8px; margin-top: 16px; }
-.product-actions .btn { flex: 1; padding: 11px 8px; font-size: 9px; letter-spacing: .1em; }
+.product-actions .btn { flex: 1; padding: 11px 8px; font-size: 13px; letter-spacing: .02em; }
 
 #productsEmpty {
   padding: 56px 20px;
   text-align: center;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -680,7 +678,7 @@ label,
 .step:hover .step-num { color: var(--mostarda); }
 .step-tag {
   display: block;
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .2em;
   text-transform: uppercase;
   color: var(--mostarda);
@@ -721,7 +719,7 @@ label,
 .feature:hover { padding-left: 8px; }
 .feature-icon {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: .1em;
   color: var(--terra);
   padding-top: 5px;
@@ -743,7 +741,7 @@ label,
 .testimonial:last-child { border-right: 0; padding-right: 0; }
 .testimonial .stars {
   color: var(--terra);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .32em;
   margin-bottom: 14px;
 }
@@ -772,20 +770,20 @@ label,
   background: var(--ink);
   color: var(--paper);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: .08em;
   flex: none;
 }
 .testimonial .name {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: .14em;
   text-transform: uppercase;
   color: var(--ink);
 }
 .testimonial .role {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: .1em;
   color: var(--muted);
   margin-top: 3px;
@@ -861,14 +859,14 @@ label,
 a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 .contact-item .ic {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: .14em;
   color: var(--mostarda);
   width: 24px;
   flex: none;
 }
 .contact-item .label {
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .18em;
   text-transform: uppercase;
   color: rgba(242,233,216,.5);
@@ -885,7 +883,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
 .form-group { display: flex; flex-direction: column; gap: 7px; }
 .form-group label {
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .18em;
   text-transform: uppercase;
   color: var(--mostarda);
@@ -974,7 +972,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 .logo-sub { color: rgba(242,233,216,.45); }
 .footer .store-tagline { font-size: .9rem; max-width: 30ch; margin-top: 14px; color: rgba(242,233,216,.55); }
 .footer h4 {
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .2em;
   text-transform: uppercase;
   color: var(--mostarda);
@@ -991,7 +989,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   justify-content: space-between;
   gap: 10px;
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .14em;
   text-transform: uppercase;
   color: rgba(242,233,216,.45);
@@ -1014,7 +1012,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   border: 1.5px solid var(--ink);
   border-right: 0;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 12px;
   letter-spacing: .18em;
   text-transform: uppercase;
   transition: background .15s ease, padding .15s ease;
@@ -1098,7 +1096,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 }
 .modal-cat {
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 12px;
   letter-spacing: .18em;
   text-transform: uppercase;
   color: var(--terra);
@@ -1119,7 +1117,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 }
 .modal-spec .k {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: .16em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1138,7 +1136,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 .color-dot { flex: 0 0 25px; width: 25px; height: 25px; border-radius: 50%; background: var(--swatch, #a65a40); border: 1px solid rgba(39,42,37,.2); box-shadow: inset 0 0 0 2px rgba(255,255,255,.3); }
 .color-choice-text { display: flex; flex-direction: column; gap: 2px; }
 .color-choice-text b { font-size: .82rem; line-height: 1.1; }
-.color-choice-text small { font-size: .69rem; color: var(--muted); }
+.color-choice-text small { font-size: .75rem; color: var(--muted); }
 .color-choice:focus-visible { outline: 3px solid rgba(53,72,57,.3); outline-offset: 2px; }
 .product-config-options { margin: 12px 0; }
 .variant-section { margin: 13px 0; }
@@ -1156,7 +1154,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 .combo-dots .color-dot:first-child { margin-left: 0; }
 .combo-choice-label b,.combo-choice-label small { display:block; }
 .combo-choice-label b { font-size:.82rem; }
-.combo-choice-label small { font-size:.68rem; color:var(--muted); margin-top:2px; }
+.combo-choice-label small { font-size: .75rem; color:var(--muted); margin-top:2px; }
 /* cartões de opção (tamanho, cor e combinação) com preço visível */
 .option-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 8px; }
 .combo-grid { grid-template-columns: repeat(auto-fit,minmax(225px,1fr)); }
@@ -1166,7 +1164,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 .option-card-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .option-card.combo-card .option-card-main { flex: 1; }
 .option-card-main b { font-size: .86rem; line-height: 1.15; }
-.option-card-main small { font-size: .68rem; color: var(--muted); }
+.option-card-main small { font-size: .75rem; color: var(--muted); }
 .option-card-price { font-family: var(--font-display); font-size: 1rem; color: var(--terra); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .option-card:focus-visible { outline: 3px solid rgba(53,72,57,.3); outline-offset: 2px; }
 .option-dots { display: flex; min-width: 32px; }
@@ -1185,7 +1183,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   border: 1.5px solid var(--mostarda);
   padding: 13px 22px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 12px;
   letter-spacing: .12em;
   text-transform: uppercase;
   max-width: min(560px, calc(100vw - 32px));
@@ -1230,7 +1228,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   body.menu-open .wa-float { opacity: 0; pointer-events: none; }
   .nav { visibility: hidden; }
   .nav.open { transform: translateX(0); visibility: visible; }
-  .nav a { font-size: 12px; padding: 12px 0; width: 100%; border-bottom: 1px solid var(--line); }
+  .nav a { font-size: 15px; padding: 12px 0; width: 100%; border-bottom: 1px solid var(--line); }
   .nav a::after { display: none; }
   .nav .nav-cta { margin-top: 16px; text-align: center; border-bottom: 0; justify-content: center; display: flex; }
   .menu-toggle { display: grid; place-items: center; }
@@ -1263,7 +1261,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   .catalog-tools { flex-direction: column; align-items: flex-start; }
   .search-box { max-width: none; width: 100%; }
   .footer-mark { margin-bottom: 30px; }
-  .wa-float { padding: 13px 8px; font-size: 8.5px; letter-spacing: .12em; }
+  .wa-float { padding: 13px 8px; font-size: 12px; letter-spacing: .12em; }
 }
 
 @media (max-width: 520px) {
@@ -1278,14 +1276,14 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   color: inherit;
   letter-spacing: inherit;
 }
-.logo-sub { font-size: 7px; letter-spacing: .12em; }
+.logo-sub { font-size: 12px; letter-spacing: .12em; }
   .header-inner { min-height: 66px; gap: 12px; }
   .logo-sub { display: none; }
-  .cart-btn { padding: 9px 10px; font-size: 9px; letter-spacing: .1em; }
+  .cart-btn { padding: 9px 10px; font-size: 12px; letter-spacing: .1em; }
   .header-inner { gap: 10px; }
   .hero h1 { font-size: clamp(2.2rem, 9.5vw, 3rem); }
   .plate-frame { box-shadow: 6px 6px 0 var(--ink); }
-  .plate-sticker { font-size: 8px; padding: 7px 10px; right: -6px; }
+  .plate-sticker { font-size: 12px; padding: 7px 10px; right: -6px; }
   .seal-stamp { width: 96px; height: 96px; right: -8px; bottom: -38px; }
   .stats-grid { grid-template-columns: 1fr; }
   .stat { border-left: 0; padding-left: 0; }
@@ -1336,3 +1334,18 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
   .search-box { flex: none; width: 100%; max-width: none; }
   .campanha-grade .btn { text-align: center; justify-content: center; padding-left: 6px; padding-right: 6px; min-height: 44px; }
 }
+
+/* ---------------------- Avisos do catálogo e do contato -------------------- */
+.link-btn { background: none; border: 0; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; text-decoration: underline; color: var(--terra); }
+#productsEmpty a { text-decoration: underline; color: var(--terra); }
+.contact-note { margin: 0; font-size: .94rem; }
+.contact-note a { color: var(--mostarda); text-decoration: underline; }
+
+/* legenda da foto livre do selo, que fica por cima do canto */
+.plate-cap { padding-left: 64px; }
+@media (max-width: 1000px) { .plate-cap { padding-left: 2px; padding-right: 92px; } }
+@media (max-width: 520px) { .plate-cap span + span { display: none; } }
+
+/* quem vende, no rodapé do site e da loja */
+.empresa { flex-basis: 100%; margin: 0; padding: 16px 0; font-size: .9rem; color: rgba(242,233,216,.82); overflow-wrap: anywhere; }
+.lj-pe .empresa { padding: 0; color: inherit; }

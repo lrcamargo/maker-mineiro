@@ -296,6 +296,7 @@ async function loadAll() {
       : deriveCategories(products);
     stats = normalizeServerStats(d.stats);
     lojaCfg = { ...lojaCfg, ...(d.loja || {}) };
+    window.__serverConfig = d.settings?.config || {}; // sem isto, o formulário abria com os valores de js/products.js
   } else {
     loadLocal();
     categories = loadLocalCategories();
@@ -3224,9 +3225,36 @@ function loadConfigForm() {
   $('#c_email').value = currentConfig.email || '';
   $('#c_instagram').value = currentConfig.instagram || '';
   $('#c_address').value = currentConfig.address || '';
+  $('#c_legalName').value = currentConfig.legalName || '';
+  $('#c_document').value = currentConfig.document || '';
+  $('#c_legalAddress').value = currentConfig.legalAddress || '';
+}
+
+/** Confere os dígitos e devolve o CPF ou CNPJ com pontuação; null se for inválido. */
+function formatDocument(value) {
+  const d = String(value || '').replace(/\D/g, '');
+  if ((d.length !== 11 && d.length !== 14) || /^(\d)\1+$/.test(d)) return null;
+  const digit = (base) => {
+    let weight = d.length === 11 ? base.length + 1 : base.length - 7, sum = 0;
+    for (const c of base) { sum += Number(c) * weight--; if (weight < 2 && d.length === 14) weight = 9; }
+    return String(sum % 11 < 2 ? 0 : 11 - sum % 11);
+  };
+  const base = d.slice(0, -2), first = digit(base);
+  if (d !== base + first + digit(base + first)) return null;
+  return d.length === 11
+    ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+    : d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
 }
 
 async function saveConfigValues() {
+  const typed = $('#c_document').value.trim();
+  const documentText = typed ? formatDocument(typed) : '';
+  if (documentText === null) {
+    showStatus('CPF ou CNPJ inválido. Confira os números.', 'warn');
+    $('#c_document').focus();
+    return;
+  }
+  $('#c_document').value = documentText;
   const cfg = {
     name: $('#c_name').value.trim(),
     tagline: $('#c_tagline').value.trim(),
@@ -3234,6 +3262,9 @@ async function saveConfigValues() {
     email: $('#c_email').value.trim(),
     instagram: $('#c_instagram').value.trim(),
     address: $('#c_address').value.trim(),
+    legalName: $('#c_legalName').value.trim(),
+    document: documentText,
+    legalAddress: $('#c_legalAddress').value.trim(),
   };
   try {
     if (Server.online) {
@@ -3326,7 +3357,7 @@ const CATEGORIES = ${JSON.stringify(typeof CATEGORIES !== 'undefined' ? CATEGORI
 
 const PRODUCTS = ${JSON.stringify(products, null, 2)};
 
-const STORE_CONFIG = ${JSON.stringify(Object.assign({}, (typeof STORE_CONFIG !== 'undefined' ? STORE_CONFIG : {}), currentConfig), null, 2)};
+const STORE_CONFIG = ${JSON.stringify(Object.assign({}, (typeof STORE_CONFIG !== 'undefined' ? STORE_CONFIG : {}), currentConfig, { legalName: undefined, document: undefined, legalAddress: undefined }), null, 2)}; // nome, CPF e endereço ficam só no banco
 `;
   downloadFile('products.js', content, 'text/javascript');
   showStatus('products.js baixado — serve de reserva caso o servidor fique fora do ar.', 'ok');
