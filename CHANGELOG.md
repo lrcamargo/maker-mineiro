@@ -6,6 +6,7 @@
 - Argola com valor editável em Ajustes, e valor próprio ou sem argola em cada produto.
 - Uma tela só para os pedidos do site e os anotados à mão.
 - Campo interno com o nome do arquivo de impressão de cada produto.
+- Entrega em Pouso Alegre, grátis nos bairros cadastrados, e envio para todo o Brasil com frete por região ou a combinar.
 - Página do pedido com atalho para combinar a entrega pelo WhatsApp.
 
 ## 1.6.0 — 30/12/2026

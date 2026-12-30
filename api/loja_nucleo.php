@@ -379,7 +379,35 @@ function loja_cupom(string $codigo): ?array
 }
 
 /** Orçamento completo, sempre calculado no servidor. */
-function loja_orcar(array $itens, string $cupom = '', string $entrega = 'retirada'): array
+/** Região de frete pelos três primeiros números do CEP (faixas dos Correios). */
+function loja_regiao(string $cep): ?string
+{
+    if (strlen($cep) !== 8) return null;
+    $n = (int)substr($cep, 0, 3);
+    return match (true) {
+        $n < 10 => null, $n < 300 => 'SE', $n < 400 => 'MG', $n < 660 => 'NE', $n < 700 => 'N', $n < 768 => 'CO',
+        $n < 780 => 'N', $n < 800 => 'CO', default => 'S',
+    };
+}
+
+/** Frete do pedido, ou null quando a oficina ainda precisa definir o valor. */
+function loja_frete(array $e, string $entrega, string $cep, string $bairro): ?float
+{
+    if ($entrega === 'local') {
+        if (empty($e['local'])) throw new LojaErro('A entrega em Pouso Alegre não está disponível.');
+        return in_array(mm_lower(trim($bairro)), array_map(fn($b) => mm_lower($b), $e['bairrosGratis']), true) ? 0.0 : null;
+    }
+    if ($entrega === 'envio') {
+        if (empty($e['nacional'])) throw new LojaErro('O envio não está disponível.');
+        $r = loja_regiao($cep);
+        if ($r === null) return null;
+        $v = $e['regioes'][$r] ?? $e['envio'];
+        return $v === null ? null : (float)$v;
+    }
+    return 0.0;
+}
+
+function loja_orcar(array $itens, string $cupom = '', string $entrega = 'retirada', string $cep = '', string $bairro = ''): array
 {
     $a = loja_ajustes();
     if (!$itens) throw new LojaErro('O carrinho está vazio.');
@@ -438,13 +466,11 @@ function loja_orcar(array $itens, string $cupom = '', string $entrega = 'retirad
     if ($c) $desc += $c['tipo'] === 'pct' ? ($sub - $desc) * min(100, (float)$c['valor']) / 100 : min((float)$c['valor'], $sub - $desc);
     // comissão da papelaria só sobre os personalizados: o preço dos outros produtos não prevê comissão
     $baseComissao = $antes > 0 ? round(($antes - $subCat) * ($sub - $desc) / $antes, 2) : 0.0;
-    $frete = 0.0;
-    if ($entrega === 'envio') {
-        if ($a['entrega']['envio'] === null) throw new LojaErro('A entrega em casa não está disponível.');
-        $frete = (float)$a['entrega']['envio'];
-    }
+    $frete = loja_frete($a['entrega'], $entrega, preg_replace('/\D/', '', $cep) ?? '', $bairro);
+    $combinar = $frete === null;
+    $frete ??= 0.0;
     $sub = round($sub + 1e-9, 2); $desc = round($desc + 1e-9, 2);
-    return ['linhas' => $linhas, 'subtotal' => $sub, 'desconto' => $desc, 'frete' => $frete, 'total' => round($sub - $desc + $frete, 2), 'cupom' => $c['codigo'] ?? null, 'itens' => $limpos, 'baseComissao' => $baseComissao];
+    return ['linhas' => $linhas, 'subtotal' => $sub, 'desconto' => $desc, 'frete' => $frete, 'freteCombinar' => $combinar, 'total' => round($sub - $desc + $frete, 2), 'cupom' => $c['codigo'] ?? null, 'itens' => $limpos, 'baseComissao' => $baseComissao];
 }
 
 function loja_vitrine(array $a): array
@@ -613,7 +639,7 @@ function loja_avisar(int $id, bool $novo = false): bool
 {
     $para = trim((string)loja_ajustes()['emailAviso']);
     if (!filter_var($para, FILTER_VALIDATE_EMAIL)) return false;
-    $st = db()->prepare('SELECT code, total FROM orders WHERE id = :id');
+    $st = db()->prepare('SELECT o.code, o.total, l.entrega FROM orders o LEFT JOIN loja_pedidos l ON l.order_id = o.id WHERE o.id = :id');
     $st->execute([':id' => $id]);
     $o = $st->fetch();
     if (!$o) return false;
@@ -621,12 +647,34 @@ function loja_avisar(int $id, bool $novo = false): bool
     $titulo = $novo ? "Pedido novo {$o['code']}, esperando pagamento" : "Pedido {$o['code']} liberado para produção";
     $txt = ($novo ? "Chegou o pedido {$o['code']}. Ele ainda não foi pago.\n" : "O pedido {$o['code']} foi pago e está liberado para produção.\n") . 'Valor: R$ ' . number_format((float)$o['total'], 2, ',', '.')
         . ($novo ? "\n\nSe o cliente pagar com o Pix da sua chave, confira o valor no banco e confirme o pagamento no painel:\n" : "\n\nAbra o painel para gerar e baixar os arquivos:\n") . loja_url('admin/loja.html') . "\n";
+    if ($novo && loja_frete_pendente($o)) $txt = "Chegou o pedido {$o['code']}. O cliente só consegue pagar depois que você definir o frete no painel:\n" . loja_url('admin/loja.html') . "\n\nValor sem o frete: R$ " . number_format((float)$o['total'], 2, ',', '.') . "\n";
     $ok = @mail($para, '=?UTF-8?B?' . base64_encode($titulo) . '?=', $txt, "From: {$para}\r\nContent-Type: text/plain; charset=utf-8\r\n");
     if ($ok && !$novo) db()->prepare('UPDATE loja_pedidos SET avisado_em = NOW() WHERE order_id = :id')->execute([':id' => $id]);
     return $ok;
 }
 
 // ----------------------------------------------------------------- pedidos
+/** O frete ainda depende da oficina? Até ela definir, o pedido não pode ser pago. */
+function loja_frete_pendente(array $p): bool
+{
+    return str_ends_with((string)($p['entrega'] ?? ''), '_combinar');
+}
+
+/** Define o frete de um pedido a combinar e soma ao total. */
+function loja_definir_frete(array $p, float $valor): void
+{
+    if (!loja_frete_pendente($p) || (int)$p['paid']) throw new LojaErro('Este pedido não está esperando o valor do frete.');
+    if ($valor < 0 || $valor > 5000) throw new LojaErro('Confira o valor do frete.');
+    db()->beginTransaction();
+    try {
+        // a troca de situação serve de trava: dois cliques não somam o frete duas vezes
+        $st = db()->prepare("UPDATE loja_pedidos SET entrega = REPLACE(entrega, '_combinar', '') WHERE order_id = :id AND entrega LIKE '%\\_combinar'");
+        $st->execute([':id' => $p['order_id']]);
+        if ($st->rowCount() === 1) db()->prepare('UPDATE orders SET total = total + :a, shipping = :b WHERE id = :id')->execute([':a' => round($valor, 2), ':b' => round($valor, 2), ':id' => $p['order_id']]);
+        db()->commit();
+    } catch (Throwable $e) { db()->rollBack(); throw $e; }
+}
+
 function loja_por_token(string $t): ?array
 {
     if (!preg_match('/^[a-f0-9]{40}$/', $t)) return null;
@@ -646,11 +694,16 @@ function loja_criar_pedido(array $in): array
     if (strlen(preg_replace('/\D/', '', $tel) ?? '') < 10) throw new LojaErro('Confira o WhatsApp com DDD.');
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new LojaErro('Confira o e-mail.');
     $parc = loja_parceiro((string)($in['parceiro'] ?? ''));
-    if (!in_array($entrega, ['retirada', 'envio', 'parceiro'], true) || ($entrega === 'parceiro' && (!$parc || !(int)$parc['retirada']))) throw new LojaErro('Escolha outra forma de entrega.');
-    $end = '';
+    if (!in_array($entrega, ['retirada', 'local', 'envio', 'parceiro'], true) || ($entrega === 'parceiro' && (!$parc || !(int)$parc['retirada']))) throw new LojaErro('Escolha outra forma de entrega.');
+    $end = $cep = $bairro = '';
+    if ($entrega === 'local') {
+        $bairro = $v('bairro', 60);
+        if (mb_strlen($bairro) < 2 || mb_strlen($v('endereco', 200)) < 5) throw new LojaErro('Preencha a rua, o número e o bairro.');
+        $end = $v('endereco', 200) . ' · ' . $bairro . ', Pouso Alegre';
+    }
     if ($entrega === 'envio') {
         $cep = preg_replace('/\D/', '', $v('cep', 12)) ?? '';
-        if (strlen($cep) !== 8 || mb_strlen($v('endereco', 200)) < 10) throw new LojaErro('Preencha o CEP e o endereço completo.');
+        if (loja_regiao($cep) === null || mb_strlen($v('endereco', 200)) < 10) throw new LojaErro('Preencha o CEP e o endereço completo.');
         $end = $cep . ' · ' . $v('endereco', 200);
     }
     $ip = hash_hmac('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? ''), DB_PASS . 'loja');
@@ -659,7 +712,7 @@ function loja_criar_pedido(array $in): array
     if ((int)$st->fetchColumn() >= 15) throw new LojaErro('Muitos pedidos em pouco tempo. Aguarde um pouco ou fale com a gente pelo WhatsApp.');
 
     $a = loja_ajustes();
-    $o = loja_orcar(array_values((array)($in['itens'] ?? [])), trim((string)($in['cupom'] ?? '')), $entrega);
+    $o = loja_orcar(array_values((array)($in['itens'] ?? [])), trim((string)($in['cupom'] ?? '')), $entrega, $cep, $bairro);
     $pct = $parc ? (float)($parc['comissao_pct'] ?? $a['precos']['comissaoPct']) : 0.0;
     $token = bin2hex(random_bytes(20));
     $itens = array_map(fn($l) => ['name' => $l['nome'], 'qty' => $l['qtd'], 'price' => $l['unitario']], $o['linhas']);
@@ -674,7 +727,7 @@ function loja_criar_pedido(array $in): array
         $code = 'PED-' . str_pad((string)$id, 3, '0', STR_PAD_LEFT);
         db()->prepare('UPDATE orders SET code = :c WHERE id = :id')->execute([':c' => $code, ':id' => $id]);
         db()->prepare('INSERT INTO loja_pedidos (order_id, token, itens, email, entrega, endereco, subtotal, cupom, parceiro_id, comissao_pct, comissao, aceite_em, ip_hash) VALUES (:id, :t, :i, :e, :en, :ed, :s, :cu, :pa, :pc, :co, NOW(), :ip)')
-            ->execute([':id' => $id, ':t' => $token, ':i' => json_encode($o['itens'], JSON_UNESCAPED_UNICODE), ':e' => $email, ':en' => $entrega, ':ed' => $end, ':s' => $o['subtotal'], ':cu' => (string)$o['cupom'], ':pa' => $parc['id'] ?? null, ':pc' => $pct, ':co' => round($o['baseComissao'] * $pct / 100, 2), ':ip' => $ip]);
+            ->execute([':id' => $id, ':t' => $token, ':i' => json_encode($o['itens'], JSON_UNESCAPED_UNICODE), ':e' => $email, ':en' => $entrega . ($o['freteCombinar'] ? '_combinar' : ''), ':ed' => $end, ':s' => $o['subtotal'], ':cu' => (string)$o['cupom'], ':pa' => $parc['id'] ?? null, ':pc' => $pct, ':co' => round($o['baseComissao'] * $pct / 100, 2), ':ip' => $ip]);
         db()->commit();
     } catch (Throwable $e) {
         db()->rollBack();

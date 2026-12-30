@@ -8,7 +8,7 @@ Guia para instalar, usar e manter a loja com geradores 3D (`/volta-as-aulas`) e 
 2. Envie estes itens para `public_html`, por cima dos atuais: `index.html`, `css/`, `admin/`, `api/`, `js/`, `geradores/`, `loja/`, `volta-as-aulas/` e `c/`. **Não apague `api/config.php`**: ele não vem no pacote, e é ele que guarda suas senhas. Envie também os arquivos `.htaccess`, que o gerenciador pode esconder.
 3. Abra `/volta-as-aulas/` uma vez. As tabelas novas são criadas sozinhas; as antigas não mudam.
 4. Confira a proteção: `/api/privado/pedidos/` precisa responder "Forbidden" (403).
-5. Entre em `/admin/` e abra **Loja de personalizados**. Preencha os Ajustes: chave Pix, e-mail de aviso, frete (vazio deixa só retirada), prazo e medidas da etiqueta NFC.
+5. Entre em `/admin/` e abra **Loja de personalizados**. Preencha os Ajustes: chave Pix, e-mail de aviso, entrega, prazo e medidas da etiqueta NFC.
 6. Em **Preços e kits**, revise as premissas. Os valores iniciais são sugestões.
 7. Faça um pedido de teste até baixar o ZIP, e depois exclua-o em Pedidos, no painel da oficina.
 
@@ -42,6 +42,15 @@ No cadastro do produto (painel da oficina), o preço **Automático** pede os dad
 Conta por peça: (filamento + energia + desgaste) + falhas + acabamento + outros materiais + embalagem comum. O resultado é multiplicado pelo **Multiplicador** de Ajustes, sobe para o próximo múltiplo de R$ 0,50 e só então recebe a argola. Se um rolo acaba, o preço passa a usar outro do mesmo material e cor; sem outro, o produto fica sem preço no site até você escolher.
 
 Em **Ajustes > Embalagens de entrega**, cadastre nome, tamanho e valor. A **comum** entra no custo. A **de presente** aparece para o cliente escolher e soma o valor cheio, por unidade, sem desconto de kit nem comissão. O tamanho usado por produto fica no cadastro dele; o dos personalizados e kits, em **Preços e kits** do painel da loja.
+
+## Entrega
+
+Em **Ajustes** do painel da loja. A retirada na oficina é sempre grátis.
+
+- **Pouso Alegre**: grátis nos bairros cadastrados; nos outros, a combinar.
+- **Outras cidades**: valor por região, descoberta pelo CEP. Região em branco usa o valor geral; sem ele, fica a combinar. O valor vale por pedido e não considera o peso.
+
+**A combinar**: o pedido entra sem Pix nem Mercado Pago. Em Pedidos, escreva o frete em "Definir frete" (0 para grátis) e toque em "Mandar o total no WhatsApp". O pagamento aparece na página do pedido do cliente. Cotação automática dos Correios ou de transportadora ainda não existe: depende de conta e chave em um serviço de frete.
 
 ## Dia a dia
 

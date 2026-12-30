@@ -32,7 +32,7 @@ function la_painel(): array
     foreach (db()->query('SELECT id, name, product_configuration FROM products')->fetchAll() as $x) $prod[$x['id']] = ['nome' => mm_lower(trim((string)$x['name'])), 'conf' => json_decode((string)$x['product_configuration'], true) ?: []];
     $pedidos = array_map(fn($r) => [
         'id' => (int)$r['id'], 'manual' => $r['token'] === null, 'canal' => $r['channel'], 'codigo' => $r['code'] ?: 'PED-' . str_pad((string)$r['id'], 3, '0', STR_PAD_LEFT), 'criado' => $r['criado_em'] ?? $r['date'], 'cliente' => $r['customer'], 'telefone' => $r['phone'], 'email' => (string)$r['email'],
-        'entrega' => $r['entrega'], 'endereco' => $r['endereco'], 'observacao' => $r['notes'], 'status' => $r['status'], 'pago' => (bool)$r['paid'], 'meio' => $r['payment'], 'pagoEm' => $r['pago_em'], 'avisadoEm' => $r['avisado_em'],
+        'entrega' => str_replace('_combinar', '', (string)$r['entrega']), 'freteCombinar' => loja_frete_pendente($r), 'endereco' => $r['endereco'], 'observacao' => $r['notes'], 'status' => $r['status'], 'pago' => (bool)$r['paid'], 'meio' => $r['payment'], 'pagoEm' => $r['pago_em'], 'avisadoEm' => $r['avisado_em'],
         'total' => (float)$r['total'], 'subtotal' => (float)($r['subtotal'] ?? $r['total'] + $r['discount'] - $r['shipping']), 'desconto' => $r['token'] === null ? (float)$r['discount'] : round((float)$r['subtotal'] + (float)$r['shipping'] - (float)$r['total'], 2), 'frete' => (float)$r['shipping'], 'cupom' => (string)$r['cupom'], 'prazo' => $r['prazo'],
         'parceiro' => $r['parceiro_id'] ? ['id' => (int)$r['parceiro_id'], 'nome' => $r['parceiro_nome'], 'codigo' => $r['parceiro_codigo'], 'pct' => (float)$r['comissao_pct'], 'comissao' => (float)$r['comissao'], 'pagaEm' => $r['comissao_paga_em']] : null,
         'itens' => la_itens($r, $prod), 'baixaEm' => $r['baixa_em'], 'anonimo' => (bool)$r['anonimo_em'], 'arquivos' => $arq[(int)$r['order_id']] ?? [], 'token' => $r['token'],
@@ -109,8 +109,17 @@ function la_ajustes_salvar(array $novo): void
     unset($padrao['precos']['filamentoKg']);
     $n = la_filtrar($padrao, $novo);
     if (isset($n['entrega'])) {
-        $e = $n['entrega']['envio'] ?? null;
-        $n['entrega']['envio'] = $e === null || $e === '' ? null : max(0, (float)$e);
+        $valor = function ($x) {
+            if ($x === null || $x === '') return null;
+            if (!is_numeric($x) || $x < 0 || $x > 5000) throw new LojaErro('Confira os valores de frete.');
+            return round((float)$x, 2);
+        };
+        $e = &$n['entrega'];
+        if (array_key_exists('envio', $e)) $e['envio'] = $valor($e['envio']);
+        foreach ($e['regioes'] ?? [] as $k => $x) $e['regioes'][$k] = $valor($x);
+        foreach (['local', 'nacional'] as $k) if (isset($e[$k])) $e[$k] = (bool)$e[$k];
+        if (isset($e['bairrosGratis'])) $e['bairrosGratis'] = array_slice(array_values(array_unique(array_filter(array_map(fn($x) => mb_substr(trim(is_scalar($x) ? (string)$x : ''), 0, 60), (array)$e['bairrosGratis'])))), 0, 200);
+        unset($e);
     }
     $ids = array_keys(loja_refs());
     $idsKit = array_map(fn($k) => 'kit:' . mm_category_slug((string)($k['id'] ?? '')), (array)($n['kits'] ?? loja_ajustes()['kits']));
@@ -206,6 +215,7 @@ try {
                 db()->prepare('UPDATE loja_pedidos SET prazo = :d WHERE order_id = :id')->execute([':d' => $d ?: null, ':id' => $p['order_id']]);
             }
             if (isset($in['pago'])) {
+                if ($in['pago'] && loja_frete_pendente($p)) throw new LojaErro('Defina o frete antes de confirmar o pagamento.');
                 if ($in['pago']) loja_confirmar((int)$p['order_id'], mb_substr((string)($in['meio'] ?? 'Pix'), 0, 30));
                 else {
                     db()->prepare('UPDATE orders SET paid = 0 WHERE id = :id')->execute([':id' => $p['order_id']]);
@@ -213,6 +223,12 @@ try {
                 }
             }
             mm_json(la_painel());
+
+        case 'frete':
+            $p = la_pedido((int)($in['id'] ?? 0));
+            if (!is_numeric($in['valor'] ?? null)) throw new LojaErro('Escreva o valor do frete. Use 0 para entrega grátis.');
+            loja_definir_frete($p, (float)$in['valor']);
+            mm_json(la_painel() + ['aviso' => 'Frete definido. O cliente já pode pagar pela página do pedido.']);
 
         case 'excluir':
             $p = la_pedido((int)($in['id'] ?? 0));

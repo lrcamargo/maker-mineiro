@@ -31,7 +31,7 @@
     { "id": "carnaval", "nome": "Carnaval", "titulo": "Carnaval com a sua cor", "texto": "Chaveiros com nome para o bloco inteiro.", "itens": ["chaveiro"], "ativa": false, "inicio": "", "fim": "" },
     { "id": "pascoa", "nome": "Páscoa", "titulo": "Um presente com nome nesta Páscoa", "texto": "Lembranças personalizadas para acompanhar o chocolate.", "itens": ["chaveiro", "marcador"], "ativa": false, "inicio": "", "fim": "" }
   ],
-  "entrega": { "envio": null },
+  "entrega": { "local": true, "bairrosGratis": [], "nacional": true, "envio": null, "regioes": { "MG": null, "SE": null, "S": null, "CO": null, "NE": null, "N": null } },
   "prazo": "até 5 dias úteis",
   "nfc": { "diametro": 25, "espessura": 0.4 },
   "pix": { "chave": "", "nome": "MAKER MINEIRO", "cidade": "POUSO ALEGRE" },

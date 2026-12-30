@@ -29,10 +29,10 @@ try {
             $perso = [];
             foreach (loja_refs() as $id => $r) if (!in_array($id, $a['desligados'], true) && array_filter($r['materiais'], fn($m) => loja_cores($a)[$m] ?? [])) $perso[] = ['id' => $id, 'nome' => $r['nome'], 'resumo' => $r['resumo'], 'aPartir' => $v['aPartir'][$id]];
             $argolas = array_keys(array_filter(loja_refs(), fn($r) => $r['argola']));
-            mm_json(['ok' => true, 'personalizaveis' => $perso, 'catalogo' => $lista, 'campanhas' => loja_campanhas($a, $cat), 'comArgola' => $a['precos']['argolaPreco'] > 0 ? $argolas : [], 'materiais' => $cores, 'monte' => $a['monte'], 'desligados' => $a['desligados'], 'entrega' => ['envio' => $a['entrega']['envio']], 'prazo' => $a['prazo'], 'nfc' => $a['nfc']] + $v);
+            mm_json(['ok' => true, 'personalizaveis' => $perso, 'catalogo' => $lista, 'campanhas' => loja_campanhas($a, $cat), 'comArgola' => $a['precos']['argolaPreco'] > 0 ? $argolas : [], 'materiais' => $cores, 'monte' => $a['monte'], 'desligados' => $a['desligados'], 'entrega' => ['local' => !empty($a['entrega']['local']), 'bairrosGratis' => $a['entrega']['bairrosGratis'], 'nacional' => !empty($a['entrega']['nacional'])], 'prazo' => $a['prazo'], 'nfc' => $a['nfc']] + $v);
 
         case 'orcar':
-            $o = loja_orcar(array_values((array)($in['itens'] ?? [])), trim((string)($in['cupom'] ?? '')), (string)($in['entrega'] ?? 'retirada'));
+            $o = loja_orcar(array_values((array)($in['itens'] ?? [])), trim((string)($in['cupom'] ?? '')), (string)($in['entrega'] ?? 'retirada'), is_string($in['cep'] ?? null) ? $in['cep'] : '', is_string($in['bairro'] ?? null) ? $in['bairro'] : '');
             unset($o['itens'], $o['baseComissao']);
             mm_json(['ok' => true] + $o);
 
@@ -51,12 +51,13 @@ try {
                 try { if (loja_mp_conferir($p['mp_id'])) $p = loja_por_token($p['token']); } catch (LojaErro $e) { /* mostra como pendente */ }
             }
             $itens = array_map(fn($i) => ['nome' => $i['nome'] . (!empty($i['opcoes']) ? ' (' . $i['opcoes'] . ')' : '') . (!empty($i['embalagem']) ? ', ' . $i['embalagem']['nome'] : ''), 'qtd' => $i['qtd'], 'total' => round($i['qtd'] * $i['unitario'], 2)], json_decode((string)$p['itens'], true) ?: []);
-            mm_json(['ok' => true, 'pedido' => ['codigo' => $p['code'], 'situacao' => $p['status'], 'pago' => (bool)$p['paid'], 'total' => (float)$p['total'], 'desconto' => (float)$p['discount'], 'frete' => (float)$p['shipping'], 'itens' => $itens,
-                'mercadoPago' => loja_mp_token() !== '', 'pix' => (int)$p['paid'] ? null : loja_pix($a, (float)$p['total'], (string)$p['code']), 'pixNome' => $a['pix']['nome'], 'whatsapp' => preg_replace('/\D/', '', (string)(((array)mm_setting_get('config', []))['whatsapp'] ?? ''))]]);
+            mm_json(['ok' => true, 'pedido' => ['codigo' => $p['code'], 'situacao' => $p['status'], 'pago' => (bool)$p['paid'], 'total' => (float)$p['total'], 'desconto' => (float)$p['discount'], 'frete' => (float)$p['shipping'], 'freteCombinar' => loja_frete_pendente($p), 'itens' => $itens,
+                'mercadoPago' => loja_mp_token() !== '', 'pix' => (int)$p['paid'] || loja_frete_pendente($p) ? null : loja_pix($a, (float)$p['total'], (string)$p['code']), 'pixNome' => $a['pix']['nome'], 'whatsapp' => preg_replace('/\D/', '', (string)(((array)mm_setting_get('config', []))['whatsapp'] ?? ''))]]);
 
         case 'pagar':
             $p = loja_por_token((string)($in['token'] ?? ''));
             if (!$p || (int)$p['paid'] || $p['status'] === 'cancelado') throw new LojaErro('Este pedido não está esperando pagamento.');
+            if (loja_frete_pendente($p)) throw new LojaErro('Falta a oficina definir o frete deste pedido.');
             if (loja_mp_token() === '') throw new LojaErro('O pagamento pelo Mercado Pago ainda não está ligado.');
             mm_json(['ok' => true, 'url' => loja_mp_criar($p)]);
 
