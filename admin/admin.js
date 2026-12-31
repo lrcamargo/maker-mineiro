@@ -244,6 +244,10 @@ async function startPanel() {
   }
   renderAll();
   const alvo = location.hash.match(/^#pedido-(novo|\d+)$/);
+  if (location.hash === '#peca-teste') {
+    history.replaceState(null, '', location.pathname);
+    openTestUseModal();
+  }
   if (alvo && Server.online) {
     history.replaceState(null, '', location.pathname);
     voltarAosPedidos = true;
@@ -387,7 +391,7 @@ function orderTotal(o) {
 const isCancelled = (o) => o.status === 'cancelado';
 
 function computeLocalStats() {
-  const valid = orders.filter(o => !isCancelled(o));
+  const valid = orders.filter(o => !isCancelled(o) && o.channel !== 'Peça teste');
   const paidOrders = valid.filter(o => o.paid);
   const openOrders = valid.filter(o => !o.paid);
 
@@ -609,7 +613,7 @@ function renderOrders() {
   const open = validList.filter(o => !o.paid).reduce((s, o) => s + (o.total != null ? o.total : orderTotal(o)), 0);
   $('#ordersTotals').innerHTML = `<span>${list.length} pedido(s) · ${money(total)}</span><span>a receber ${money(open)}</span>`;
 
-  const openCount = orders.filter(o => !o.paid && !isCancelled(o)).length;
+  const openCount = orders.filter(o => !o.paid && !isCancelled(o) && o.channel !== 'Peça teste').length;
   const pill = $('#navOrders');
   pill.textContent = openCount;
   pill.classList.toggle('zero', openCount === 0);
@@ -1343,7 +1347,9 @@ function openTestUseModal() {
   const form = $('#productTestUseForm');
   form.reset();
   testUseRecipe = null; testUseProduct = null; testUseRecipeKey = ''; testUseFile = '';
-  $('#ptuProduct').innerHTML = '<option value="">Escolha um produto…</option>' + products.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+  $('#ptuDate').value = todayISO();
+  $('#ptuNameWrap').style.display = 'none';
+  $('#ptuProduct').innerHTML = '<option value="">Escolha…</option><option value="__avulsa">Peça fora do catálogo</option>' + products.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
   $('#ptuVariantFields').style.display = 'none';
   $('#ptuManualSection').style.display = 'none';
   $('#ptuManualRows').innerHTML = '';
@@ -1356,7 +1362,10 @@ window.closeTestUseModal = closeTestUseModal;
 
 function prepareTestUseProduct() {
   const previousId = testUseProduct?.id;
-  testUseProduct = products.find(p => String(p.id) === String($('#ptuProduct').value)) || null;
+  const loose = $('#ptuProduct').value === '__avulsa';
+  $('#ptuNameWrap').style.display = loose ? '' : 'none';
+  $('#ptuName').required = loose;
+  testUseProduct = loose ? { id: '__avulsa' } : products.find(p => String(p.id) === String($('#ptuProduct').value)) || null;
   if (String(previousId ?? '') !== String(testUseProduct?.id ?? '')) $('#ptuManualRows').innerHTML = '';
   testUseRecipe = null; testUseRecipeKey = ''; testUseFile = '';
   const conf = testUseProduct?.productConfiguration;
@@ -1418,7 +1427,7 @@ function renderTestUseManualRows() {
   host.innerHTML = filaments.map(f => {
     const id = Number(f.dbId ?? f.id), left = weightLeft(f);
     const old = previous.get(String(id)) || {};
-    return `<label class="ptu-manual-row" data-filament-id="${id}"><input type="checkbox" ${old.checked?'checked':''} ${left<=0?'disabled':''}><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><input type="number" data-ptu-grams min="0" step="any" value="${escapeHtml(old.grams || '')}" placeholder="g/peça" ${left<=0?'disabled':''}><small>${left.toFixed(0)} g disponíveis</small></label>`;
+    return `<label class="ptu-manual-row" data-filament-id="${id}"><input type="checkbox" ${old.checked?'checked':''} ${left<=0?'disabled':''}><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><input type="number" data-ptu-grams min="0" step="any" value="${escapeHtml(old.grams || '')}" placeholder="g" ${left<=0?'disabled':''}><small>${left.toFixed(0)} g disponíveis</small></label>`;
   }).join('') || '<p class="hint">Cadastre primeiro os rolos de filamento.</p>';
   host.querySelectorAll('input').forEach(input => input.addEventListener('input', renderTestUsePreview));
 }
@@ -1442,14 +1451,16 @@ function renderTestUsePreview() {
   const fileLine = testUseFile ? `<div class="test-use-file">📄 Arquivo para reimprimir: <b>${escapeHtml(testUseFile)}</b></div>` : '';
   $('#ptuRecipeSummary').innerHTML = lines.length
     ? `<b>Baixa prevista para ${count} impressão(ões)</b><br>${lines.map(escapeHtml).join('<br>')}${fileLine}`
-    : `Informe ou selecione o consumo por peça para calcular a baixa.${fileLine}`;
+    : `Informe o filamento gasto para calcular a baixa.${fileLine}`;
 }
 
 async function submitTestUse(e) {
   e.preventDefault();
-  if (!testUseProduct) { alert('Escolha um produto.'); return; }
+  if (!testUseProduct) { alert('Escolha o que você imprimiu.'); return; }
   const prints = Math.max(1, Math.round(num($('#ptuPrints').value) || 1));
-  const payload = { productId: String(testUseProduct.id), prints };
+  const loose = testUseProduct.id === '__avulsa', name = loose ? $('#ptuName').value.trim() : testUseProduct.name;
+  if (!name) { alert('Escreva o nome da peça.'); return; }
+  const payload = { productId: loose ? '' : String(testUseProduct.id), name, prints, purpose: $('#ptuPurpose').value, date: $('#ptuDate').value, note: $('#ptuNote').value.trim() };
   let usage = {};
   if (testUseRecipe?.grams && Object.keys(testUseRecipe.grams).length) {
     payload.modelId = $('#ptuModel').value || testUseProduct.productConfiguration.models?.[0]?.id || '';
@@ -1463,13 +1474,15 @@ async function submitTestUse(e) {
         if (grams > 0) payload.manualGrams = { ...(payload.manualGrams || {}), [row.dataset.filamentId]: grams };
       }
     });
-    if (!payload.manualGrams || !Object.keys(payload.manualGrams).length) { alert('Marque um rolo e informe os gramas usados por peça.'); return; }
+    if (!payload.manualGrams || !Object.keys(payload.manualGrams).length) { alert('Marque um rolo e informe os gramas usados em cada impressão.'); return; }
     usage = Object.fromEntries(Object.entries(payload.manualGrams).map(([id,g]) => [id, num(g)*prints]));
   }
   try {
     if (Server.online) {
       const result = await Server.call('product_test_filament_use', payload);
       filaments = result.filaments || filaments;
+      orders = result.orders || orders;
+      if (result.stats) stats = normalizeServerStats(result.stats);
     } else {
       for (const [id, grams] of Object.entries(usage)) {
         const f = filaments.find(x => String(x.dbId ?? x.id) === String(id));
@@ -1480,13 +1493,17 @@ async function submitTestUse(e) {
         f.weightUsedG = num(f.weightUsedG) + grams;
       }
       saveLocalFilaments();
+      orders.unshift({ id: nextLocalOrderId(), date: payload.date || todayISO(), customer: 'Peça teste', phone: '', channel: 'Peça teste', status: 'entregue', payment: '', paid: false, shipping: 0, discount: 0, total: 0, items: [{ name, qty: prints * (testUseRecipe?.pieces || 1), price: 0 }], notes: `${payload.purpose}. ${payload.note}`.trim() });
+      saveLocalOrders();
+      stats = computeLocalStats();
     }
     const usedText = Object.entries(usage).map(([id,g]) => {
       const f = filaments.find(x => String(x.dbId ?? x.id) === String(id));
       return `${f?.color || 'Filamento'} ${g.toFixed(1)} g`;
     }).join(', ');
     closeTestUseModal(); renderFilaments(); fillFilamentPick(); recalc();
-    showStatus(`Baixa de teste registrada (${prints} impressão(ões)): ${usedText}. Estoque de produtos prontos não foi alterado.`, 'ok');
+    renderDashboard(); renderOrders();
+    showStatus(`Peça teste registrada em Pedidos. Filamento baixado: ${usedText}.`, 'ok');
   } catch (err) { alert('Não foi possível registrar a baixa: ' + err.message); }
 }
 
@@ -2206,6 +2223,67 @@ function toggleStockFields() {
   const on = $('#f_trackStock')?.checked;
   const box = $('#stockFields');
   if (box) box.style.display = on ? '' : 'none';
+  renderFormStock();
+}
+
+/** Caminho da foto visto de /admin/. */
+const adminImg = (src) => /^(uploads|images)\//.test(src || '') ? '../' + src : (src || '');
+const productPhoto = (p) => adminImg(p.image || (p.productConfiguration?.models || []).map(m => m.image).find(Boolean));
+
+/** Opções que dá para ter prontas: modelo, tamanho e cor. Vazio quando a peça só tem uma versão. */
+function productVariants(p) {
+  const conf = p.productConfiguration || {};
+  let models = [{ id: '', name: '' }], sizes = (p.sizeOptions || []).map(o => o.size), colors = [{ id: '', label: '' }];
+  if (conf.enabled) {
+    models = conf.models?.length ? conf.models : models;
+    sizes = conf.sizes || [];
+    const combos = conf.mode === 'fixed' ? (conf.combos || []).slice(0, 1) : (conf.combos || []);
+    if (combos.length) colors = combos;
+  } else if ((p.filamentOptions || []).length) {
+    colors = p.filamentOptions.map(id => {
+      const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(id));
+      return { id: 'f' + id, label: f ? rollLabel(f) : `Rolo ${id}` };
+    });
+  }
+  if (!sizes.length) sizes = ['Único'];
+  if (models.length * sizes.length * colors.length < 2) return [];
+  return models.flatMap(m => sizes.flatMap(t => colors.map(c => ({
+    key: `${m.id}::${t}::${c.id}`,
+    label: [models.length > 1 && m.name, sizes.length > 1 && t, colors.length > 1 && (c.label || 'Cor')].filter(Boolean).join(' · '),
+  }))));
+}
+/** As opções com a quantidade pronta, mais o que sobrou de opções antigas ou sem cor definida. */
+function stockRows(p) {
+  const saved = p.stockVariants || [], have = new Map(saved.map(v => [v.key, v]));
+  const rows = productVariants(p).map(v => ({ ...v, qty: Number(have.get(v.key)?.qty || 0) }));
+  saved.forEach(v => { if (Number(v.qty) > 0 && !rows.some(x => x.key === v.key)) rows.push({ key: v.key, label: v.label || 'Opção antiga', qty: Number(v.qty), old: true }); });
+  const loose = Number(p.stockQty || 0) - rows.reduce((s, v) => s + v.qty, 0);
+  if (rows.length && loose > 0) rows.push({ key: '', label: 'Sem cor definida', qty: loose });
+  return rows;
+}
+/** Lista de marcar: ligar uma opção põe 1 peça, desligar põe 0. */
+function stockVariantInputs(rows) {
+  return rows.map(v => `<div class="sv-row" data-variant="${escapeHtml(v.key)}" data-label="${escapeHtml(v.label)}"><label class="check"><input type="checkbox" ${v.qty > 0 ? 'checked' : ''} onchange="toggleStockVariant(this)"> ${escapeHtml(v.label)}${v.old ? ' (saiu do cadastro)' : ''}</label><input type="number" min="0" step="1" value="${v.qty}" inputmode="numeric" aria-label="Quantidade pronta: ${escapeHtml(v.label)}" oninput="this.closest('.sv-row').querySelector('input').checked = Number(this.value) > 0"></div>`).join('');
+}
+window.toggleStockVariant = (box) => { const n = box.closest('.sv-row').querySelector('input[type=number]'); n.value = box.checked ? Math.max(1, num(n.value)) : 0; };
+const readStockVariants = (host) => [...host.querySelectorAll('.sv-row')].map(x => ({ key: x.dataset.variant, label: x.dataset.label, qty: Math.max(0, Math.round(num(x.querySelector('input[type=number]').value))) }));
+
+/** No cadastro: quantidade por opção enquanto o estoque ainda não foi ligado; depois, só pelo ajuste. */
+function renderFormStock() {
+  const host = $('#productStockVariants');
+  if (!host || !$('#f_trackStock')) return;
+  const saved = editingId ? products.find(x => String(x.id) === String(editingId)) : null;
+  const draft = { productConfiguration: readProductConfiguration(), sizeOptions: getProductSizeOptions(), filamentOptions: saved?.filamentOptions || [], stockQty: 0 };
+  const locked = $('#f_stockQty').disabled, on = $('#f_trackStock').checked;
+  if (locked || !on) { // depois de ligado, a quantidade muda pelo ajuste, que guarda o histórico
+    $('#stockQtyField').style.display = '';
+    host.innerHTML = locked && on ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openStockAdjust('${escapeHtml(editingId)}')">${productVariants(saved || draft).length ? 'Marcar as cores e quantidades prontas' : 'Ajustar a quantidade pronta'}</button>` : '';
+    return;
+  }
+  const old = new Map([...(saved ? stockRows(saved) : []), ...readStockVariants(host)].map(v => [v.key, v.qty]));
+  const rows = productVariants(draft).map(v => ({ ...v, qty: old.get(v.key) || 0 }));
+  $('#stockQtyField').style.display = rows.length ? 'none' : '';
+  host.innerHTML = rows.length ? '<b>Marque o que você tem pronto</b>' + stockVariantInputs(rows) : '';
 }
 
 function renderStockProducts() {
@@ -2223,7 +2301,7 @@ function renderStockProducts() {
   if (filtro === 'zerado') list = list.filter(p => Number(p.stockQty || 0) <= 0);
 
   const totalPecas = todos.reduce((s, p) => s + Number(p.stockQty || 0), 0);
-  const valor = todos.reduce((s, p) => s + Number(p.stockQty || 0) * Number(p.price || 0), 0);
+  const valor = todos.reduce((s, p) => s + Number(p.stockQty || 0) * productMinPrice(p), 0);
   const zerados = todos.filter(p => Number(p.stockQty || 0) <= 0).length;
   if ($('#stockTotals')) {
     $('#stockTotals').innerHTML =
@@ -2250,7 +2328,8 @@ function renderStockProducts() {
     const qty = Number(p.stockQty || 0);
     const min = Number(p.stockMin || 0);
     const st = stockStatus(p);
-    const img = p.image ? `<img src="${escapeHtml(p.image)}" alt="">` : `<span class="ph">sem foto</span>`;
+    const photo = productPhoto(p), rows = stockRows(p);
+    const img = photo ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy">` : `<span class="ph">sem foto</span>`;
     return `
       <div class="ps-card ${st.cls}">
         <div class="ps-thumb">${img}</div>
@@ -2262,9 +2341,10 @@ function renderStockProducts() {
             <span class="ps-badge ${st.cls}">${st.label}</span>
             ${min > 0 ? `<span class="ps-min">mín. ${min}</span>` : ''}
           </div>
+          ${rows.length ? `<ul class="ps-variants">${rows.map(v => `<li class="${v.qty ? '' : 'none'}"><span>${escapeHtml(v.label)}${v.old ? ' (saiu do cadastro)' : ''}</span><button data-stock-id="${escapeHtml(p.id)}" data-stock-key="${escapeHtml(v.key)}" data-delta="-1" ${v.qty ? '' : 'disabled'} aria-label="Tirar uma: ${escapeHtml(v.label)}">−</button><b>${v.qty}</b>${v.key ? `<button data-stock-id="${escapeHtml(p.id)}" data-stock-key="${escapeHtml(v.key)}" data-delta="1" aria-label="Pôr uma: ${escapeHtml(v.label)}">+</button>` : ''}</li>`).join('')}</ul>` : ''}
           <div class="ps-actions">
-            <button onclick="adjustStock('${escapeHtml(p.id)}', 1)">+1</button>
-            <button onclick="adjustStock('${escapeHtml(p.id)}', -1)">−1</button>
+            ${rows.length ? '' : `<button onclick="adjustStock('${escapeHtml(p.id)}', 1)">+1</button>
+            <button onclick="adjustStock('${escapeHtml(p.id)}', -1)">−1</button>`}
             <button onclick="openStockAdjust('${escapeHtml(p.id)}')">Ajustar</button>
             <button onclick="openStockHistory('${escapeHtml(p.id)}')">Histórico</button>
           </div>
@@ -2274,9 +2354,23 @@ function renderStockProducts() {
 }
 window.renderStockProducts = renderStockProducts;
 
-async function adjustStock(id, delta) {
+$('#productStockGrid')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-stock-id]');
+  if (b) adjustStock(b.dataset.stockId, Number(b.dataset.delta), b.dataset.stockKey);
+});
+
+/** Sem servidor: grava a lista de opções no próprio produto. */
+function setLocalStock(p, rows) {
+  p.stockVariants = rows.filter(v => v.key && v.qty > 0);
+  p.stockQty = rows.reduce((s, v) => s + v.qty, 0);
+  p.trackStock = true;
+  store.set(KEYS.products, JSON.stringify(products, null, 2));
+}
+
+async function adjustStock(id, delta, key) {
   const p = products.find(x => String(x.id) === String(id));
   if (!p) return;
+  const row = key === undefined ? null : stockRows(p).find(v => v.key === key);
   if (delta < 0 && Number(p.stockQty || 0) <= 0) {
     showStatus('Esse produto já está zerado.', 'warn');
     return;
@@ -2284,10 +2378,12 @@ async function adjustStock(id, delta) {
   try {
     if (Server.online) {
       const r = await Server.call('product_stock_adjust', {
-        id, delta,
+        id, delta, ...(row ? { variant: row.key, label: row.label } : {}),
         reason: delta > 0 ? 'Produção' : 'Venda',
       });
       products = r.products;
+    } else if (row) {
+      setLocalStock(p, stockRows(p).map(v => ({ ...v, qty: Math.max(0, v.qty + (v.key === key ? delta : 0)) })));
     } else {
       p.stockQty = Math.max(0, Number(p.stockQty || 0) + delta);
       p.trackStock = true;
@@ -2306,6 +2402,9 @@ function openStockAdjust(id) {
   $('#s_id').value = p.id;
   $('#stockModalTitle').textContent = 'Estoque — ' + p.name;
   $('#stockNow').innerHTML = `Quantidade atual: <b>${Number(p.stockQty || 0)}</b> peça(s)`;
+  const rows = stockRows(p);
+  $('#s_variants').innerHTML = rows.length ? '<b>Marque o que você tem pronto, com a quantidade</b>' + stockVariantInputs(rows) : '';
+  $('#s_simple').style.display = rows.length ? 'none' : '';
   $('#s_op').value = 'in';
   $('#s_qty').value = 1;
   $('#s_reason').value = 'Produção';
@@ -2641,25 +2740,68 @@ async function handleProductPhoto(event) {
 window.handleProductPhoto = handleProductPhoto;
 window.previewProductPhotoPath = () => showProductPhotoPreview($('#f_image')?.value.trim() || '');
 
-function setProductSizeOptions(options = []) {
+function setProductSizeOptions(options = [], measures = {}) {
   const byName = new Map((options || []).map(o => [o.size, o]));
+  document.querySelectorAll('.size-option-row.custom').forEach(row => row.remove());
   document.querySelectorAll('.size-option-row').forEach(row => {
-    const checkbox = row.querySelector('input[type=checkbox]');
-    const size = checkbox?.dataset.size;
-    const priceInput = row.querySelector('[data-size-price]');
-    const found = byName.get(size);
-    if (checkbox) checkbox.checked = !!found;
-    if (priceInput) priceInput.value = found ? Number(found.price || 0) : '';
+    const checkbox = row.querySelector('[data-size]'), found = byName.get(checkbox.dataset.size);
+    checkbox.checked = !!found;
+    row.querySelector('[data-size-price]').value = found ? Number(found.price || 0) : '';
+    row.querySelector('[data-size-measure]').value = measures[checkbox.dataset.size] || '';
   });
+  byName.forEach((o, size) => { if (!FIXED_SIZES.includes(size)) addCustomSize(size, false, Number(o.price || 0) || '', measures[size] || ''); });
+  $('#f_measure').value = measures['Único'] || '';
+  syncSizePrices();
 }
 function getProductSizeOptions() {
   return [...document.querySelectorAll('.size-option-row')].flatMap(row => {
-    const checkbox = row.querySelector('input[type=checkbox]');
-    if (!checkbox?.checked) return [];
-    const size = checkbox.dataset.size;
-    const price = num(row.querySelector('[data-size-price]')?.value);
-    return [{ size, price }];
+    const checkbox = row.querySelector('[data-size]');
+    if (!checkbox || !checkbox.dataset.size || (checkbox.type === 'checkbox' && !checkbox.checked)) return [];
+    return [{ size: checkbox.dataset.size, price: num(row.querySelector('[data-size-price]')?.value) }];
   });
+}
+/** Medida de cada tamanho; a chave "Único" vale para a peça sem opções. */
+function readMeasures() {
+  const out = {}, single = !getProductSizeOptions().length;
+  if (single && $('#f_measure')?.value.trim()) out['Único'] = $('#f_measure').value.trim();
+  document.querySelectorAll('.size-option-row').forEach(row => {
+    const el = row.querySelector('[data-size]'), m = row.querySelector('[data-size-measure]')?.value.trim();
+    if (el?.dataset.size && m && (el.type !== 'checkbox' || el.checked)) out[el.dataset.size] = m;
+  });
+  return out;
+}
+const FIXED_SIZES = ['Pequeno', 'Médio', 'Grande'];
+function addCustomSize(name = '', focus = false, price = '', measure = '') {
+  const row = document.createElement('div');
+  row.className = 'size-option-row custom';
+  row.innerHTML = `<input type="text" data-size="${escapeHtml(name)}" value="${escapeHtml(name)}" maxlength="40" placeholder="Nome, ex.: 15 cm" aria-label="Nome do tamanho" onchange="renameCustomSize(this)">
+    <input type="text" data-size-measure maxlength="60" value="${escapeHtml(measure)}" placeholder="Medida (opcional)" aria-label="Medida deste tamanho">
+    <input type="number" data-size-price min="0" step="0.01" value="${escapeHtml(price)}" placeholder="Preço (R$)" aria-label="Preço deste tamanho">
+    <button type="button" class="rm" aria-label="Remover este tamanho" onclick="this.closest('.size-option-row').remove(); refreshProductRecipes()">×</button>`;
+  $('#sizeOptionEditor').appendChild(row);
+  syncSizePrices();
+  if (focus) row.querySelector('input').focus();
+}
+window.addCustomSize = addCustomSize;
+/** Trocar o nome de um tamanho leva junto os dados de impressão já digitados. */
+function renameCustomSize(input) {
+  const old = input.dataset.size, name = input.value.replace(/::/g, ' ').trim();
+  if (name === 'Único' || FIXED_SIZES.includes(name) || [...document.querySelectorAll('.size-option-row.custom [data-size]')].some(x => x !== input && x.dataset.size === name && name)) {
+    alert(name === 'Único' ? 'Escolha outro nome para este tamanho.' : `O tamanho “${name}” já está na lista.`);
+    input.value = old; return;
+  }
+  const conf = readProductConfiguration(), move = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => { const x = k.split('::'); if (old && x[1] === old) x[1] = name; return [x.join('::'), v]; }));
+  input.value = name; input.dataset.size = name;
+  recipeSeed = { recipes: move(conf.recipes), files: move(conf.files), embTam: Object.fromEntries(Object.entries(conf.embTam).map(([k, v]) => [old && k === old ? name : k, v])) };
+  refreshProductRecipes();
+  recipeSeed = null;
+}
+window.renameCustomSize = renameCustomSize;
+/** Preço por tamanho só no modo manual; a medida única some quando há tamanhos. */
+function syncSizePrices() {
+  const auto = !!$('#f_useConfig')?.checked;
+  document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = auto; input.style.display = auto ? 'none' : ''; });
+  if ($('#singleMeasureField')) $('#singleMeasureField').style.display = getProductSizeOptions().length ? 'none' : '';
 }
 
 function newOptionId(prefix) {
@@ -2669,7 +2811,7 @@ function toggleProductConfig() {
   const on = !!$('#f_useConfig')?.checked;
   const fields = $('#productConfigFields');
   if (fields) fields.style.display = on ? 'block' : 'none';
-  document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = on; input.style.display = on ? 'none' : ''; });
+  syncSizePrices();
   if ($('#manualPriceField')) $('#manualPriceField').style.display = on ? 'none' : '';
   if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = on ? 'none' : '';
   if (on && !$('#productModelEditor')?.children.length) {
@@ -2867,6 +3009,11 @@ function readProductConfiguration() {
   if (mode === 'fixed') combos = combos.slice(0, 1);
   const recipes = {};
   document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
+    if (card.dataset.recipeAll) { // uma cor por peça: os mesmos dados valem para todas
+      const one = readSharedRecipe(card);
+      combos.forEach(c => { recipes[`${card.dataset.recipeAll}::${c.id}`] = { ...one, grams: Object.fromEntries(c.filamentIds.map(fid => [fid, one.total])), total: undefined }; });
+      return;
+    }
     const grams = {};
     card.querySelectorAll('[data-recipe-filament]').forEach(input => { grams[input.dataset.recipeFilament] = num(input.value); });
     recipes[card.dataset.recipeKey] = {
@@ -2887,10 +3034,23 @@ function readProductConfiguration() {
     arquivo: $('#f_file')?.value.trim() || '',
     argola: { modo: $('#f_ringMode')?.value || 'padrao', valor: num($('#f_ringValue')?.value) },
     embTam: Object.fromEntries([...document.querySelectorAll('#productPackSizes select')].map(x => [x.dataset.packSize, x.value])),
+    medidas: readMeasures(),
     semPresente: !$('#f_giftOffer')?.checked,
     ...legacyGift,
   };
 }
+
+/** Cartão único do modo "uma cor por peça": total = gramas da mesa, no rolo que for. */
+function readSharedRecipe(card) {
+  return {
+    total: num(card.querySelector('[data-recipe-total]')?.value),
+    hours: readRecipeHours(card),
+    laborMinutes: num(card.querySelector('[data-recipe-labor]')?.value),
+    pieces: Math.max(1, Math.floor(num(card.querySelector('[data-recipe-pieces]')?.value) || 1)),
+    extra: num(card.querySelector('[data-recipe-extra]')?.value),
+  };
+}
+const recipeGrams = (r) => Object.values(r?.grams || {}).reduce((s, g) => s + num(g), 0);
 
 /** Horas decimais a partir dos campos h / min / seg de um cartão de receita */
 function readRecipeHours(card) {
@@ -2915,11 +3075,22 @@ function refreshProductRecipes() {
   const groups = [];
   conf.models.forEach(model => conf.sizes.forEach(size => {
     const groupKey = `${model.id}::${size}`;
-    const cards = combos.map(combo => {
+    const shared = conf.mode === 'color';
+    let sharedOld = {};
+    if (shared) {
+      const live = recipeSeed ? null : [...host.querySelectorAll('[data-recipe-all]')].find(c => c.dataset.recipeAll === groupKey);
+      if (live) sharedOld = readSharedRecipe(live);
+      else {
+        const same = Object.entries(recipes).filter(([k]) => k.startsWith(groupKey + '::')).map(([, r]) => r);
+        const best = same.find(r => recipeGrams(r) > 0 && r.hours > 0) || same.find(r => recipeGrams(r) > 0) || same[0] || {};
+        sharedOld = { ...best, total: recipeGrams(best) };
+      }
+    }
+    const cards = (shared ? combos.slice(0, 1) : combos).map(combo => {
       const key = `${model.id}::${size}::${combo.id}`;
-      const old = recipes[key] || {};
+      const old = shared ? sharedOld : recipes[key] || {};
       const grams = old.grams || {};
-      const spoolRows = combo.filamentIds.map(fid => {
+      const spoolRows = shared ? `<label class="recipe-filament-row"><span>Filamento, em qualquer cor</span><span><input type="number" min="0" step="any" inputmode="decimal" data-recipe-total value="${old.total || ''}" placeholder="g"> g</span></label>` : combo.filamentIds.map(fid => {
         const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
         if (!f) return '';
         return `<label class="recipe-filament-row"><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><span><input type="number" min="0" step="any" inputmode="decimal" data-recipe-filament="${fid}" value="${grams[fid] ?? ''}" placeholder="g"> g</span></label>`;
@@ -2929,8 +3100,8 @@ function refreshProductRecipes() {
       const mm = Math.floor((totalSeconds % 3600) / 60);
       const ss = totalSeconds % 60;
       const hasHours = Number(old.hours || 0) > 0;
-      const comboTitle = combo.label || (conf.mode === 'color' ? 'Cor' : 'Combinação');
-      return `<div class="recipe-card" data-recipe-key="${escapeHtml(key)}">
+      const comboTitle = shared ? 'Vale para todas as cores' : combo.label || (conf.mode === 'color' ? 'Cor' : 'Combinação');
+      return `<div class="recipe-card" data-recipe-key="${escapeHtml(key)}" ${shared ? `data-recipe-all="${escapeHtml(groupKey)}"` : ''}>
         <h4>${escapeHtml(comboTitle)}</h4>
         ${spoolRows || '<small class="hint">Selecione ao menos um rolo nesta opção.</small>'}
         <div class="recipe-timing">
@@ -2960,7 +3131,9 @@ function refreshProductRecipes() {
     ? groups.join('')
     : '<p class="hint">Dê um nome ao modelo e escolha os filamentos usados.</p>';
   renderPackSizes(conf);
+  syncSizePrices();
   updateRecipePrices();
+  renderFormStock();
 }
 window.refreshProductRecipes = refreshProductRecipes;
 
@@ -2976,7 +3149,14 @@ function updateRecipePrices() {
   if (!$('#productRecipeEditor')) return;
   const conf = readProductConfiguration(), name = $('#f_name')?.value || '';
   document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
-    const key = card.dataset.recipeKey, b = recipeBreakdown(conf.recipes[key], key.split('::')[1], conf, name, editingId);
+    const key = card.dataset.recipeKey, all = card.dataset.recipeAll, size = key.split('::')[1];
+    const each = (all ? conf.combos : [{ id: key.split('::')[2] }]).map(c => ({ label: c.label, b: recipeBreakdown(conf.recipes[all ? `${all}::${c.id}` : key], size, conf, name, editingId) }));
+    if (!each.length) return;
+    const b = each.find(x => x.b.falta)?.b || each[0].b;
+    if (!b.falta && new Set(each.map(x => x.b.price)).size > 1) { // rolos com custos diferentes
+      card.querySelector('[data-recipe-price]').innerHTML = `<b>Preço no site: a partir de ${money(Math.min(...each.map(x => x.b.price)))}</b><small>${each.map(x => `${escapeHtml(x.label)}: ${money(x.b.price)}`).join('<br>')}<br>Muda porque o quilo de cada rolo custou um valor diferente.</small>`;
+      return;
+    }
     card.querySelector('[data-recipe-price]').innerHTML = b.falta ? `<small class="hint">${escapeHtml(b.falta)}</small>`
       : `<b>Preço no site: ${money(b.price)}</b><small>Filamento ${money(b.material)} · energia e desgaste ${money(b.machine)} · falhas ${money(b.fail)} · acabamento ${money(b.labor)} · embalagem ${money(b.pack)}${b.extra ? ` · outros ${money(b.extra)}` : ''}<br>Custo ${money(b.cost)} × ${b.mult.toLocaleString('pt-BR')}${b.ring ? ` + argola ${money(b.ring)}` : ''}</small>`;
   });
@@ -3012,7 +3192,7 @@ function loadProductConfiguration(conf = {}) {
   refreshProductRecipes();
   recipeSeed = null;
   $('#productConfigFields').style.display = conf.enabled ? 'block' : 'none';
-  document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = !!conf.enabled; input.style.display = conf.enabled ? 'none' : ''; });
+  syncSizePrices();
   if ($('#manualPriceField')) $('#manualPriceField').style.display = conf.enabled ? 'none' : '';
   if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = conf.enabled ? 'none' : '';
   handleComboModeChange();
@@ -3020,6 +3200,7 @@ function loadProductConfiguration(conf = {}) {
 
 function newProduct() {
   editingId = null;
+  $('#productStockVariants').innerHTML = '';
   $('#formTitle').textContent = 'Novo produto';
   $('#productForm').reset();
   if ($('#photoUploadStatus')) { $('#photoUploadStatus').textContent = ''; $('#photoUploadStatus').className = 'photo-upload-status'; }
@@ -3045,6 +3226,7 @@ function editProduct(id) {
   const p = products.find(x => String(x.id) === String(id));
   if (!p) return;
   editingId = id;
+  $('#productStockVariants').innerHTML = '';
   $('#formTitle').textContent = 'Editar produto';
   $('#f_id').value = p.id;
   $('#f_name').value = p.name || '';
@@ -3059,7 +3241,7 @@ function editProduct(id) {
   $('#f_image').value = p.image || '';
   showProductPhotoPreview(p.image || '');
   if ($('#photoUploadStatus')) { $('#photoUploadStatus').textContent = ''; $('#photoUploadStatus').className = 'photo-upload-status'; }
-  setProductSizeOptions(p.sizeOptions || []);
+  setProductSizeOptions(p.sizeOptions || [], p.productConfiguration?.medidas || {});
   loadProductConfiguration(p.productConfiguration || {});
   $('#f_featured').checked = !!p.featured;
   if ($('#f_active')) $('#f_active').checked = p.active !== false;
@@ -3068,7 +3250,7 @@ function editProduct(id) {
     $('#f_stockQty').value = Number(p.stockQty || 0);
     $('#f_stockMin').value = Number(p.stockMin || 0);
     // editar não mexe na quantidade (só o ajuste mexe, para ficar no histórico)
-    $('#f_stockQty').disabled = true;
+    $('#f_stockQty').disabled = !!p.trackStock;
     toggleStockFields();
   }
   const ed = $('#specsEditor');
@@ -3171,7 +3353,7 @@ $('#productForm')?.addEventListener('submit', async (e) => {
         const key = `${model.id}::${size}::${combo.id}`;
         const recipe = productConfiguration.recipes[key];
         if (!recipe || recipe.hours <= 0 || combo.filamentIds.some(fid => !(recipe.grams[fid] > 0))) {
-          alert(`Preencha gramas de cada rolo e tempo de impressão para ${model.name} · ${size} · ${combo.label || 'combinação fixa'}.`); return;
+          alert(colorMode ? `Preencha os gramas e o tempo de impressão de ${model.name} · ${size}.` : `Preencha gramas de cada rolo e tempo de impressão para ${model.name} · ${size} · ${combo.label || 'combinação fixa'}.`); return;
         }
       }
     }
@@ -3183,7 +3365,7 @@ $('#productForm')?.addEventListener('submit', async (e) => {
     category: $('#f_category').value,
     trackStock: $('#f_trackStock') ? $('#f_trackStock').checked : false,
     stockMin: $('#f_stockMin') ? num($('#f_stockMin').value) : 0,
-    stockQty: ($('#f_stockQty') && !$('#f_stockQty').disabled) ? num($('#f_stockQty').value) : null,
+    stockQty: ($('#f_stockQty') && !$('#f_stockQty').disabled) ? num($('#f_stockQty').value) : (Server.online ? null : previousProduct?.stockQty ?? 0),
     type: $('#f_type').value,
     price: num($('#f_price').value),
     priceLabel: $('#f_priceLabel').value.trim(),
@@ -3196,6 +3378,11 @@ $('#productForm')?.addEventListener('submit', async (e) => {
     active: $('#f_active') ? $('#f_active').checked : true,
     specs,
   };
+  const readyRows = data.trackStock && !$('#f_stockQty').disabled ? readStockVariants($('#productStockVariants')) : [];
+  if (readyRows.length) {
+    data.stockVariants = readyRows.filter(v => v.qty > 0);
+    data.stockQty = readyRows.reduce((s, v) => s + v.qty, 0);
+  } else if (!Server.online) data.stockVariants = previousProduct?.stockVariants || [];
 
   try {
     if (Server.online) {
@@ -3636,6 +3823,7 @@ $('#stockForm')?.addEventListener('submit', async (e) => {
   const p = products.find(x => String(x.id) === String(id));
   if (!p) return;
   const op = $('#s_op').value;
+  const rows = readStockVariants($('#s_variants'));
   const qtd = num($('#s_qty').value);
   if (qtd < 0) return;
   const reason = $('#s_reason').value;
@@ -3644,13 +3832,15 @@ $('#stockForm')?.addEventListener('submit', async (e) => {
   try {
     if (Server.online) {
       const payload = { id, reason, note };
-      if (op === 'set') payload.qty = qtd;
+      if (rows.length) payload.variants = rows;
+      else if (op === 'set') payload.qty = qtd;
       else payload.delta = op === 'out' ? -qtd : qtd;
       const r = await Server.call('product_stock_adjust', payload);
       products = r.products;
     } else {
       const atual = Number(p.stockQty || 0);
-      p.stockQty = op === 'set' ? qtd : Math.max(0, atual + (op === 'out' ? -qtd : qtd));
+      if (rows.length) setLocalStock(p, rows);
+      else p.stockQty = op === 'set' ? qtd : Math.max(0, atual + (op === 'out' ? -qtd : qtd));
       p.trackStock = true;
       store.set(KEYS.products, JSON.stringify(products, null, 2));
     }

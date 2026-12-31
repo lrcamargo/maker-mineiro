@@ -1,7 +1,7 @@
 /* Painel da loja de personalizados. Usa o mesmo login do painel da oficina. */
 import { h, $, reais, num, recado, fundo } from '../volta-as-aulas/util.js';
 import { qr } from '../volta-as-aulas/compra.js';
-import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js?v=20261231-1'; // muda a cada versão: a hospedagem já guardou este arquivo por 7 dias
+import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js?v=20261231-2'; // muda a cada versão: a hospedagem já guardou este arquivo por 7 dias
 
 let D = null, csrf = '', aba = location.hash.slice(1) || 'pedidos', andamento = '', gerando = false; const falhas = new Map(), abertos = new Set();
 const SIT = { novo: 'Na fila', producao: 'Em produção', pronto: 'Pronto', entregue: 'Entregue', cancelado: 'Cancelado' };
@@ -9,6 +9,7 @@ const ABAS = [['pedidos', 'Pedidos'], ['producao', 'Produção'], ['vitrine', 'V
 const data = (s) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '');
 const zap = (t) => { const d = String(t).replace(/\D/g, ''); return `https://wa.me/${d.length > 11 ? d : '55' + d}`; };
 const hex = (m, c) => D.cores[m]?.find((x) => x.nome === c)?.hex || D.ajustes.cores[m]?.find((x) => x[0] === c)?.[1] || '#C9BFA9';
+const teste = (p) => p.canal === 'Peça teste';
 const naFila = (p) => p.pago && ['novo', 'producao'].includes(p.status);
 
 async function pedir(acao, corpo, extra = '') {
@@ -45,6 +46,10 @@ function cartao(p) {
   const pecas = pecasDo(p), f = p.arquivos[0], usos = f?.usos || [], entradas = [];
   const sel = h('select', { 'aria-label': 'Situação do pedido', onchange: (e) => fazer('pedido', { id: p.id, status: e.target.value }) }, Object.entries(SIT).map(([k, t]) => h('option', { value: k, selected: k === p.status }, t)));
   const meio = h('select', { 'aria-label': 'Forma de pagamento' }, ['Pix', 'Dinheiro', 'Cartão', 'Mercado Pago'].map((m) => h('option', {}, m)));
+  if (teste(p)) return h('details', { classe: 'pl-ped', open: abertos.has(p.id), ontoggle: (e) => (e.target.open ? abertos.add(p.id) : abertos.delete(p.id)) },
+    h('summary', {}, h('b', {}, p.codigo), h('span', {}, p.itens.map((x) => `${x.qtd} × ${x.nome}`).join(', ')), h('span', { classe: 'st' }, 'Peça teste'), h('span', { classe: 'fim' }, data(p.criado))),
+    h('div', { classe: 'pl-corpo' }, h('p', {}, p.observacao), h('p', {}, 'O filamento já foi baixado do estoque. Este registro não entra na receita.'),
+      h('div', { classe: 'pl-acoes' }, bt('Excluir', () => confirm(`Excluir o registro ${p.codigo}? O filamento baixado não volta sozinho ao rolo. Não dá para desfazer.`) && fazer('excluir', { id: p.id })))));
   return h('details', { classe: 'pl-ped', open: abertos.has(p.id), ontoggle: (e) => (e.target.open ? abertos.add(p.id) : abertos.delete(p.id)) },
     h('summary', {}, h('b', {}, p.codigo), h('span', {}, p.cliente), h('span', { classe: `st ${p.status}` }, SIT[p.status] || p.status), h('span', { classe: `st ${p.pago ? 'pago' : 'aberto'}` }, p.pago ? 'Pago' : p.freteCombinar ? 'Falta o frete' : 'Aguardando pagamento'), h('span', {}, ((n) => `${n} ${n === 1 ? 'peça' : 'peças'}`)([...pecas, ...outrosDo(p)].reduce((a, x) => a + x.qtd, 0))), p.prazo && h('span', {}, `até ${data(p.prazo)}`), h('b', { classe: 'fim' }, reais(p.total))),
     h('div', { classe: 'pl-corpo' },
@@ -76,9 +81,9 @@ function telaProducao() {
 }
 let filtro = 'abertos';
 function telaPedidos() {
-  const F = { abertos: ['Em aberto', (p) => !['entregue', 'cancelado'].includes(p.status)], pagar: ['Aguardando pagamento', (p) => !p.pago && p.status !== 'cancelado'], pronto: ['Prontos', (p) => p.status === 'pronto'], fim: ['Encerrados', (p) => ['entregue', 'cancelado'].includes(p.status)], todos: ['Todos', () => true], site: ['Só os do site', (p) => !p.manual], manual: ['Só os anotados à mão', (p) => p.manual] };
+  const F = { abertos: ['Em aberto', (p) => !['entregue', 'cancelado'].includes(p.status)], pagar: ['Aguardando pagamento', (p) => !p.pago && !teste(p) && p.status !== 'cancelado'], pronto: ['Prontos', (p) => p.status === 'pronto'], fim: ['Encerrados', (p) => ['entregue', 'cancelado'].includes(p.status)], todos: ['Todos', () => true], site: ['Só os do site', (p) => !p.manual], manual: ['Só os anotados à mão', (p) => p.manual && !teste(p)], teste: ['Só peças teste', teste] };
   const l = D.pedidos.filter(F[filtro][1]);
-  return [topo('Pedidos', `${l.length} nesta lista, somando ${reais(l.filter((p) => p.status !== 'cancelado').reduce((a, p) => a + p.total, 0))}. A receber: ${reais(l.filter((p) => !p.pago && p.status !== 'cancelado').reduce((a, p) => a + p.total, 0))}.`, h('a', { classe: 'btn btn-primary btn-sm', href: 'index.html#pedido-novo' }, 'Anotar pedido'), h('select', { 'aria-label': 'Filtrar pedidos', onchange: (e) => { filtro = e.target.value; desenhar(); } }, Object.entries(F).map(([k, v]) => h('option', { value: k, selected: k === filtro }, v[0])))), l.map(cartao), !l.length && h('p', {}, 'Nenhum pedido aqui.')];
+  return [topo('Pedidos', `${l.length} nesta lista, somando ${reais(l.filter((p) => p.status !== 'cancelado').reduce((a, p) => a + p.total, 0))}. A receber: ${reais(l.filter((p) => !p.pago && p.status !== 'cancelado').reduce((a, p) => a + p.total, 0))}.`, h('a', { classe: 'btn btn-primary btn-sm', href: 'index.html#pedido-novo' }, 'Anotar pedido'), h('a', { classe: 'btn btn-ghost btn-sm', href: 'index.html#peca-teste' }, 'Registrar peça teste'), h('select', { 'aria-label': 'Filtrar pedidos', onchange: (e) => { filtro = e.target.value; desenhar(); } }, Object.entries(F).map(([k, v]) => h('option', { value: k, selected: k === filtro }, v[0])))), l.map(cartao), !l.length && h('p', {}, 'Nenhum pedido aqui.')];
 }
 
 /* ----------------------------------------------------------- papelarias */
@@ -126,14 +131,14 @@ function telaPrecos() {
 const marcados = (v) => Object.keys(v).filter((k) => v[k]);
 function telaVitrine() {
   const a = D.ajustes, off = new Set(a.desligados), camp = a.campanhas, cat = D.catalogo, cx = { type: 'checkbox' };
-  const venda = [...D.produtos.map((x) => [x.id, x.nome, cx]), ...a.kits.map((k) => ['kit:' + k.id, k.nome, cx])];
+  const venda = [...D.produtos.map((x) => [x.id, x.nome, cx]), ...a.kits.map((k) => ['kit:' + k.id, k.nome, cx])], medida = ['sob-medida', 'Peça sob medida (orçamento pelo WhatsApp)', cx], aVenda = [...venda, medida];
   const parados = a.kits.filter((k) => !off.has('kit:' + k.id) && k.pecas.some((x) => off.has(x)));
   const itens = [...venda, ...cat.map((p) => ['cat:' + p.id, p.nome, cx])], salvar = (l, ok) => fazer('ajustes', { ajustes: { campanhas: l } }, ok), hoje = new Date().toLocaleDateString('sv');
   const noAr = (c) => c.ativa && (!c.inicio || hoje >= c.inicio) && (!c.fim || hoje <= c.fim);
   return [topo('Vitrine', 'O que está à venda e o que aparece em destaque na página principal.'),
     h('section', { classe: 'panel' }, h('h2', {}, 'À venda agora'), h('p', {}, 'Desmarque o que você não consegue produzir no momento, como a mochilinha com NFC enquanto faltam etiquetas. Um kit sai da loja se uma das peças dele estiver desmarcada.'),
       parados.length > 0 && h('p', { classe: 'pl-aviso' }, `Fora da loja por falta de peça: ${parados.map((k) => k.nome).join(', ')}.`),
-      form(venda, Object.fromEntries(venda.map(([k]) => [k, !off.has(k)])), (v) => fazer('ajustes', { ajustes: { desligados: Object.keys(v).filter((k) => !v[k]) } }))),
+      form(aVenda, Object.fromEntries(aVenda.map(([k]) => [k, !off.has(k)])), (v) => fazer('ajustes', { ajustes: { desligados: Object.keys(v).filter((k) => !v[k]) } }))),
     cat.length > 0 && h('section', { classe: 'panel' }, h('h2', {}, 'Outros produtos: compra pelo site'), h('p', {}, 'Marcados, têm carrinho e pagamento. Desmarcados, o cliente pede orçamento pelo WhatsApp. Nome, foto e preço continuam no painel da oficina.'),
       cat.some((p) => p.semPreco) && h('p', {}, `Sem preço fechado, ficam só para orçamento: ${cat.filter((p) => p.semPreco).map((p) => p.nome).join(', ')}.`),
       form(cat.filter((p) => !p.semPreco).map((p) => [p.id, p.nome, cx]), Object.fromEntries(cat.map((p) => [p.id, !a.soOrcamento.includes(p.id)])), (v) => fazer('ajustes', { ajustes: { soOrcamento: Object.keys(v).filter((k) => !v[k]) } }))),

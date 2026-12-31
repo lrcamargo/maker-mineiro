@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Maker Mineiro — Impressão 3D Personalizada, Protótipos e Maquetes</title>
-  <meta name="description" content="Impressão 3D em Pouso Alegre (MG): chaveiros, protótipos, maquetes e utilidades em PLA e PETG. Produtos prontos, personalizados ou a partir do seu arquivo 3D.">
+  <meta name="description" content="Impressão 3D em Pouso Alegre (MG): chaveiros, protótipos, maquetes e utilidades em PLA e PETG. Produtos prontos, personalizados ou sob medida, com o seu arquivo 3D ou com a nossa modelagem.">
   <meta property="og:title" content="Maker Mineiro — Impressão 3D Personalizada em Pouso Alegre (MG)">
   <meta property="og:description" content="Produtos maker, protótipos e maquetes em impressão 3D. Personalizados e exclusivos.">
   <meta property="og:type" content="website">
@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261230-3">
+  <link rel="stylesheet" href="css/styles.css?v=20261231-2">
 </head>
 <body>
 
@@ -106,7 +106,7 @@
         <div class="section-head">
           <span class="sec-label"><span class="num">§ 01</span> Catálogo</span>
           <h2>Peças prontas, peças inventadas.</h2>
-          <p>Personalize com nome, desenho e cores, leve um kit ou escolha um modelo pronto. Você compra e paga pelo site. Já tem um arquivo 3D? Peça um orçamento.</p>
+          <p>Personalize com nome, desenho e cores, leve um kit ou escolha um modelo pronto. Você compra e paga pelo site. Precisa de uma peça só sua? <a href="loja/#sob-medida">Peça sob medida</a>.</p>
         </div>
 
         <div class="catalog-tools">
@@ -135,13 +135,13 @@
             <div class="step-num">1</div>
             <span class="step-tag">Briefing</span>
             <h3>Escolha a peça</h3>
-            <p>Escolha no catálogo ou mande o seu arquivo 3D (STL, OBJ ou 3MF).</p>
+            <p>Escolha no catálogo, mande o seu arquivo 3D (STL, OBJ ou 3MF) ou conte a peça que você precisa.</p>
           </div>
           <div class="step">
             <div class="step-num">2</div>
             <span class="step-tag">Orçamento</span>
             <h3>Compre ou peça o valor</h3>
-            <p>Produtos do catálogo têm preço e pagamento no site. Para o seu arquivo, respondemos o orçamento em até 24h.</p>
+            <p>Produtos do catálogo têm preço e pagamento no site. Para peças sob medida, respondemos o orçamento em até 24h.</p>
           </div>
           <div class="step">
             <div class="step-num">3</div>
@@ -179,8 +179,8 @@
           <div class="feature">
             <div class="feature-icon">02</div>
             <div>
-              <h3>Impressão do seu arquivo</h3>
-              <p>Já tem o modelo em STL, OBJ ou 3MF? Mande para a gente. Conferimos o arquivo, indicamos o material e enviamos a prévia para aprovar.</p>
+              <h3>Peça sob medida</h3>
+              <p>Mande o seu arquivo em STL, OBJ ou 3MF, ou as medidas do que precisa, e a gente faz a modelagem. Você aprova a prévia antes de imprimir. <a href="loja/#sob-medida">Contar sua ideia</a></p>
             </div>
           </div>
           <div class="feature">
@@ -240,11 +240,11 @@
           </div>
           <div class="faq-item">
             <button class="faq-q">Como funciona o orçamento?<span class="plus"></span></button>
-            <div class="faq-a">Envie o arquivo 3D (STL, OBJ ou 3MF) pelo WhatsApp e diga o tamanho, a cor e a quantidade. Respondemos em até 24h com valor e prazo. Os produtos com preço no catálogo você compra direto pelo site.</div>
+            <div class="faq-a">Preencha o pedido de <a href="loja/#sob-medida">peça sob medida</a> e mande pelo WhatsApp o arquivo 3D (STL, OBJ ou 3MF) ou fotos com as medidas. Respondemos em até 24h com valor e prazo. Os produtos com preço no catálogo você compra direto pelo site.</div>
           </div>
           <div class="faq-item">
             <button class="faq-q">Vocês fazem a modelagem 3D?<span class="plus"></span></button>
-            <div class="faq-a">Por enquanto, não. Imprimimos os produtos do catálogo e arquivos 3D prontos, que você já tenha ou baixe da internet com licença de uso.</div>
+            <div class="faq-a">Sim, para peças sob medida. Conte o que precisa, com fotos e medidas, e o orçamento já vem com a modelagem e a impressão. Se você tem um arquivo 3D, seu ou baixado da internet com licença de uso, também imprimimos.</div>
           </div>
           <div class="faq-item">
             <button class="faq-q">Qual o prazo de entrega?<span class="plus"></span></button>
@@ -402,6 +402,7 @@
         </div>
         <div id="modalFilamentChoice" class="choice-panel" style="display:none;"><div class="choice-title">Escolha a cor <small>Filamentos disponíveis</small></div><div id="modalFilamentOptions" class="color-options" role="group" aria-label="Cores de impressão"></div></div>
         <div id="modalSizeChoice" class="variant-section" style="display:none;"><b>Tamanho</b><div id="modalSizeOptions" class="option-grid"></div></div>
+        <p id="modalStockHint" class="stock-hint" aria-live="polite"></p>
         <div id="modalPackagingPick" class="variant-section" style="display:none;"><b>Embalagem</b><div class="variant-chips" id="modalPackagingOptions"></div></div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
           <div class="product-price" id="modalPrice" style="font-size:1.5rem;"></div>
@@ -416,9 +417,9 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="js/products.js?v=20261230-3"></script>
-  <script src="js/rodape.js?v=20261230-3"></script>
-  <script src="js/app.js?v=20261230-3"></script>
+  <script src="js/products.js?v=20261231-2"></script>
+  <script src="js/rodape.js?v=20261231-2"></script>
+  <script src="js/app.js?v=20261231-2"></script>
   <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
 </body>
 </html>

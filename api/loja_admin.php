@@ -125,7 +125,7 @@ function la_ajustes_salvar(array $novo): void
     $idsKit = array_map(fn($k) => 'kit:' . mm_category_slug((string)($k['id'] ?? '')), (array)($n['kits'] ?? loja_ajustes()['kits']));
     if (isset($n['embalagens'])) $n['embalagens'] = loja_embalagens_limpar((array)$n['embalagens']);
     if (isset($n['embalagemTam'])) $n['embalagemTam'] = array_filter(array_intersect_key((array)$n['embalagemTam'], array_flip(array_merge($ids, $idsKit))), fn($t) => in_array($t, MM_TAMANHOS_EMB, true));
-    if (isset($n['desligados'])) $n['desligados'] = array_values(array_intersect(array_merge($ids, $idsKit), (array)$n['desligados']));
+    if (isset($n['desligados'])) $n['desligados'] = array_values(array_intersect(array_merge($ids, $idsKit, ['sob-medida']), (array)$n['desligados']));
     $texto = fn($x, int $m) => mb_substr(trim(is_scalar($x ?? '') ? (string)($x ?? '') : ''), 0, $m);
     foreach (['comArgola', 'soOrcamento'] as $k) if (isset($n[$k])) $n[$k] = array_values(array_unique(array_map(fn($x) => $texto($x, 40), (array)$n[$k])));
     if (isset($n['campanhas'])) {

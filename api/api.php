@@ -223,6 +223,7 @@ function fetch_products(): array
             'trackStock'  => (bool)($r['track_stock'] ?? 0),
             'stockQty'    => (int)($r['stock_qty'] ?? 0),
             'stockMin'    => (int)($r['stock_min'] ?? 0),
+            'stockVariants' => json_decode((string)($r['stock_variants'] ?? '[]'), true) ?: [],
             'specs'       => json_decode((string)$r['specs'], true) ?: new stdClass(),
             'filamentOptions' => array_values(array_map('intval', json_decode((string)($r['filament_options'] ?? '[]'), true) ?: [])),
             'sizeOptions' => json_decode((string)($r['size_options'] ?? '[]'), true) ?: [],
@@ -320,8 +321,8 @@ function mm_stats(): array
 
     $revenue    = (float)$pdo->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE paid=1 AND status<>'cancelado'")->fetchColumn();
     $receivable = (float)$pdo->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE paid=0 AND status<>'cancelado'")->fetchColumn();
-    $openCount  = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE paid=0 AND status<>'cancelado'")->fetchColumn();
-    $paidCount  = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE paid=1 AND status<>'cancelado'")->fetchColumn();
+    $openCount  = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE paid=0 AND status<>'cancelado' AND channel<>'Peça teste'")->fetchColumn();
+    $paidCount  = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE paid=1 AND status<>'cancelado' AND channel<>'Peça teste'")->fetchColumn();
 
     $investment = (float)$pdo->query("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE investment=1")->fetchColumn();
     $opExpenses = (float)$pdo->query("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE investment=0")->fetchColumn();
@@ -364,7 +365,7 @@ function mm_stats(): array
     }
 
     $recentOrders = $pdo->query(
-        "SELECT code, id, date, customer, status, paid, total FROM orders
+        "SELECT code, id, date, customer, status, paid, total FROM orders WHERE channel<>'Peça teste'
          ORDER BY date DESC, id DESC LIMIT 5"
     )->fetchAll();
 
@@ -499,6 +500,11 @@ switch ($action) {
 
         // quantidade inicial (produto novo ou estoque recém-ligado).
         // Fica fora do ON DUPLICATE para uma edição comum nunca mexer no saldo.
+        if ($podeDefinirQtd && $p['stockVariants'] !== null) {
+            $p['stockQty'] = array_sum(array_column($p['stockVariants'], 'qty'));
+            db()->prepare('UPDATE products SET stock_variants = :v WHERE id = :id')
+                ->execute([':v' => json_encode(array_values(array_filter($p['stockVariants'], fn($v) => $v['key'] !== '')), JSON_UNESCAPED_UNICODE), ':id' => $p['id']]);
+        }
         if ($podeDefinirQtd && $p['stockQty'] !== null) {
             db()->prepare('UPDATE products SET stock_qty = :q WHERE id = :id')
                 ->execute([':q' => max(0, (int)$p['stockQty']), ':id' => $p['id']]);
@@ -524,35 +530,61 @@ switch ($action) {
         $id  = (string)($in['id'] ?? '');
         if ($id === '') mm_fail('Produto não informado.');
 
-        $st = db()->prepare('SELECT id, name, stock_qty FROM products WHERE id = :id');
+        $st = db()->prepare('SELECT id, name, stock_qty, stock_variants FROM products WHERE id = :id');
         $st->execute([':id' => $id]);
         $prod = $st->fetch();
         if (!$prod) mm_fail('Produto não encontrado.', 404);
 
         $atual = (int)$prod['stock_qty'];
-        if (array_key_exists('qty', $in) && $in['qty'] !== null && $in['qty'] !== '') {
-            $novo  = max(0, (int)$in['qty']);
-            $delta = $novo - $atual;
+        $tem = [];
+        foreach (mm_stock_variants(json_decode((string)$prod['stock_variants'], true) ?: []) as $v) $tem[$v['key']] = $v;
+        // o que sobra do total sem estar em nenhuma opção fica na chave vazia
+        $tem[''] = ['key' => '', 'label' => 'Sem cor definida', 'qty' => max(0, $atual - array_sum(array_column($tem, 'qty')))];
+        $antes = $tem;
+
+        if (is_array($in['variants'] ?? null)) {
+            // lista completa: o que não veio vale zero
+            $tem = ['' => ['key' => '', 'label' => 'Sem cor definida', 'qty' => 0]];
+            foreach (mm_stock_variants($in['variants']) as $v) $tem[$v['key']] = $v;
         } else {
-            $delta = (int)($in['delta'] ?? 0);
-            if ($delta === 0) mm_fail('Informe a quantidade.');
-            if ($delta < 0 && abs($delta) > $atual) {
-                mm_fail($atual > 0
-                    ? "Só há {$atual} peça(s) em estoque. Ajuste a quantidade ou registre a saída em partes."
-                    : 'Esse produto está zerado.');
+            $k = mb_substr((string)($in['variant'] ?? ''), 0, 160);
+            $tem[$k] ??= ['key' => $k, 'label' => mb_substr(trim((string)($in['label'] ?? '')), 0, 160), 'qty' => 0];
+            $ha = $tem[$k]['qty'];
+            if (array_key_exists('qty', $in) && $in['qty'] !== null && $in['qty'] !== '') {
+                $tem[$k]['qty'] = max(0, (int)$in['qty']);
+            } else {
+                $delta = (int)($in['delta'] ?? 0);
+                if ($delta === 0) mm_fail('Informe a quantidade.');
+                if ($delta < 0 && abs($delta) > $ha) {
+                    mm_fail($ha > 0
+                        ? "Só há {$ha} peça(s) em estoque. Ajuste a quantidade ou registre a saída em partes."
+                        : ($atual > 0 && $k === '' ? 'Todas as peças prontas estão ligadas a uma cor. Ajuste pela cor.' : 'Não há peça pronta nessa opção.'));
+                }
+                $tem[$k]['qty'] = $ha + $delta;
             }
-            $novo = $atual + $delta;
         }
 
-        $reason = trim((string)($in['reason'] ?? '')) ?: ($delta >= 0 ? 'Entrada' : 'Saída');
+        $novo   = array_sum(array_column($tem, 'qty'));
+        $reason = trim((string)($in['reason'] ?? ''));
         $note   = trim((string)($in['note'] ?? ''));
+        $guardar = array_values(array_filter($tem, fn($v) => $v['key'] !== '' && $v['qty'] > 0));
 
-        db()->prepare('UPDATE products SET stock_qty = :q, track_stock = 1 WHERE id = :id')
-            ->execute([':q' => $novo, ':id' => $id]);
-        db()->prepare(
+        db()->prepare('UPDATE products SET stock_qty = :q, stock_variants = :v, track_stock = 1 WHERE id = :id')
+            ->execute([':q' => $novo, ':v' => json_encode($guardar, JSON_UNESCAPED_UNICODE), ':id' => $id]);
+        $mov = db()->prepare(
             'INSERT INTO product_moves (product_id, delta, qty_after, reason, note)
              VALUES (:id, :delta, :after, :reason, :note)'
-        )->execute([':id' => $id, ':delta' => $delta, ':after' => $novo, ':reason' => $reason, ':note' => $note]);
+        );
+        $total = $atual;
+        foreach ($antes + $tem as $k => $v) {
+            $delta = ($tem[$k]['qty'] ?? 0) - ($antes[$k]['qty'] ?? 0);
+            if (!$delta) continue;
+            $total += $delta;
+            $rotulo = $k === '' ? (count($antes + $tem) > 1 ? 'Sem cor definida' : '') : $v['label'];
+            $mov->execute([':id' => $id, ':delta' => $delta, ':after' => $total,
+                ':reason' => $reason ?: ($delta > 0 ? 'Entrada' : 'Saída'),
+                ':note' => mb_substr(implode(' · ', array_filter([$rotulo, $note])), 0, 255)]);
+        }
 
         mm_json(['ok' => true, 'qty' => $novo, 'products' => fetch_products()]);
         break;
@@ -885,12 +917,14 @@ switch ($action) {
         $in = body();
         $productId = trim((string)($in['productId'] ?? ''));
         $prints = max(1, (int)($in['prints'] ?? 1));
-        if ($productId === '') mm_fail('Escolha um produto.');
+        // sem produto: uma peça que não está no catálogo, com nome escrito na hora
+        $nomeAvulso = mb_substr(trim((string)($in['name'] ?? '')), 0, 160);
+        if ($productId === '' && $nomeAvulso === '') mm_fail('Escolha um produto ou escreva o nome da peça.');
         if ($prints > 5000) mm_fail('Informe no máximo 5.000 impressões por baixa.');
 
         $stProduct = db()->prepare('SELECT id, name, product_configuration FROM products WHERE id=:id');
         $stProduct->execute([':id' => $productId]);
-        $product = $stProduct->fetch();
+        $product = $productId === '' ? ['id' => '', 'name' => $nomeAvulso, 'product_configuration' => ''] : $stProduct->fetch();
         if (!$product) mm_fail('Produto não encontrado.', 404);
 
         $conf = json_decode((string)$product['product_configuration'], true) ?: [];
@@ -918,8 +952,9 @@ switch ($action) {
                 if ($fid > 0 && $grams > 0) $gramsPerPrint[$fid] = $grams;
             }
             $variant = 'Consumo informado na hora';
+            $recipe = null;
         }
-        if (!$gramsPerPrint) mm_fail('Não há receita de filamento para essa opção. Informe os gramas por peça ou configure a receita no produto.');
+        if (!$gramsPerPrint) mm_fail('Não há receita de filamento para essa opção. Informe os gramas por impressão ou configure a receita no produto.');
 
         $toUse = [];
         foreach ($gramsPerPrint as $fid => $g) $toUse[$fid] = round($g * $prints, 1);
@@ -927,7 +962,7 @@ switch ($action) {
         $pdo->beginTransaction();
         $rows = [];
         foreach ($toUse as $fid => $gramsTotal) {
-            $stRoll = $pdo->prepare('SELECT id, weight_total_g, weight_used_g FROM filaments WHERE id=:id FOR UPDATE');
+            $stRoll = $pdo->prepare('SELECT id, color, material, weight_total_g, weight_used_g FROM filaments WHERE id=:id FOR UPDATE');
             $stRoll->execute([':id' => $fid]);
             $roll = $stRoll->fetch();
             if (!$roll) mm_fail('Um dos rolos da receita não existe mais. Atualize o produto.');
@@ -941,8 +976,20 @@ switch ($action) {
             $pdo->prepare("INSERT INTO filament_moves (filament_id, grams, reason, product_id, product_name, variant, prints) VALUES (:fid,:grams,'Teste',:pid,:pname,:variant,:prints)")
                 ->execute([':fid' => $fid, ':grams' => $entry['grams'], ':pid' => $productId, ':pname' => $product['name'], ':variant' => $variant, ':prints' => $prints]);
         }
+        // fica nos pedidos como "Peça teste": sem valor, sem pagamento e fora da receita
+        $motivo = mb_substr(trim((string)($in['purpose'] ?? '')), 0, 60) ?: 'Teste';
+        $gasto = implode('; ', array_map(fn($e) => trim($e['roll']['color'] . ' ' . $e['roll']['material']) . ' ' . number_format($e['grams'], 1, ',', '.') . ' g', $rows));
+        $notas = implode(' ', array_filter([$motivo . '.', "Filamento: {$gasto}.", mb_substr(trim((string)($in['note'] ?? '')), 0, 500)]));
+        $nomeItem = $product['name'] . ($recipe && $variant !== '' ? " ({$variant})" : '');
+        $dia = preg_match('/^\d{4}-\d\d-\d\d$/', (string)($in['date'] ?? '')) ? $in['date'] : date('Y-m-d');
+        $pdo->prepare("INSERT INTO orders (date, customer, phone, channel, status, payment, paid, shipping, discount, items, total, notes)
+                       VALUES (:d, 'Peça teste', '', 'Peça teste', 'entregue', '', 0, 0, 0, :i, 0, :n)")
+            ->execute([':d' => $dia, ':i' => json_encode([['name' => $nomeItem, 'qty' => $prints * ($recipe ? max(1, (int)($recipe['pieces'] ?? 1)) : 1), 'price' => 0]], JSON_UNESCAPED_UNICODE), ':n' => $notas]);
+        $novoId = (int)$pdo->lastInsertId();
+        $codigo = 'PED-' . str_pad((string)$novoId, 3, '0', STR_PAD_LEFT);
+        $pdo->prepare('UPDATE orders SET code=:c WHERE id=:id')->execute([':c' => $codigo, ':id' => $novoId]);
         $pdo->commit();
-        mm_json(['ok' => true, 'filaments' => fetch_filaments(), 'prints' => $prints, 'variant' => $variant]);
+        mm_json(['ok' => true, 'filaments' => fetch_filaments(), 'orders' => fetch_orders(), 'stats' => mm_stats(), 'code' => $codigo, 'prints' => $prints, 'variant' => $variant]);
         break;
 
     case 'filament_delete':

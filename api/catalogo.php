@@ -15,7 +15,7 @@ function mm_catalogo_publico(): array
 
     if (mm_column_exists('products', 'active')) {
         $cols = mm_column_exists('products', 'stock_qty')
-            ? 'stock_qty, stock_min, track_stock'
+            ? 'stock_qty, stock_min, track_stock' . (mm_column_exists('products', 'stock_variants') ? ', stock_variants' : '')
             : '0 AS stock_qty, 0 AS stock_min, 0 AS track_stock';
         $rows = db()->query(
             "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, size_options, product_configuration, $cols
@@ -24,7 +24,7 @@ function mm_catalogo_publico(): array
     } else {
         // banco antigo sem a coluna e sem permissão de ALTER: mostra tudo
         $cols = mm_column_exists('products', 'stock_qty')
-            ? 'stock_qty, stock_min, track_stock'
+            ? 'stock_qty, stock_min, track_stock' . (mm_column_exists('products', 'stock_variants') ? ', stock_variants' : '')
             : '0 AS stock_qty, 0 AS stock_min, 0 AS track_stock';
         $rows = db()->query(
             "SELECT id, name, category, type, price, price_label, description, image, featured, specs, filament_options, size_options, product_configuration, $cols
@@ -90,6 +90,7 @@ function mm_catalogo_publico(): array
             'sizes' => array_values($conf['sizes'] ?? []),
             'combos' => $comboOut,
             'prices' => $prices,
+            'medidas' => (object)mm_medidas($conf),
         ];
         return [
             'id'          => $r['id'],
@@ -106,6 +107,7 @@ function mm_catalogo_publico(): array
             'trackStock'  => (bool)($r['track_stock'] ?? 0),
             'stockQty'    => (int)($r['stock_qty'] ?? 0),
             'stockMin'    => (int)($r['stock_min'] ?? 0),
+            'stockVariants' => (object)(!empty($r['track_stock']) ? array_column(json_decode((string)($r['stock_variants'] ?? '[]'), true) ?: [], 'qty', 'key') : []),
             'sizeOptions' => array_map(fn($o) => ['size' => (string)($o['size'] ?? ''), 'price' => round((float)($o['price'] ?? 0) + ((float)($o['price'] ?? 0) > 0 ? $argola : 0), 2)] + (array)$o, json_decode((string)($r['size_options'] ?? '[]'), true) ?: []),
             'productConfiguration' => $publicConf,
             'embalagens'  => mm_presentes_do_produto($a, $conf, $publicConf, json_decode((string)($r['size_options'] ?? '[]'), true) ?: []),
@@ -115,13 +117,22 @@ function mm_catalogo_publico(): array
                     $roll = $rollsById[(int)$id] ?? null;
                     if (!$roll) return $out;
                     $key = mb_strtolower(trim($roll['material'] . '|' . $roll['color']));
-                    $out[$key] = ['material' => $roll['material'], 'color' => $roll['color'], 'colorHex' => $roll['colorHex']];
+                    $out[$key] ??= ['material' => $roll['material'], 'color' => $roll['color'], 'colorHex' => $roll['colorHex'], 'ids' => []];
+                    $out[$key]['ids'][] = (int)$id;
                     return $out;
                 }, []
             )),
             'specs'       => json_decode((string)$r['specs'], true) ?: new stdClass(),
         ];
     }, $rows);
+}
+
+/** Medida escrita no cadastro para cada tamanho: ["Médio" => "12 × 8 cm"]. */
+function mm_medidas(array $conf): array
+{
+    $out = [];
+    foreach ((array)($conf['medidas'] ?? []) as $t => $m) if (is_scalar($m) && trim((string)$m) !== '') $out[(string)$t] = mb_substr(trim((string)$m), 0, 60);
+    return $out;
 }
 
 /** "A partir de R$ 120" não é preço fechado: sem tamanhos ou receita, o produto fica só para orçamento. */
