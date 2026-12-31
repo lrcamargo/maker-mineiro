@@ -70,6 +70,7 @@ function mm_catalogo_publico(): array
             $preco = mm_preco_receita((array)$recipe, $rollsById, $costs, $emb ? (float)$emb['valor'] : (float)$costs['pack']);
             if ($preco !== null) $prices[(string)$key] = round($preco + $argola, 2);
         }
+        if (!empty($conf['precoManual'])) $prices = mm_precos_manuais($conf, $r, $argola);
         $comboOut = [];
         foreach (($conf['combos'] ?? []) as $combo) {
             $rolls = [];
@@ -127,6 +128,19 @@ function mm_catalogo_publico(): array
             'specs'       => json_decode((string)$r['specs'], true) ?: new stdClass(),
         ];
     }, $rows);
+}
+
+/** Preço digitado vale sobre o calculado: os dados da impressão ficam só para a baixa do filamento. */
+function mm_precos_manuais(array $conf, array $r, float $argola): array
+{
+    $tam = array_column(json_decode((string)($r['size_options'] ?? '[]'), true) ?: [], 'price', 'size') ?: ['Único' => (float)$r['price']];
+    $modelos = array_column((array)($conf['models'] ?? []), 'id') ?: ['main'];
+    $cores = array_column((array)($conf['combos'] ?? []), 'id');
+    // cor fixa: o preço vale mesmo quando o rolo cadastrado acaba
+    if (!in_array($conf['mode'] ?? 'fixed', ['choices', 'color'], true)) $cores[] = '';
+    $out = [];
+    foreach ($modelos as $m) foreach ($tam as $t => $v) if ((float)$v > 0) foreach ($cores as $c) $out["{$m}::{$t}::{$c}"] = round((float)$v + $argola, 2);
+    return $out;
 }
 
 /** Medida escrita no cadastro para cada tamanho: ["Médio" => "12 × 8 cm"]. */
@@ -209,6 +223,7 @@ function mm_argola(array $a, array $conf, string $id, string $nome): float
 /**
  * Preço de uma receita de impressão, sem a argola; null se faltar dado.
  * Gramas e horas são da mesa inteira; `pieces` diz quantas peças saem dela.
+ * Peça em várias partes: o painel já grava a soma das partes, por peça, com `pieces` = 1.
  * A mesma conta está em admin/admin.js (recipeBreakdown).
  */
 function mm_preco_receita(array $rec, array $rolos, array $custos, float $embalagem): ?float

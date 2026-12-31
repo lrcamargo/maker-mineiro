@@ -1,7 +1,7 @@
 /* Painel da loja de personalizados. Usa o mesmo login do painel da oficina. */
 import { h, $, reais, num, recado, fundo } from '../volta-as-aulas/util.js';
 import { qr } from '../volta-as-aulas/compra.js';
-import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js?v=20261231-4'; // muda a cada versão: a hospedagem já guardou este arquivo por 7 dias
+import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js?v=20261231-5'; // muda a cada versão: a hospedagem já guardou este arquivo por 7 dias
 
 let D = null, csrf = '', aba = location.hash.slice(1) || 'pedidos', andamento = '', gerando = false; const falhas = new Map(), abertos = new Set();
 const SIT = { novo: 'Na fila', producao: 'Em produção', pronto: 'Pronto', entregue: 'Entregue', cancelado: 'Cancelado' };
@@ -22,6 +22,17 @@ async function pedir(acao, corpo, extra = '') {
 }
 async function fazer(acao, corpo, ok) { try { const j = await pedir(acao, corpo); if (j.pedidos) D = j; recado(j.aviso || ok || 'Salvo.'); desenhar(); gerarPendentes(); return true; } catch (e) { recado(e.message); return false; } }
 const bt = (t, f, c = 'btn-ghost') => h('button', { type: 'button', classe: `btn btn-sm ${c}`, onclick: f }, t);
+/* O navegador avisa a cada data válida, mesmo no meio da digitação (0002, 0020, 0202…). Salvar ali redesenhava a tela e cortava o ano:
+   por isso só salva ao sair do campo ou com Enter. */
+function campoPrazo(p) {
+  const era = p.prazo || '', salvar = (e) => {
+    const v = e.target.value;
+    if (v === era && !e.target.validity.badInput) return;
+    if (e.target.validity.badInput || (v && v < '2020')) { recado('O prazo não foi salvo. Escreva a data completa, com o ano de quatro números.'); e.target.value = era; return; }
+    fazer('pedido', { id: p.id, prazo: v }, v ? `Prazo de ${p.codigo}: ${data(v)}.` : `Prazo de ${p.codigo} retirado.`);
+  };
+  return h('input', { type: 'date', value: era, max: '2099-12-31', onblur: salvar, onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); } });
+}
 const topo = (t, s, ...acoes) => h('div', { classe: 'pl-topo' }, h('div', {}, h('h1', {}, t), h('p', {}, s)), h('div', { classe: 'pl-acoes' }, acoes));
 
 /* ------------------------------------------------- arquivos de produção */
@@ -46,7 +57,8 @@ function gravarNfc(x) {
 /* ------------------------------------------------------------- pedidos */
 function cartao(p) {
   const pecas = pecasDo(p), f = p.arquivos[0], entradas = [], usos = (f?.usos || []).map((u) => ({ ...u }));
-  if (p.teste) for (const s of [...p.sugestao, ...D.rolos.map((r) => ({ ...r, gramas: 0 }))]) { const u = usos.find((x) => x.material === s.material && x.cor === s.cor); if (u) u.gramas = Math.round((u.gramas + s.gramas) * 10) / 10; else usos.push({ ...s }); }
+  const avulsos = outrosDo(p).length > 0 && !teste(p) && p.status !== 'cancelado'; // produto do catálogo ou item anotado
+  if (p.teste || avulsos) for (const s of [...p.sugestao, ...D.rolos.map((r) => ({ ...r, gramas: 0 }))]) { const u = usos.find((x) => x.material === s.material && x.cor === s.cor); if (u) u.gramas = Math.round((u.gramas + s.gramas) * 10) / 10; else usos.push({ ...s }); }
   const sel = h('select', { 'aria-label': 'Situação do pedido', onchange: (e) => fazer('pedido', { id: p.id, status: e.target.value }) }, Object.entries(SIT).map(([k, t]) => h('option', { value: k, selected: k === p.status }, t)));
   const meio = h('select', { 'aria-label': 'Forma de pagamento' }, ['Pix', 'Dinheiro', 'Cartão', 'Mercado Pago'].map((m) => h('option', {}, m)));
   if (teste(p)) return h('details', { classe: 'pl-ped', open: abertos.has(p.id), ontoggle: (e) => (e.target.open ? abertos.add(p.id) : abertos.delete(p.id)) },
@@ -65,7 +77,7 @@ function cartao(p) {
       p.cupom && h('p', {}, `Cupom ${p.cupom}. Descontos: ${reais(p.desconto)}.`),
       falhas.has(p.id) && h('p', { classe: 'pl-aviso' }, `Os arquivos não foram gerados: ${falhas.get(p.id)}`),
       p.freteCombinar && !p.pago && !p.teste && p.status !== 'cancelado' && h('div', { classe: 'pl-aviso' }, h('p', {}, `O cliente só paga depois que você definir o frete. Total sem ele: ${reais(p.total)}.`), form([['valor', 'Frete (R$), 0 para grátis', { type: 'number', min: 0, step: 0.01, required: true }]], {}, (v) => fazer('frete', { id: p.id, valor: v.valor }), 'Definir frete')),
-      h('div', { classe: 'pl-acoes' }, h('label', {}, 'Situação '), sel, !p.manual && h('label', {}, 'Prazo ', h('input', { type: 'date', value: p.prazo || '', onchange: (e) => fazer('pedido', { id: p.id, prazo: e.target.value }) })),
+      h('div', { classe: 'pl-acoes' }, h('label', {}, 'Situação '), sel, !p.manual && h('label', {}, 'Prazo ', campoPrazo(p)),
         !p.pago && !p.teste && !p.freteCombinar && p.status !== 'cancelado' && [p.token && p.telefone && h('a', { classe: 'btn btn-ghost btn-sm', target: '_blank', rel: 'noopener', href: `${zap(p.telefone)}?text=${encodeURIComponent(`Olá! O total do pedido ${p.codigo} é ${reais(p.total)}${p.frete > 0 ? `, com ${reais(p.frete)} de frete` : ''}. O pagamento e o andamento ficam nesta página: ${new URL('../loja/#pedido-' + p.token, location.href)}`)}` }, 'Mandar o total no WhatsApp'), meio, bt('Confirmar pagamento', () => confirm(`Você conferiu o recebimento de ${reais(p.total)} do pedido ${p.codigo}?`) && fazer('pedido', { id: p.id, pago: true, meio: meio.value }, 'Pagamento confirmado.'), 'btn-primary'), !p.manual && D.servicos.mercadoPago && bt('Conferir no Mercado Pago', () => fazer('conferir_mp', { id: p.id }))],
         f && h('a', { classe: 'btn btn-primary btn-sm', href: `../api/loja_admin.php?action=baixar&id=${f.id}` }, `Baixar ZIP (${num(f.bytes / 1048576, 1)} MB)`),
         liberado(p) && !p.anonimo && pecas.length > 0 && bt(f ? 'Gerar de novo' : 'Gerar arquivos', async (e) => { if (gerando) return recado('Já estou gerando outro pedido. Aguarde.'); gerando = true; e.target.disabled = true; try { await gerarUm(p); recado('Arquivos prontos.'); } catch (x) { falhas.set(p.id, x.message); } gerando = false; andamento = ''; desenhar(); gerarPendentes(); }),
@@ -74,7 +86,7 @@ function cartao(p) {
         bt(p.teste ? 'Não é teste' : 'Marcar como teste', () => confirm(p.teste ? `Voltar ${p.codigo} para pedido normal? Ele entra de novo na receita ou no “a receber”.` : `Marcar ${p.codigo} como teste? Ele sai da receita, do “a receber” e da comissão, e vai para a produção sem pagamento. Você pode desfazer.${p.pago ? ' O pagamento registrado não é devolvido ao cliente.' : ''}`) && fazer('teste', { id: p.id, teste: !p.teste }, p.teste ? 'Voltou a ser um pedido normal.' : 'Marcado como teste.')),
         p.pago && !p.teste && bt('Desfazer pagamento', () => confirm(`Marcar ${p.codigo} como não pago?`) && fazer('pedido', { id: p.id, pago: false })),
         ['entregue', 'cancelado'].includes(p.status) && !p.anonimo && !p.manual && bt('Apagar dados pessoais', () => confirm(`Apagar nomes, contatos e arquivos de ${p.codigo}? Não dá para desfazer. Valores e datas continuam no caixa.`) && fazer('anonimizar', { id: p.id }))),
-      (f || (p.teste && usos.length > 0)) && !p.baixaEm && h('details', {}, h('summary', {}, 'Dar baixa no filamento'), h('p', {}, p.teste ? 'Escreva os gramas que o fatiador mostrou. Os valores já preenchidos são estimativas; deixe 0 nas cores que não usou.' : 'Os valores são estimativas. Troque pelos pesos do fatiador.'), h('div', { classe: 'pl-linha' }, usos.map((u) => { const i = h('input', { type: 'number', min: 0, step: 0.1, value: String(u.gramas) }); entradas.push([u, i]); return h('label', {}, `${u.material} ${u.cor} (g)`, i); }), bt('Dar baixa', () => fazer('baixa', { id: p.id, usos: entradas.map(([u, i]) => ({ ...u, gramas: +i.value })) }, 'Baixa feita no estoque.'), 'btn-primary'))),
+      (f || ((p.teste || avulsos) && usos.length > 0)) && !p.baixaEm && h('details', {}, h('summary', {}, 'Dar baixa no filamento'), h('p', {}, p.teste || avulsos ? 'Escreva os gramas que o fatiador mostrou. Os valores já preenchidos são estimativas; deixe 0 nas cores que não usou.' : 'Os valores são estimativas. Troque pelos pesos do fatiador.'), h('div', { classe: 'pl-linha' }, usos.map((u) => { const i = h('input', { type: 'number', min: 0, step: 0.1, value: String(u.gramas) }); entradas.push([u, i]); return h('label', {}, `${u.material} ${u.cor} (g)`, i); }), bt('Dar baixa', () => fazer('baixa', { id: p.id, usos: entradas.map(([u, i]) => ({ ...u, gramas: +i.value })) }, 'Baixa feita no estoque.'), 'btn-primary'))),
       p.baixaEm && h('p', {}, `Baixa do filamento em ${data(p.baixaEm)}.`)));
 }
 function telaProducao() {

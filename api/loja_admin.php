@@ -32,8 +32,8 @@ function la_painel(): array
     foreach (db()->query('SELECT id, name, product_configuration FROM products')->fetchAll() as $x) $prod[$x['id']] = ['nome' => mm_lower(trim((string)$x['name'])), 'conf' => json_decode((string)$x['product_configuration'], true) ?: []];
     $pedidos = array_map(fn($r) => [
         'id' => (int)$r['id'], 'manual' => $r['token'] === null, 'canal' => $r['channel'], 'codigo' => $r['code'] ?: 'PED-' . str_pad((string)$r['id'], 3, '0', STR_PAD_LEFT), 'criado' => $r['criado_em'] ?? $r['date'], 'cliente' => $r['customer'], 'telefone' => $r['phone'], 'email' => (string)$r['email'],
-        'entrega' => str_replace('_combinar', '', (string)$r['entrega']), 'freteCombinar' => loja_frete_pendente($r), 'endereco' => $r['endereco'], 'observacao' => $r['notes'], 'status' => $r['status'], 'pago' => (bool)$r['paid'], 'teste' => (bool)$r['teste'], 'sugestao' => $r['teste'] ? la_sugestao($r, $prod) : [], 'meio' => $r['payment'], 'pagoEm' => $r['pago_em'], 'avisadoEm' => $r['avisado_em'],
-        'total' => (float)$r['total'], 'subtotal' => (float)($r['subtotal'] ?? $r['total'] + $r['discount'] - $r['shipping']), 'desconto' => $r['token'] === null ? (float)$r['discount'] : round((float)$r['subtotal'] + (float)$r['shipping'] - (float)$r['total'], 2), 'frete' => (float)$r['shipping'], 'cupom' => (string)$r['cupom'], 'prazo' => $r['prazo'],
+        'entrega' => str_replace('_combinar', '', (string)$r['entrega']), 'freteCombinar' => loja_frete_pendente($r), 'endereco' => $r['endereco'], 'observacao' => $r['notes'], 'status' => $r['status'], 'pago' => (bool)$r['paid'], 'teste' => (bool)$r['teste'], 'sugestao' => $r['channel'] === 'Peça teste' || $r['baixa_em'] || $r['filamento_em'] ? [] : la_sugestao($r, $prod), 'meio' => $r['payment'], 'pagoEm' => $r['pago_em'], 'avisadoEm' => $r['avisado_em'],
+        'total' => (float)$r['total'], 'subtotal' => (float)($r['subtotal'] ?? $r['total'] + $r['discount'] - $r['shipping']), 'desconto' => $r['token'] === null ? (float)$r['discount'] : round((float)$r['subtotal'] + (float)$r['shipping'] - (float)$r['total'], 2), 'frete' => (float)$r['shipping'], 'cupom' => (string)$r['cupom'], 'prazo' => (string)$r['prazo'] < '2020' ? null : $r['prazo'],
         'parceiro' => $r['parceiro_id'] ? ['id' => (int)$r['parceiro_id'], 'nome' => $r['parceiro_nome'], 'codigo' => $r['parceiro_codigo'], 'pct' => (float)$r['comissao_pct'], 'comissao' => (float)$r['comissao'], 'pagaEm' => $r['comissao_paga_em']] : null,
         'itens' => la_itens($r, $prod), 'baixaEm' => $r['baixa_em'] ?? $r['filamento_em'], 'anonimo' => (bool)$r['anonimo_em'], 'arquivos' => $arq[(int)$r['order_id']] ?? [], 'token' => $r['token'],
     ], $ped);
@@ -77,7 +77,7 @@ function la_sugestao(array $r, array $prod): array
             if (!($f = $rolos[$id] ?? null)) continue;
             $k = $f['material'] . '|' . loja_cor_nome((string)$f['color']);
             $out[$k] ??= ['material' => $f['material'], 'cor' => loja_cor_nome((string)$f['color']), 'gramas' => 0];
-            $out[$k]['gramas'] = round($out[$k]['gramas'] + (float)$g / max(1, (int)($x['pieces'] ?? 1)) * $i['qtd'], 1);
+            $out[$k]['gramas'] = round($out[$k]['gramas'] + (float)$g / max(1, (int)($x['pieces'] ?? 1)) * max(0, $i['qtd'] - (int)($i['prontas'] ?? 0)), 1);
         }
     }
     return array_values($out);
@@ -246,6 +246,7 @@ try {
             }
             if (array_key_exists('prazo', $in)) {
                 $d = (string)$in['prazo'];
+                if ($d !== '' && $d < '2020') throw new LojaErro('Escreva o ano do prazo com quatro números.');
                 if ($d !== '' && !DateTime::createFromFormat('Y-m-d', $d)) throw new LojaErro('Data inválida.');
                 db()->prepare('UPDATE loja_pedidos SET prazo = :d WHERE order_id = :id')->execute([':d' => $d ?: null, ':id' => $p['order_id']]);
             }

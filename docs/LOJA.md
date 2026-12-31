@@ -55,6 +55,12 @@ Em **Ajustes > Embalagens de entrega**, cadastre nome, tamanho e valor. A **comu
 
 **Pedido de teste**: qualquer pedido, do site ou anotado à mão, tem o botão "Marcar como teste". Ele sai da receita, do "a receber", da comissão e do limite de uso do cupom, e vai para a produção sem pagamento. Peças que ele tinha tirado do estoque de prontas voltam, se ainda não foi entregue. O filamento sai em "Dar baixa no filamento", dentro do pedido. "Não é teste" desfaz a marca, mas não devolve filamento.
 
+## Preço do produto
+
+- **Multicor, impressa de uma vez**: uma impressão, com um tempo e os gramas de cada cor.
+- **Montada com partes**: "+ Parte impressa em separado". Cada parte tem gramas, tempo e para quantas peças prontas a impressão dá. O custo soma as partes. No banco, a receita guarda `parts` e também a soma por peça em `grams` e `hours`, que é o que o preço e a baixa usam.
+- **Manual**: o preço digitado vale. Com "Cadastrar o material gasto" marcado, os gramas aparecem preenchidos em "Dar baixa no filamento", dentro do pedido (`precoManual` na configuração do produto).
+
 ## Peça sob medida
 
 `/loja/#sob-medida` monta a mensagem e abre o WhatsApp dos Ajustes. O cliente anexa o arquivo ou as fotos na conversa: o site não recebe arquivos. Para tirar do site, desmarque em **Vitrine > À venda agora**.

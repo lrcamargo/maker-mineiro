@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 1.11.0 — 31/12/2026
+- Peça montada: cada parte impressa em separado tem o próprio tempo e os próprios gramas, no cadastro do produto e na calculadora. O custo é a soma das partes.
+- Calculadora: vários filamentos na mesma impressão, acabamento começa em zero e arredondamento de R$ 0,50, como nos produtos. Mostra quanto o tempo, o acabamento e a embalagem pesam no preço.
+- Preço manual pode ter o material cadastrado, só para a baixa do estoque. O preço digitado é o que vale.
+- Baixa do filamento também nos pedidos de produtos do catálogo, com os gramas do cadastro preenchidos.
+- "Tamanho único" no cadastro. Aviso visível ao salvar o produto, com o motivo quando não salva.
+- Prazo do pedido: o ano digitado não é mais cortado (2027 virava 0027).
+- Nova janela "Escolher e comprar", com quantidade e cores em bolinhas.
+
 ## 1.10.0 — 31/12/2026
 - Pedido já feito, do site ou anotado à mão, pode ser marcado como teste: sai da receita, do "a receber" e da comissão, e vai para a produção sem pagamento. A marca pode ser desfeita.
 - Baixa do filamento dentro do pedido de teste, com os gramas previstos do cadastro quando houver.

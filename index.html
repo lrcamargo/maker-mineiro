@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261231-4">
+  <link rel="stylesheet" href="css/styles.css?v=20261231-5">
 </head>
 <body>
 
@@ -383,43 +383,36 @@
 
   <!-- Modal de produto -->
   <div class="modal-overlay" id="productModal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <div class="modal-head">
-        <h3 id="modalTitle">Produto</h3>
-        <button onclick="closeModal()" id="modalClose" aria-label="Fechar">✕</button>
+    <div class="modal pm" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button type="button" class="pm-close" id="modalClose" aria-label="Fechar">✕</button>
+      <div class="pm-grid">
+        <div class="pm-foto" id="modalImg"></div>
+        <div class="pm-info">
+          <p class="pm-cat" id="modalCat"></p>
+          <h3 id="modalTitle">Produto</h3>
+          <p class="pm-preco"><b id="modalPrice"></b><small id="modalPriceHint"></small></p>
+          <fieldset class="pm-op" id="modalModelPick"><legend>Modelo<span></span></legend><div class="pm-chips"></div></fieldset>
+          <fieldset class="pm-op" id="modalSizePick"><legend>Tamanho<span></span></legend><div class="pm-chips"></div></fieldset>
+          <fieldset class="pm-op" id="modalColorPick"><legend>Cor<span></span></legend><div class="pm-cores"></div></fieldset>
+          <p class="pm-fixas" id="modalFixedColors"></p>
+          <fieldset class="pm-op" id="modalPackPick"><legend>Embalagem<span></span></legend><div class="pm-chips"></div></fieldset>
+          <p id="modalStockHint" class="stock-hint" aria-live="polite"></p>
+        </div>
+        <div class="pm-sobre" id="modalAbout"><h4>Sobre a peça</h4><p id="modalDesc"></p><dl id="modalSpecs"></dl></div>
       </div>
-      <div class="modal-body">
-        <div class="modal-img" id="modalImg"></div>
-        <div class="modal-cat" id="modalCat"></div>
-        <p class="modal-desc" id="modalDesc"></p>
-        <div class="modal-specs" id="modalSpecs"></div>
-        <div id="modalAdvancedOptions" class="product-config-options" style="display:none;">
-          <div id="modalModelPick" class="variant-section" style="display:none;"><b>Modelo</b><div id="modalModelOptions" class="variant-chips"></div></div>
-          <div id="modalAdvancedSizePick" class="variant-section" style="display:none;"><b>Tamanho</b><div id="modalAdvancedSizeOptions" class="option-grid"></div></div>
-          <div id="modalComboPick" class="variant-section" style="display:none;"><b>Escolha a combinação de cores</b><div id="modalComboOptions" class="option-grid combo-grid"></div></div>
-          <div id="modalFixedCombo" class="variant-section" style="display:none;"></div>
-          <small id="modalPriceHint" class="hint">O valor acompanha as opções escolhidas.</small>
-        </div>
-        <div id="modalFilamentChoice" class="choice-panel" style="display:none;"><div class="choice-title">Escolha a cor <small>Filamentos disponíveis</small></div><div id="modalFilamentOptions" class="color-options" role="group" aria-label="Cores de impressão"></div></div>
-        <div id="modalSizeChoice" class="variant-section" style="display:none;"><b>Tamanho</b><div id="modalSizeOptions" class="option-grid"></div></div>
-        <p id="modalStockHint" class="stock-hint" aria-live="polite"></p>
-        <div id="modalPackagingPick" class="variant-section" style="display:none;"><b>Embalagem</b><div class="variant-chips" id="modalPackagingOptions"></div></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-          <div class="product-price" id="modalPrice" style="font-size:1.5rem;"></div>
-        </div>
-        <div class="product-actions">
-          <button class="btn btn-whats btn-sm" id="modalWhats">WhatsApp</button>
-          <button class="btn btn-primary btn-sm" id="modalCart">Pôr no carrinho</button>
-        </div>
+      <div class="pm-barra">
+        <div class="pm-qtd" id="modalQtyBox"><button type="button" id="modalLess" aria-label="Diminuir a quantidade">−</button><output id="modalQty" aria-live="polite">1</output><button type="button" id="modalMore" aria-label="Aumentar a quantidade">+</button></div>
+        <button type="button" class="btn btn-primary" id="modalCart">Pôr no carrinho</button>
+        <button type="button" class="btn btn-ghost" id="modalWhats">Tirar dúvida</button>
       </div>
     </div>
   </div>
 
   <div class="toast" id="toast"></div>
 
-  <script src="js/products.js?v=20261231-4"></script>
-  <script src="js/rodape.js?v=20261231-4"></script>
-  <script src="js/app.js?v=20261231-4"></script>
+  <script src="js/products.js?v=20261231-5"></script>
+  <script src="js/rodape.js?v=20261231-5"></script>
+  <script src="js/app.js?v=20261231-5"></script>
   <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
 </body>
 </html>
