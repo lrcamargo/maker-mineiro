@@ -475,6 +475,21 @@ function refreshStats() {
   stats = Server.online ? stats : computeLocalStats();
 }
 
+/** Abre o "a receber" pedido por pedido, com os mesmos filtros da soma do servidor. */
+function renderReceivable() {
+  const el = $('#kpiReceivableConta');
+  const abertos = orders.filter(o => !o.paid && !isCancelled(o) && !o.test);
+  el.hidden = !abertos.length;
+  el.querySelector('div').innerHTML = abertos.map(o => {
+    const total = o.total ?? orderTotal(o), dif = Math.round((total - orderTotal(o)) * 100) / 100;
+    const linhas = (o.items || []).map(i => [`${num(i.qty)} × ${i.name} a ${money(i.price)}`, num(i.qty) * num(i.price)]);
+    if (num(o.shipping)) linhas.push(['Frete', num(o.shipping)]);
+    if (num(o.discount)) linhas.push(['Desconto', -num(o.discount)]);
+    if (dif) linhas.push(['Diferença sem explicação', dif]);
+    return `<p><b>${escapeHtml(o.id)}${o.customer ? ` · ${escapeHtml(o.customer)}` : ''}</b></p><ul>${linhas.map(([t, v]) => `<li><span>${escapeHtml(t)}</span><span>${money(v)}</span></li>`).join('')}<li><b>Total</b><b>${money(total)}</b></li></ul>`;
+  }).join('');
+}
+
 function renderDashboard() {
   if (!stats) return;
   const s = stats;
@@ -483,6 +498,7 @@ function renderDashboard() {
   $('#kpiReceivable').textContent = s.receivable > 0
     ? `A receber: ${money(s.receivable)} (${s.openCount} pedido${s.openCount > 1 ? 's' : ''})`
     : 'Nenhum valor a receber';
+  renderReceivable();
 
   $('#kpiExpenses').textContent = money(s.opExpenses);
   $('#kpiInvest').textContent = `Investimento: ${money(s.investment)}`;

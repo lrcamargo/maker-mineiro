@@ -1,7 +1,7 @@
 /* Painel da loja de personalizados. Usa o mesmo login do painel da oficina. */
 import { h, $, reais, num, recado, fundo } from '../volta-as-aulas/util.js';
 import { qr } from '../volta-as-aulas/compra.js';
-import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js?v=20261231-5'; // muda a cada versão: a hospedagem já guardou este arquivo por 7 dias
+import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js?v=20261231-6'; // muda a cada versão: a hospedagem já guardou este arquivo por 7 dias
 
 let D = null, csrf = '', aba = location.hash.slice(1) || 'pedidos', andamento = '', gerando = false; const falhas = new Map(), abertos = new Set();
 const SIT = { novo: 'Na fila', producao: 'Em produção', pronto: 'Pronto', entregue: 'Entregue', cancelado: 'Cancelado' };
@@ -74,7 +74,7 @@ function cartao(p) {
       h('ul', { classe: 'pl-pecas' }, pecas.map((x) => h('li', {}, `${x.qtd} × ${x.nome}: `, h('b', {}, x.cfg.nome), x.cfg.turma && ` (${x.cfg.turma})`, h('small', {}, x.kit && `${x.kit} · `, x.cfg.material, coresUsadas(x).map((c) => [h('i', { classe: 'pl-cor', estilo: { background: fundo(hex(x.cfg.material, c)) } }), c]), ' · cerca de ', num(x.metricas.gramas, 1), ' g cada'), linkNfc(x.cfg) && gravarNfc(x))), outrosDo(p).map((x) => h('li', {}, `${x.qtd} × ${x.nome}`, x.opcoes && `: ${x.opcoes}`, x.prontas > 0 && h('small', {}, h('b', {}, x.prontas >= x.qtd ? 'Já está pronta no estoque' : `${x.prontas} do estoque, ${x.qtd - x.prontas} para imprimir`)), x.arquivo && h('small', {}, 'Arquivo: ', h('b', {}, x.arquivo)), h('small', {}, x.catalogo === 'manual' ? reais(x.unitario) + ' cada' : 'Produto do catálogo da oficina')))),
       p.itens.some((x) => x.embalagem) && h('p', {}, 'Embalagem: ', p.itens.filter((x) => x.embalagem).map((x) => `${x.qtd} × ${x.nome} em ${x.embalagem.nome}`).join('; '), p.itens.every((x) => x.embalagem) ? '.' : '. As outras peças vão na embalagem comum.'),
       p.parceiro && h('p', {}, `Indicação de ${p.parceiro.nome}: comissão de ${num(p.parceiro.pct, 1)}% = ${reais(p.parceiro.comissao)}${p.parceiro.pagaEm ? `, paga em ${data(p.parceiro.pagaEm)}` : ''}.`),
-      p.cupom && h('p', {}, `Cupom ${p.cupom}. Descontos: ${reais(p.desconto)}.`),
+      contaDo(p) && h('p', {}, contaDo(p)),
       falhas.has(p.id) && h('p', { classe: 'pl-aviso' }, `Os arquivos não foram gerados: ${falhas.get(p.id)}`),
       p.freteCombinar && !p.pago && !p.teste && p.status !== 'cancelado' && h('div', { classe: 'pl-aviso' }, h('p', {}, `O cliente só paga depois que você definir o frete. Total sem ele: ${reais(p.total)}.`), form([['valor', 'Frete (R$), 0 para grátis', { type: 'number', min: 0, step: 0.01, required: true }]], {}, (v) => fazer('frete', { id: p.id, valor: v.valor }), 'Definir frete')),
       h('div', { classe: 'pl-acoes' }, h('label', {}, 'Situação '), sel, !p.manual && h('label', {}, 'Prazo ', campoPrazo(p)),
@@ -95,6 +95,12 @@ function telaProducao() {
   const aviso = 'Notification' in window && Notification.permission === 'default' && bt('Avisar neste computador', async () => { await Notification.requestPermission(); desenhar(); });
   return [topo('Produção', fila.length ? `${fila.length} ${fila.length === 1 ? 'pedido' : 'pedidos'} para produzir, do prazo mais curto ao mais longo.` : 'Nenhum pedido esperando produção.', aviso), fila.map(cartao),
     fila.length > 0 && h('section', { classe: 'panel' }, h('h2', {}, 'Imprimir juntas'), h('p', {}, 'Peças com o mesmo material e as mesmas cores. Juntá-las em uma mesa reduz trocas de cor e purga.'), h('div', { classe: 'tbl-wrap' }, h('table', { classe: 'tbl' }, h('thead', {}, h('tr', {}, ['Material e cores', 'Peças', 'Quantidade'].map((t) => h('th', {}, t)))), h('tbody', {}, [...grupos].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => { const [m, ...c] = k.split('|'); return h('tr', {}, h('td', {}, m, c.map((x) => [h('i', { classe: 'pl-cor', estilo: { background: fundo(hex(m, x)) } }), x])), h('td', {}, l.map(([p, x]) => `${p.codigo} ${x.nome} ${x.cfg.nome}`).join(', ')), h('td', { classe: 'num' }, l.reduce((a, [, x]) => a + x.qtd, 0))); })))))];
+}
+/** Como o total foi formado, com os valores gravados na compra. */
+function contaDo(p) {
+  if (!p.linhas.length) return '';
+  const soma = p.linhas.reduce((s, l) => s + l.qty * l.price, 0), desc = Math.round((soma + p.frete - p.total) * 100) / 100;
+  return `Conta: ${p.linhas.map((l) => `${l.qty} × ${reais(l.price)}`).join(' + ')}${p.frete > 0 ? ` + ${reais(p.frete)} de frete` : ''}${desc ? ` ${desc > 0 ? '−' : '+'} ${reais(Math.abs(desc))} de ${desc > 0 ? 'desconto' : 'acréscimo'}` : ''}${p.cupom ? ` (cupom ${p.cupom})` : ''} = ${reais(p.total)}.`;
 }
 let filtro = 'abertos';
 function telaPedidos() {
