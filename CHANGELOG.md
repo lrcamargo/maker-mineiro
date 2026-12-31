@@ -6,6 +6,7 @@
 - Preço manual pode ter o material cadastrado, só para a baixa do estoque. O preço digitado é o que vale.
 - Baixa do filamento também nos pedidos de produtos do catálogo, com os gramas do cadastro preenchidos.
 - "Tamanho único" no cadastro. Aviso visível ao salvar o produto, com o motivo quando não salva.
+- Prazo do pedido: o ano digitado não é mais cortado (2027 virava 0027).
 - Nova janela "Escolher e comprar", com quantidade e cores em bolinhas.
 
 ## 1.10.0 — 31/12/2026
