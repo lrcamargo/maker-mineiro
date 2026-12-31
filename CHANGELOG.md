@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.11.1 — 31/12/2026
+- "A receber" do painel tem "Ver a conta": cada pedido em aberto, com itens, frete, desconto e total.
+- Pedidos: a linha "Conta" mostra como o total foi formado, com os preços gravados na compra.
+
 ## 1.11.0 — 31/12/2026
 - Peça montada: cada parte impressa em separado tem o próprio tempo e os próprios gramas, no cadastro do produto e na calculadora. O custo é a soma das partes.
 - Calculadora: vários filamentos na mesma impressão, acabamento começa em zero e arredondamento de R$ 0,50, como nos produtos. Mostra quanto o tempo, o acabamento e a embalagem pesam no preço.

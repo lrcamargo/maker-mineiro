@@ -197,6 +197,13 @@
   font-variant-numeric: tabular-nums;
 }
 .kpi small { display: block; font-size: .76rem; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+.kpi-conta { font-size: .78rem; margin-top: 8px; }
+.kpi-conta summary { cursor: pointer; text-decoration: underline; }
+.kpi-conta p { margin: 10px 0 2px; }
+.kpi-conta ul { list-style: none; margin: 0; padding: 0; }
+.kpi-conta li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid var(--line); }
+.kpi-conta li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.kpi-conta li > :last-child { white-space: nowrap; }
 .kpi.accent { background: var(--ink); border-color: var(--ink); }
 .kpi.accent .k { color: var(--mostarda); }
 .kpi.accent strong { color: var(--paper); }
