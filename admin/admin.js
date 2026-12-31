@@ -391,7 +391,7 @@ function orderTotal(o) {
 const isCancelled = (o) => o.status === 'cancelado';
 
 function computeLocalStats() {
-  const valid = orders.filter(o => !isCancelled(o) && o.channel !== 'Peça teste');
+  const valid = orders.filter(o => !isCancelled(o) && !o.test && o.channel !== 'Peça teste');
   const paidOrders = valid.filter(o => o.paid);
   const openOrders = valid.filter(o => !o.paid);
 
@@ -608,12 +608,12 @@ function renderOrders() {
   if (payFilter === 'pago') list = list.filter(o => o.paid);
   if (payFilter === 'aberto') list = list.filter(o => !o.paid);
 
-  const validList = list.filter(o => !isCancelled(o));
+  const validList = list.filter(o => !isCancelled(o) && !o.test);
   const total = validList.reduce((s, o) => s + (o.total != null ? o.total : orderTotal(o)), 0);
   const open = validList.filter(o => !o.paid).reduce((s, o) => s + (o.total != null ? o.total : orderTotal(o)), 0);
   $('#ordersTotals').innerHTML = `<span>${list.length} pedido(s) · ${money(total)}</span><span>a receber ${money(open)}</span>`;
 
-  const openCount = orders.filter(o => !o.paid && !isCancelled(o) && o.channel !== 'Peça teste').length;
+  const openCount = orders.filter(o => !o.paid && !isCancelled(o) && !o.test && o.channel !== 'Peça teste').length;
   const pill = $('#navOrders');
   pill.textContent = openCount;
   pill.classList.toggle('zero', openCount === 0);
@@ -680,6 +680,7 @@ function openOrderForm(id = null, preset = null) {
     $('#o_shipping').value = o.shipping || 0;
     $('#o_discount').value = o.discount || 0;
     $('#o_paid').checked = !!o.paid;
+    $('#o_test').checked = !!o.test;
     $('#o_notes').value = o.notes || '';
     (o.items || []).forEach(i => addItemRow(i));
     if (!(o.items || []).length) addItemRow();
@@ -789,6 +790,7 @@ async function saveOrder(e) {
     status: $('#o_status').value,
     payment: $('#o_payment').value,
     paid: $('#o_paid').checked,
+    test: $('#o_test').checked,
     shipping: num($('#o_shipping').value),
     discount: num($('#o_discount').value),
     notes: $('#o_notes').value.trim(),

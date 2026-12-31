@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.10.0 — 31/12/2026
+- Pedido já feito, do site ou anotado à mão, pode ser marcado como teste: sai da receita, do "a receber" e da comissão, e vai para a produção sem pagamento. A marca pode ser desfeita.
+- Baixa do filamento dentro do pedido de teste, com os gramas previstos do cadastro quando houver.
+
 ## 1.9.0 — 31/12/2026
 - Venda pelo site baixa o estoque de peças prontas da cor e do tamanho comprados, quando o pagamento é confirmado. Cancelar, desfazer o pagamento ou excluir o pedido devolve.
 - O pedido mostra quais peças já estão prontas e quantas faltam imprimir.

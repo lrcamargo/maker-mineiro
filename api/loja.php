@@ -51,12 +51,12 @@ try {
                 try { if (loja_mp_conferir($p['mp_id'])) $p = loja_por_token($p['token']); } catch (LojaErro $e) { /* mostra como pendente */ }
             }
             $itens = array_map(fn($i) => ['nome' => $i['nome'] . (!empty($i['opcoes']) ? ' (' . $i['opcoes'] . ')' : '') . (!empty($i['embalagem']) ? ', ' . $i['embalagem']['nome'] : ''), 'qtd' => $i['qtd'], 'total' => round($i['qtd'] * $i['unitario'], 2)], json_decode((string)$p['itens'], true) ?: []);
-            mm_json(['ok' => true, 'pedido' => ['codigo' => $p['code'], 'situacao' => $p['status'], 'pago' => (bool)$p['paid'], 'total' => (float)$p['total'], 'desconto' => (float)$p['discount'], 'frete' => (float)$p['shipping'], 'freteCombinar' => loja_frete_pendente($p), 'itens' => $itens,
-                'mercadoPago' => loja_mp_token() !== '', 'pix' => (int)$p['paid'] || loja_frete_pendente($p) ? null : loja_pix($a, (float)$p['total'], (string)$p['code']), 'pixNome' => $a['pix']['nome'], 'whatsapp' => preg_replace('/\D/', '', (string)(((array)mm_setting_get('config', []))['whatsapp'] ?? ''))]]);
+            mm_json(['ok' => true, 'pedido' => ['codigo' => $p['code'], 'situacao' => $p['status'], 'pago' => (bool)$p['paid'], 'teste' => (bool)$p['teste'], 'total' => (float)$p['total'], 'desconto' => (float)$p['discount'], 'frete' => (float)$p['shipping'], 'freteCombinar' => loja_frete_pendente($p), 'itens' => $itens,
+                'mercadoPago' => loja_mp_token() !== '', 'pix' => (int)$p['paid'] || (int)$p['teste'] || loja_frete_pendente($p) ? null : loja_pix($a, (float)$p['total'], (string)$p['code']), 'pixNome' => $a['pix']['nome'], 'whatsapp' => preg_replace('/\D/', '', (string)(((array)mm_setting_get('config', []))['whatsapp'] ?? ''))]]);
 
         case 'pagar':
             $p = loja_por_token((string)($in['token'] ?? ''));
-            if (!$p || (int)$p['paid'] || $p['status'] === 'cancelado') throw new LojaErro('Este pedido não está esperando pagamento.');
+            if (!$p || (int)$p['paid'] || (int)$p['teste'] || $p['status'] === 'cancelado') throw new LojaErro('Este pedido não está esperando pagamento.');
             if (loja_frete_pendente($p)) throw new LojaErro('Falta a oficina definir o frete deste pedido.');
             if (loja_mp_token() === '') throw new LojaErro('O pagamento pelo Mercado Pago ainda não está ligado.');
             mm_json(['ok' => true, 'url' => loja_mp_criar($p)]);
@@ -80,7 +80,7 @@ try {
             $st->execute([':k' => $k]);
             $p = preg_match('/^[a-f0-9]{40}$/', $k) ? $st->fetch() : null;
             if (!$p) throw new LojaErro('Relatório não encontrado. Peça um novo endereço à Maker Mineiro.');
-            $st = db()->prepare('SELECT o.code, o.date, o.status, o.paid, o.total, o.shipping, l.comissao, l.comissao_paga_em FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.parceiro_id = :p ORDER BY o.id DESC LIMIT 500');
+            $st = db()->prepare('SELECT o.code, o.date, o.status, o.paid, o.total, o.shipping, l.comissao, l.comissao_paga_em FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.parceiro_id = :p AND o.teste = 0 ORDER BY o.id DESC LIMIT 500');
             $st->execute([':p' => $p['id']]);
             mm_json(['ok' => true, 'nome' => $p['nome'], 'codigo' => $p['codigo'], 'link' => loja_url('volta-as-aulas/?parceiro=' . $p['codigo']), 'pedidos' => array_map(fn($r) => ['codigo' => $r['code'], 'data' => $r['date'], 'situacao' => $r['status'], 'pago' => (bool)$r['paid'], 'valor' => round((float)$r['total'] - (float)$r['shipping'], 2), 'comissao' => (int)$r['paid'] && $r['status'] !== 'cancelado' ? (float)$r['comissao'] : 0, 'repassada' => (bool)$r['comissao_paga_em']], $st->fetchAll())]);
     }

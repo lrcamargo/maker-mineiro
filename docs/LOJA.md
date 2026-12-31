@@ -53,6 +53,8 @@ Em **Ajustes > Embalagens de entrega**, cadastre nome, tamanho e valor. A **comu
 
 **Peça teste**: em Pedidos, "Registrar peça teste" baixa o filamento e guarda o registro, sem valor e fora da receita. Serve para testes, amostras, uso próprio e impressões que falharam, do catálogo ou não. Excluir o registro não devolve o filamento ao rolo.
 
+**Pedido de teste**: qualquer pedido, do site ou anotado à mão, tem o botão "Marcar como teste". Ele sai da receita, do "a receber", da comissão e do limite de uso do cupom, e vai para a produção sem pagamento. Peças que ele tinha tirado do estoque de prontas voltam, se ainda não foi entregue. O filamento sai em "Dar baixa no filamento", dentro do pedido. "Não é teste" desfaz a marca, mas não devolve filamento.
+
 ## Peça sob medida
 
 `/loja/#sob-medida` monta a mensagem e abre o WhatsApp dos Ajustes. O cliente anexa o arquivo ou as fotos na conversa: o site não recebe arquivos. Para tirar do site, desmarque em **Vitrine > À venda agora**.
