@@ -15,11 +15,11 @@ function fechada({ pos, idx }) { // toda aresta precisa de exatamente uma gêmea
   const e = new Map(); for (let i = 0; i < idx.length; i += 3) for (let j = 0; j < 3; j++) { const a = id[idx[i + j]], b = id[idx[i + ((j + 1) % 3)]]; if (a === b) continue; const k = a < b ? a * 1e7 + b : b * 1e7 + a; e.set(k, (e.get(k) || 0) + (a < b ? 1 : -1)); }
   for (const n of e.values()) if (n) return false; return idx.length > 0;
 }
-// menor quantidade de material entre um furo que atravessa a base e a beirada, em mm (corte a 1 mm da mesa)
+// menor quantidade de material entre um furo que atravessa a base e a beirada, em mm (corte a 1 mm da mesa, ou no meio das peças finas)
 const area = (p) => p.reduce((s, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return s + (x * v - u * y) / 2; }, 0);
 const pontoLado = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
 function paredeDoFuro(base) {
-  const l = base.slice(1).toPolygons(), fora = l.filter((p) => area(p) > 0), furos = l.filter((p) => area(p) < -8); let d = Infinity;
+  const l = base.slice(Math.min(1, base.boundingBox().max[2] / 2)).toPolygons(), fora = l.filter((p) => area(p) > 0), furos = l.filter((p) => area(p) < -8); let d = Infinity;
   for (const f of furos) for (const e of fora) for (const [P, Q] of [[f, e], [e, f]]) for (const p of P) for (let i = 0; i < Q.length; i++) d = Math.min(d, pontoLado(p, Q[i], Q[(i + 1) % Q.length]));
   return d;
 }
