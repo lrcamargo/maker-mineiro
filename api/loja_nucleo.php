@@ -378,7 +378,7 @@ function loja_cupom(string $codigo): ?array
     $c = $st->fetch();
     if (!$c) return null;
     if ((int)$c['limite'] > 0) {
-        $u = db()->prepare("SELECT COUNT(*) FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.cupom = :c AND o.status <> 'cancelado'");
+        $u = db()->prepare("SELECT COUNT(*) FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.cupom = :c AND o.teste = 0 AND o.status <> 'cancelado'");
         $u->execute([':c' => $c['codigo']]);
         if ((int)$u->fetchColumn() >= (int)$c['limite']) return null;
     }
@@ -645,7 +645,7 @@ function loja_desfazer_pago(int $id): void
 
 /**
  * Deixa o estoque de peças prontas de acordo com a situação do pedido. Pode ser chamada quantas vezes for preciso:
- * pago tira do estoque o que houver; cancelado, sem pagamento ou excluído devolve; entregue não muda mais.
+ * pago tira do estoque o que houver; cancelado, sem pagamento, marcado como teste ou excluído devolve; entregue não muda mais.
  */
 function loja_estoque(int $id, bool $excluir = false): void
 {
@@ -654,10 +654,10 @@ function loja_estoque(int $id, bool $excluir = false): void
     try {
         loja_preparar();
         $pdo->beginTransaction();
-        $st = $pdo->prepare('SELECT l.itens, l.prontas, o.code, o.paid, o.status FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.order_id = :id FOR UPDATE');
+        $st = $pdo->prepare('SELECT l.itens, l.prontas, o.code, o.paid, o.teste, o.status FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.order_id = :id FOR UPDATE');
         $st->execute([':id' => $id]);
         $p = $st->fetch();
-        $leva = $p && !$excluir && (int)$p['paid'] === 1 && $p['status'] !== 'cancelado';
+        $leva = $p && !$excluir && (int)$p['paid'] === 1 && !(int)$p['teste'] && $p['status'] !== 'cancelado';
         if ($p && $leva && $p['prontas'] === null) {
             $l = [];
             foreach (json_decode((string)$p['itens'], true) ?: [] as $n => $i) {
@@ -771,7 +771,7 @@ function loja_definir_frete(array $p, float $valor): void
 function loja_por_token(string $t): ?array
 {
     if (!preg_match('/^[a-f0-9]{40}$/', $t)) return null;
-    $st = db()->prepare('SELECT o.id, o.code, o.status, o.paid, o.total, o.discount, o.shipping, l.* FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.token = :t');
+    $st = db()->prepare('SELECT o.id, o.code, o.status, o.paid, o.teste, o.total, o.discount, o.shipping, l.* FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.token = :t');
     $st->execute([':t' => $t]);
     return $st->fetch() ?: null;
 }

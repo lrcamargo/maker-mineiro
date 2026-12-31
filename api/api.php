@@ -247,6 +247,7 @@ function fetch_orders(): array
             'status'   => $r['status'],
             'payment'  => $r['payment'],
             'paid'     => (bool)$r['paid'],
+            'test'     => !empty($r['teste']),
             'shipping' => (float)$r['shipping'],
             'discount' => (float)$r['discount'],
             'items'    => json_decode((string)$r['items'], true) ?: [],
@@ -319,11 +320,13 @@ function fetch_expenses(): array
 function mm_stats(): array
 {
     $pdo = db();
+    // pedidos marcados como teste ficam fora de todas as contas
+    $t = mm_column_exists('orders', 'teste') ? 'AND teste = 0' : '';
 
-    $revenue    = (float)$pdo->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE paid=1 AND status<>'cancelado'")->fetchColumn();
-    $receivable = (float)$pdo->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE paid=0 AND status<>'cancelado'")->fetchColumn();
-    $openCount  = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE paid=0 AND status<>'cancelado' AND channel<>'Peça teste'")->fetchColumn();
-    $paidCount  = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE paid=1 AND status<>'cancelado' AND channel<>'Peça teste'")->fetchColumn();
+    $revenue    = (float)$pdo->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE paid=1 AND status<>'cancelado' {$t}")->fetchColumn();
+    $receivable = (float)$pdo->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE paid=0 AND status<>'cancelado' {$t}")->fetchColumn();
+    $openCount  = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE paid=0 AND status<>'cancelado' {$t} AND channel<>'Peça teste'")->fetchColumn();
+    $paidCount  = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE paid=1 AND status<>'cancelado' {$t} AND channel<>'Peça teste'")->fetchColumn();
 
     $investment = (float)$pdo->query("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE investment=1")->fetchColumn();
     $opExpenses = (float)$pdo->query("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE investment=0")->fetchColumn();
@@ -333,7 +336,7 @@ function mm_stats(): array
     $payback   = $investment > 0 ? max(0, min(100, ($result / $investment) * 100)) : 0;
 
     $monthStart = date('Y-m-01');
-    $stRev = $pdo->prepare("SELECT COALESCE(SUM(total),0) FROM orders WHERE paid=1 AND status<>'cancelado' AND date>=:d");
+    $stRev = $pdo->prepare("SELECT COALESCE(SUM(total),0) FROM orders WHERE paid=1 AND status<>'cancelado' {$t} AND date>=:d");
     $stRev->execute([':d' => $monthStart]);
     $monthRevenue = (float)$stRev->fetchColumn();
 
@@ -349,7 +352,7 @@ function mm_stats(): array
     }
 
     $revRows = $pdo->query("SELECT DATE_FORMAT(date,'%Y-%m') m, COALESCE(SUM(total),0) v
-                            FROM orders WHERE paid=1 AND status<>'cancelado'
+                            FROM orders WHERE paid=1 AND status<>'cancelado' {$t}
                             GROUP BY m")->fetchAll();
     foreach ($revRows as $r) {
         if (isset($months[$r['m']])) {
@@ -366,7 +369,7 @@ function mm_stats(): array
     }
 
     $recentOrders = $pdo->query(
-        "SELECT code, id, date, customer, status, paid, total FROM orders WHERE channel<>'Peça teste'
+        "SELECT code, id, date, customer, status, paid, total FROM orders WHERE channel<>'Peça teste' {$t}
          ORDER BY date DESC, id DESC LIMIT 5"
     )->fetchAll();
 
@@ -729,6 +732,7 @@ switch ($action) {
             $code = 'PED-' . str_pad((string)$dbId, 3, '0', STR_PAD_LEFT);
             db()->prepare('UPDATE orders SET code=:c WHERE id=:id')->execute([':c' => $code, ':id' => $dbId]);
         }
+        if (array_key_exists('test', $o)) db()->prepare('UPDATE orders SET teste = :t WHERE id = :id')->execute([':t' => !empty($o['test']) ? 1 : 0, ':id' => $dbId]);
         mm_loja('pago', $dbId, (bool)$fields[':paid']);
 
         mm_json(['ok' => true, 'orders' => fetch_orders(), 'stats' => mm_stats()]);

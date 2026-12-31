@@ -174,7 +174,7 @@ function mm_schema(): array
 }
 
 /** Versão da estrutura — sobe quando há migração nova */
-const MM_SCHEMA_VERSION = 10;
+const MM_SCHEMA_VERSION = 11;
 
 /**
  * Atualiza tabelas antigas sem apagar dados.
@@ -325,6 +325,18 @@ function mm_migrate(): void
             }
         } catch (Throwable $e) {
             error_log('[maker-mineiro] v10: ' . $e->getMessage());
+        }
+
+        // v11: pedido marcado como teste, fora da receita; e a data da baixa do filamento dele
+        try {
+            if (!mm_column_exists('orders', 'teste')) {
+                db()->exec('ALTER TABLE orders ADD COLUMN teste TINYINT(1) NOT NULL DEFAULT 0');
+            }
+            if (!mm_column_exists('orders', 'filamento_em')) {
+                db()->exec('ALTER TABLE orders ADD COLUMN filamento_em DATETIME NULL');
+            }
+        } catch (Throwable $e) {
+            error_log('[maker-mineiro] v11: ' . $e->getMessage());
         }
 
         // categorias do catálogo existem? (cria padrão na primeira vez)

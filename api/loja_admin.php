@@ -32,10 +32,10 @@ function la_painel(): array
     foreach (db()->query('SELECT id, name, product_configuration FROM products')->fetchAll() as $x) $prod[$x['id']] = ['nome' => mm_lower(trim((string)$x['name'])), 'conf' => json_decode((string)$x['product_configuration'], true) ?: []];
     $pedidos = array_map(fn($r) => [
         'id' => (int)$r['id'], 'manual' => $r['token'] === null, 'canal' => $r['channel'], 'codigo' => $r['code'] ?: 'PED-' . str_pad((string)$r['id'], 3, '0', STR_PAD_LEFT), 'criado' => $r['criado_em'] ?? $r['date'], 'cliente' => $r['customer'], 'telefone' => $r['phone'], 'email' => (string)$r['email'],
-        'entrega' => str_replace('_combinar', '', (string)$r['entrega']), 'freteCombinar' => loja_frete_pendente($r), 'endereco' => $r['endereco'], 'observacao' => $r['notes'], 'status' => $r['status'], 'pago' => (bool)$r['paid'], 'meio' => $r['payment'], 'pagoEm' => $r['pago_em'], 'avisadoEm' => $r['avisado_em'],
+        'entrega' => str_replace('_combinar', '', (string)$r['entrega']), 'freteCombinar' => loja_frete_pendente($r), 'endereco' => $r['endereco'], 'observacao' => $r['notes'], 'status' => $r['status'], 'pago' => (bool)$r['paid'], 'teste' => (bool)$r['teste'], 'sugestao' => $r['teste'] ? la_sugestao($r, $prod) : [], 'meio' => $r['payment'], 'pagoEm' => $r['pago_em'], 'avisadoEm' => $r['avisado_em'],
         'total' => (float)$r['total'], 'subtotal' => (float)($r['subtotal'] ?? $r['total'] + $r['discount'] - $r['shipping']), 'desconto' => $r['token'] === null ? (float)$r['discount'] : round((float)$r['subtotal'] + (float)$r['shipping'] - (float)$r['total'], 2), 'frete' => (float)$r['shipping'], 'cupom' => (string)$r['cupom'], 'prazo' => $r['prazo'],
         'parceiro' => $r['parceiro_id'] ? ['id' => (int)$r['parceiro_id'], 'nome' => $r['parceiro_nome'], 'codigo' => $r['parceiro_codigo'], 'pct' => (float)$r['comissao_pct'], 'comissao' => (float)$r['comissao'], 'pagaEm' => $r['comissao_paga_em']] : null,
-        'itens' => la_itens($r, $prod), 'baixaEm' => $r['baixa_em'], 'anonimo' => (bool)$r['anonimo_em'], 'arquivos' => $arq[(int)$r['order_id']] ?? [], 'token' => $r['token'],
+        'itens' => la_itens($r, $prod), 'baixaEm' => $r['baixa_em'] ?? $r['filamento_em'], 'anonimo' => (bool)$r['anonimo_em'], 'arquivos' => $arq[(int)$r['order_id']] ?? [], 'token' => $r['token'],
     ], $ped);
     $parc = array_map(fn($p) => ['id' => (int)$p['id'], 'codigo' => $p['codigo'], 'nome' => $p['nome'], 'contato' => $p['contato'], 'pct' => $p['comissao_pct'] === null ? null : (float)$p['comissao_pct'], 'retirada' => (bool)$p['retirada'], 'ativo' => (bool)$p['ativo'],
         'link' => loja_url('volta-as-aulas/?parceiro=' . $p['codigo']), 'relatorio' => loja_url('volta-as-aulas/parceiro.html#' . $p['chave'])], db()->query('SELECT * FROM loja_parceiros ORDER BY nome')->fetchAll());
@@ -46,8 +46,41 @@ function la_painel(): array
         $produtos[] = ['id' => $id, 'nome' => $r['nome'], 'argola' => $r['argola'], 'gramas' => $r['gramas'], 'trocas' => $r['trocas'], 'material' => $r['padrao']['material'], 'custo' => $c, 'preco' => $v['aPartir'][$id]];
     }
     return ['ok' => true, 'pedidos' => $pedidos, 'parceiros' => $parc, 'cupons' => db()->query('SELECT * FROM loja_cupons ORDER BY id DESC')->fetchAll(),
-        'ajustes' => $a, 'cores' => loja_cores($a), 'semRolos' => !loja_rolos(), 'catalogo' => array_map(fn($p) => ['id' => $p['id'], 'nome' => $p['name'], 'chaveiroNoNome' => mm_e_chaveiro(['comArgola' => []] + $a, $p['id'], $p['name']), 'semPreco' => $p['soOrcamento'] && !in_array($p['id'], $a['soOrcamento'], true)], mm_catalogo_publico()), 'produtos' => $produtos, 'kits' => $v['kits'],
+        'ajustes' => $a, 'cores' => loja_cores($a), 'semRolos' => !loja_rolos(), 'rolos' => la_rolos(), 'catalogo' => array_map(fn($p) => ['id' => $p['id'], 'nome' => $p['name'], 'chaveiroNoNome' => mm_e_chaveiro(['comArgola' => []] + $a, $p['id'], $p['name']), 'semPreco' => $p['soOrcamento'] && !in_array($p['id'], $a['soOrcamento'], true)], mm_catalogo_publico()), 'produtos' => $produtos, 'kits' => $v['kits'],
         'servicos' => ['mercadoPago' => loja_mp_token() !== '', 'segredoAviso' => defined('MP_WEBHOOK_SECRET') && constant('MP_WEBHOOK_SECRET') !== '', 'siteUrl' => defined('SITE_URL') && constant('SITE_URL') !== '', 'urlAviso' => loja_url('api/loja.php?action=mp_aviso'), 'pasta' => (is_dir(loja_pasta()) || @mkdir(loja_pasta(), 0750, true)) && is_writable(loja_pasta())]];
+}
+
+/** Cores com saldo, por material, para dar baixa em pedidos de teste. */
+function la_rolos(): array
+{
+    $l = [];
+    foreach (loja_rolos() as $f) {
+        $x = ['material' => $f['material'], 'cor' => loja_cor_nome((string)$f['color'])];
+        if (mm_filament_left($f) > 0) $l[implode('|', $x)] ??= $x;
+    }
+    return array_values($l);
+}
+
+/** Filamento previsto dos produtos do catálogo de um pedido, pelos dados de impressão do cadastro. */
+function la_sugestao(array $r, array $prod): array
+{
+    $rolos = array_column(loja_rolos(), null, 'id');
+    $out = [];
+    foreach (la_itens($r, $prod) as $i) {
+        if (empty($i['catalogo'])) continue;
+        $c = $prod[$i['catalogo']]['conf'] ?? null;
+        if ($i['catalogo'] === 'manual') foreach ($prod as $p) if ($p['nome'] === mm_lower(trim($i['nome']))) $c = $p['conf'];
+        $rec = (array)($c['recipes'] ?? []);
+        // pedido anotado à mão não diz a cor: só dá para prever se o produto tem uma receita
+        $x = $rec[$i['chaves'][0] ?? ''] ?? (count($rec) === 1 ? reset($rec) : null);
+        foreach ((array)($x['grams'] ?? []) as $id => $g) {
+            if (!($f = $rolos[$id] ?? null)) continue;
+            $k = $f['material'] . '|' . loja_cor_nome((string)$f['color']);
+            $out[$k] ??= ['material' => $f['material'], 'cor' => loja_cor_nome((string)$f['color']), 'gramas' => 0];
+            $out[$k]['gramas'] = round($out[$k]['gramas'] + (float)$g / max(1, (int)($x['pieces'] ?? 1)) * $i['qtd'], 1);
+        }
+    }
+    return array_values($out);
 }
 
 /** Itens de um pedido, da loja ou anotado à mão, com o nome do arquivo de impressão guardado no produto. */
@@ -185,7 +218,7 @@ try {
         case 'arquivo': // ZIP enviado em partes, para caber no limite de upload da hospedagem
             $id = (int)($_GET['id'] ?? 0);
             $p = la_pedido($id);
-            if (!(int)$p['paid']) throw new LojaErro('Os arquivos só são gerados depois do pagamento.');
+            if (!(int)$p['paid'] && !(int)$p['teste']) throw new LojaErro('Os arquivos só são gerados depois do pagamento.');
             $env = preg_match('/^[a-f0-9]{16}$/', (string)($_GET['envio'] ?? '')) ? $_GET['envio'] : throw new LojaErro('Envio inválido.');
             if (!is_dir(loja_pasta()) && !mkdir(loja_pasta(), 0750, true)) throw new LojaErro('Não consegui criar a pasta api/privado/pedidos.');
             $tmp = loja_pasta() . "/{$env}.parte";
@@ -226,6 +259,14 @@ try {
             }
             mm_json(la_painel());
 
+        case 'teste': // fora da receita, do "a receber" e da comissão; a marca pode ser desfeita
+            $p = la_pedido((int)($in['id'] ?? 0));
+            $liga = !empty($in['teste']);
+            if ($liga && !empty($p['comissao_paga_em'])) throw new LojaErro('A comissão deste pedido já foi paga à papelaria. Ele não pode virar teste.');
+            db()->prepare('UPDATE orders SET teste = :t WHERE id = :id')->execute([':t' => $liga ? 1 : 0, ':id' => $p['order_id']]);
+            loja_estoque((int)$p['order_id']);
+            mm_json(la_painel());
+
         case 'frete':
             $p = la_pedido((int)($in['id'] ?? 0));
             if (!is_numeric($in['valor'] ?? null)) throw new LojaErro('Escreva o valor do frete. Use 0 para entrega grátis.');
@@ -246,7 +287,8 @@ try {
 
         case 'baixa':
             $p = la_pedido((int)($in['id'] ?? 0));
-            if ($p['baixa_em']) throw new LojaErro('O filamento deste pedido já teve baixa.');
+            if ($p['baixa_em'] || $p['filamento_em']) throw new LojaErro('O filamento deste pedido já teve baixa.');
+            if (!array_filter((array)($in['usos'] ?? []), fn($u) => (float)($u['gramas'] ?? 0) > 0)) throw new LojaErro('Escreva os gramas de pelo menos um filamento.');
             db()->beginTransaction();
             try {
                 foreach ((array)($in['usos'] ?? []) as $u) {
@@ -264,6 +306,7 @@ try {
                     if ($falta > 0) throw new LojaErro("Faltam {$falta} g de {$u['cor']} em {$u['material']} no estoque. Cadastre o rolo ou corrija o peso.");
                 }
                 db()->prepare('UPDATE loja_pedidos SET baixa_em = NOW() WHERE order_id = :id')->execute([':id' => $p['order_id']]);
+                db()->prepare('UPDATE orders SET filamento_em = NOW() WHERE id = :id')->execute([':id' => $p['order_id']]);
                 db()->commit();
             } catch (Throwable $e) { db()->rollBack(); throw $e; }
             mm_json(la_painel());
@@ -302,7 +345,7 @@ try {
             mm_json(la_painel());
 
         case 'comissao_paga':
-            $st = db()->prepare("UPDATE loja_pedidos l JOIN orders o ON o.id = l.order_id SET l.comissao_paga_em = NOW() WHERE l.parceiro_id = :p AND l.comissao_paga_em IS NULL AND o.paid = 1 AND o.status = 'entregue'");
+            $st = db()->prepare("UPDATE loja_pedidos l JOIN orders o ON o.id = l.order_id SET l.comissao_paga_em = NOW() WHERE l.parceiro_id = :p AND l.comissao_paga_em IS NULL AND o.paid = 1 AND o.teste = 0 AND o.status = 'entregue'");
             $st->execute([':p' => (int)($in['id'] ?? 0)]);
             mm_json(la_painel() + ['aviso' => $st->rowCount() . ' comissão(ões) marcada(s) como paga(s).']);
 
