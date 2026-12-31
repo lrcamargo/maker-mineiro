@@ -1,7 +1,7 @@
 /* Painel da loja de personalizados. Usa o mesmo login do painel da oficina. */
 import { h, $, reais, num, recado, fundo } from '../volta-as-aulas/util.js';
 import { qr } from '../volta-as-aulas/compra.js';
-import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js';
+import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js?v=20261231-1'; // muda a cada versão: a hospedagem já guardou este arquivo por 7 dias
 
 let D = null, csrf = '', aba = location.hash.slice(1) || 'pedidos', andamento = '', gerando = false; const falhas = new Map(), abertos = new Set();
 const SIT = { novo: 'Na fila', producao: 'Em produção', pronto: 'Pronto', entregue: 'Entregue', cancelado: 'Cancelado' };

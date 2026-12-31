@@ -1,0 +1,6 @@
+AddType text/javascript .js .mjs
+<IfModule mod_headers.c>
+<FilesMatch "\.(js|html|css)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+</IfModule>

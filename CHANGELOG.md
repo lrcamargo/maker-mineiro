@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.7.2 — 31/12/2026
+- Painel da loja não fica mais preso em "Abrindo…" depois de uma atualização: os arquivos de `admin/` deixam de ficar 7 dias guardados no navegador, e uma falha ao carregar aparece na tela.
+- Cadastro do produto aceita gramas com qualquer número de casas (12,34 g) e mostra o motivo quando um campo impede de salvar.
+
 ## 1.7.1 — 30/12/2026
 - Página principal: menu, contatos e formulário funcionam sem esperar o servidor, e o catálogo avisa quando não consegue abrir.
 - Sem produtos de exemplo nem telefone de exemplo no site.
