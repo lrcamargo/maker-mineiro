@@ -1581,44 +1581,62 @@ function updateFilamentFieldsCalc() {
 window.syncFilamentFields = syncFilamentFields;
 
 /* ---- calculadora: puxar do estoque ---- */
-function fillFilamentPick() {
-  const sel = $('#calcFilamentPick');
-  if (!sel) return;
-  const current = sel.value;
+const CALC_STD = { pla: 'PLA', petg: 'PETG', other: 'Outro' };
+function calcFilamentOptions(current) {
+  const used = filaments.find(f => String(f.dbId ?? f.id) === String(current));
   const list = availableFilaments();
-  sel.innerHTML = '<option value="">Usar o preço digitado abaixo</option>' + list.map(f => {
-    const left = weightLeft(f);
-    return `<option value="${f.dbId ?? f.id}">${escapeHtml(f.color)} · ${escapeHtml(f.material)} — ${left.toFixed(0)} g — ${money(pricePerKg(f))}/kg</option>`;
-  }).join('');
-  if (current && list.some(f => String(f.dbId ?? f.id) === current)) {
-    sel.value = current;
-  } else {
-    sel.value = '';
-  }
+  if (used && !list.includes(used)) list.push(used);
+  return Object.entries(CALC_STD).map(([k, t]) => `<option value="${k}" ${k === current ? 'selected' : ''}>${t}, preço padrão</option>`).join('')
+    + list.map(f => { const id = String(f.dbId ?? f.id); return `<option value="${id}" ${id === String(current) ? 'selected' : ''}>${escapeHtml(f.color)} · ${escapeHtml(f.material)} (${weightLeft(f).toFixed(0)} g)</option>`; }).join('');
 }
-
-function applyFilamentFromStock() {
-  const sel = $('#calcFilamentPick');
-  const info = $('#calcStockInfo');
-  const key = sel?.value;
-  if (!key) {
-    if (info) info.textContent = 'Escolha um rolo para puxar o preço por quilo.';
-    recalc();
-    return;
-  }
-  const f = filaments.find(x => String(x.dbId ?? x.id) === String(key));
-  if (!f) return;
-
-  const perKg = pricePerKg(f);
-  const mat = (f.material || 'PLA').toLowerCase();
-  $('#calcMat').value = ['pla', 'petg'].includes(mat) ? mat : 'outro';
-  $('#calcFilament').value = perKg.toFixed(2);
-  if (info) {
-    info.textContent = `${f.color} (${f.material}) · ${weightLeft(f).toFixed(0)} g em estoque · ${money(perKg)}/kg`;
-  }
+const calcPrice = (v) => { const f = filaments.find(x => String(x.dbId ?? x.id) === String(v)); return f ? pricePerKg(f) : num(settings[v]); };
+function addCalcFilament(host, id = 'pla', grams = '') {
+  const row = document.createElement('div');
+  row.className = 'calc-filament';
+  row.innerHTML = `<select data-cf aria-label="Filamento">${calcFilamentOptions(id)}</select>
+    <label><input type="number" data-cp min="0" step="any" value="${calcPrice(id).toFixed(2)}" aria-label="Preço por quilo"><span>R$/kg</span></label>
+    <label><input type="number" data-cg min="0" step="any" value="${escapeHtml(grams)}" placeholder="0" aria-label="Gramas deste filamento"><span>g</span></label>
+    <button type="button" class="rm" aria-label="Tirar este filamento">×</button>`;
+  row.querySelector('[data-cf]').onchange = e => { row.querySelector('[data-cp]').value = calcPrice(e.target.value).toFixed(2); recalc(); };
+  row.querySelector('.rm').onclick = () => { if (host.children.length > 1) row.remove(); else row.querySelector('[data-cg]').value = ''; recalc(); };
+  host.appendChild(row);
+}
+function addCalcPart() {
+  const part = document.createElement('div');
+  part.className = 'calc-part';
+  part.innerHTML = `<div class="calc-part-head"><b></b><button type="button" class="rm" aria-label="Tirar esta impressão">×</button></div>
+    <div data-cfs></div>
+    <button type="button" class="link-btn" data-more>+ outra cor nesta impressão</button>
+    <div class="calc-part-time"><span>Tempo desta impressão</span><div class="time-inputs small">
+      <label><input type="number" data-th min="0" step="1" inputmode="numeric" placeholder="0"><span>h</span></label>
+      <label><input type="number" data-tm min="0" step="1" inputmode="numeric" placeholder="0"><span>min</span></label>
+      <label><input type="number" data-ts min="0" step="1" inputmode="numeric" placeholder="0"><span>seg</span></label></div>
+      <label>Dá para quantas peças prontas? <input type="number" data-n min="1" step="1" value="1"></label></div>`;
+  part.querySelector('.calc-part-head .rm').onclick = () => { part.remove(); recalc(); };
+  part.querySelector('[data-more]').onclick = () => { addCalcFilament(part.querySelector('[data-cfs]')); recalc(); };
+  $('#calcParts').appendChild(part);
+  addCalcFilament(part.querySelector('[data-cfs]'));
   recalc();
 }
-window.applyFilamentFromStock = applyFilamentFromStock;
+window.addCalcPart = addCalcPart;
+
+/** Lê as impressões da calculadora; gramas, material e horas já saem por peça pronta. */
+function calcParts() {
+  return [...document.querySelectorAll('#calcParts .calc-part')].map(el => {
+    const n = Math.max(1, Math.floor(num(el.querySelector('[data-n]').value) || 1));
+    const rolls = [...el.querySelectorAll('.calc-filament')].map(r => ({
+      id: r.querySelector('[data-cf]').value, label: r.querySelector('[data-cf]').selectedOptions[0]?.textContent.replace(/ \(.*|, preço padrão$/g, '') || '',
+      grams: num(r.querySelector('[data-cg]').value) / n, perKg: num(r.querySelector('[data-cp]').value) }));
+    return { rolls, hours: (num(el.querySelector('[data-th]').value) + num(el.querySelector('[data-tm]').value) / 60 + num(el.querySelector('[data-ts]').value) / 3600) / n };
+  });
+}
+
+/** Atualiza a lista de rolos sem perder o que já foi digitado. */
+function fillFilamentPick() {
+  if (!$('#calcParts')) return;
+  if (!$('#calcParts').children.length) addCalcPart();
+  document.querySelectorAll('#calcParts [data-cf]').forEach(sel => { const v = sel.value; sel.innerHTML = calcFilamentOptions(v); });
+}
 
 /* ------------------------------- CALCULADORA ------------------------------ */
 function fillCalcFromSettings() {
@@ -1628,18 +1646,8 @@ function fillCalcFromSettings() {
     calcMult: settings.mult,
   };
   Object.entries(map).forEach(([id, v]) => { if ($('#' + id)) $('#' + id).value = v; });
-  applyFilamentPrice();
-}
-
-function applyFilamentPrice() {
-  const mat = $('#calcMat')?.value;
-  const price = mat === 'petg' ? settings.petg : mat === 'pla' ? settings.pla : settings.other;
-  if ($('#calcFilament')) $('#calcFilament').value = price;
-}
-
-/** Horas decimais a partir dos campos horas / minutos / segundos */
-function calcTimeHours() {
-  return num($('#calcTimeH')?.value) + num($('#calcTimeM')?.value) / 60 + num($('#calcTimeS')?.value) / 3600;
+  fillFilamentPick();
+  document.querySelectorAll('#calcParts .calc-filament').forEach(row => { const v = row.querySelector('[data-cf]').value; if (CALC_STD[v]) row.querySelector('[data-cp]').value = calcPrice(v).toFixed(2); });
 }
 
 /** 2.588 h -> "2 h 35 min 17 s" (para textos e anotações) */
@@ -1657,9 +1665,9 @@ function formatDuration(hours) {
 
 function calcValues() {
   const qty = Math.max(1, Math.round(num($('#calcQty').value) || 1));
-  const weight = num($('#calcWeight').value);
-  const time = calcTimeHours();
-  const filament = num($('#calcFilament').value);
+  const parts = calcParts(), rolls = parts.flatMap(p => p.rolls);
+  const weight = rolls.reduce((t, r) => t + r.grams, 0);
+  const time = parts.reduce((t, p) => t + p.hours, 0);
   const failPct = num($('#calcFail').value);
   const watts = num($('#calcWatts').value);
   const tariff = num($('#calcTariff').value);
@@ -1672,7 +1680,7 @@ function calcValues() {
   const mult = Math.max(1, num($('#calcMult').value) || 1);
   const round = num($('#calcRound').value);
 
-  const materialUnit = (weight / 1000) * filament;
+  const materialUnit = rolls.reduce((t, r) => t + r.grams / 1000 * r.perKg, 0);
   const energyUnit = (watts / 1000) * tariff * time;
   const depUnit = dep * time;
   const failUnit = (materialUnit + energyUnit + depUnit) * (failPct / 100);
@@ -1692,7 +1700,7 @@ function calcValues() {
   return {
     qty, materialUnit, energyUnit, depUnit, failUnit, laborUnit, packUnit,
     model, other, unitSubtotal, cost, costUnit, priceUnit, priceTotal,
-    profit, margin, mult, weight, time,
+    profit, margin, mult, weight, time, rolls, parts: parts.length,
   };
 }
 
@@ -1716,24 +1724,23 @@ function recalc() {
   if (v.other) rows.push(['Outros', v.other]);
   rows.push(['Custo total', v.cost]);
   rows.push(['Custo por peça', v.costUnit]);
+  if (v.time > 0) rows.push(['Quanto o tempo pesa no preço', (v.energyUnit + v.depUnit) * (1 + num($('#calcFail').value) / 100) * v.mult * v.qty]);
+  if (v.laborUnit + v.packUnit > 0) rows.push(['Quanto acabamento e embalagem pesam no preço', (v.laborUnit + v.packUnit) * v.mult * v.qty]);
 
   // sobra do rolo escolhido no estoque
   const stockBox = $('#calcStockLeft');
   if (stockBox) {
-    const picked = $('#calcFilamentPick')?.value;
-    const f = picked ? filaments.find(x => String(x.dbId ?? x.id) === String(picked)) : null;
-    if (f) {
-      const left = weightLeft(f);
-      const needed = v.weight * v.qty;
-      const after = left - needed;
-      stockBox.style.display = 'block';
-      stockBox.classList.toggle('warn', after < 0);
-      stockBox.innerHTML = after < 0
-        ? `⚠ Este pedido usa ${needed.toFixed(0)} g e o rolo ${escapeHtml(f.color)} tem só ${left.toFixed(0)} g. Faltam ${Math.abs(after).toFixed(0)} g.`
-        : `Rolo ${escapeHtml(f.color)}: ${left.toFixed(0)} g em estoque → sobram <b>${after.toFixed(0)} g</b> depois desta peça.`;
-    } else {
-      stockBox.style.display = 'none';
-    }
+    const need = new Map();
+    v.rolls.forEach(r => need.set(r.id, (need.get(r.id) || 0) + r.grams * v.qty));
+    const lines = [...need].flatMap(([id, g]) => {
+      const f = filaments.find(x => String(x.dbId ?? x.id) === String(id));
+      return f && g > 0 ? [{ f, g, after: weightLeft(f) - g }] : [];
+    });
+    stockBox.style.display = lines.length ? 'block' : 'none';
+    stockBox.classList.toggle('warn', lines.some(l => l.after < 0));
+    stockBox.innerHTML = lines.map(({ f, g, after }) => after < 0
+      ? `⚠ ${escapeHtml(f.color)}: precisa de ${g.toFixed(0)} g e o rolo tem ${weightLeft(f).toFixed(0)} g.`
+      : `${escapeHtml(f.color)}: usa ${g.toFixed(0)} g e sobram <b>${after.toFixed(0)} g</b>.`).join('<br>');
   }
 
   $('#calcBreak').innerHTML = rows.map(([k, val]) => {
@@ -1768,11 +1775,6 @@ async function saveCalcDefaults() {
     mult: num($('#calcMult').value),
     ml: mlSettingsFromForm(),
   };
-  const mat = $('#calcMat').value;
-  if (mat === 'pla') settings.pla = num($('#calcFilament').value);
-  if (mat === 'petg') settings.petg = num($('#calcFilament').value);
-  if (mat === 'outro') settings.other = num($('#calcFilament').value);
-
   await persistSettings('Custos padrão salvos. A calculadora já abre com esses valores.');
   loadSettingsForm();
 }
@@ -1794,8 +1796,8 @@ async function persistSettings(msg) {
 function orderFromCalc() {
   const v = calcValues();
   const name = ($('#c_name_piece').value || '').trim() || 'Peça personalizada';
-  const mat = $('#calcMat').options[$('#calcMat').selectedIndex].text;
-  const notes = `Calculado no painel — ${v.weight} g, ${formatDuration(v.time)}, ${mat}. Custo ${money(v.cost)} · preço ${money(v.priceTotal)} · margem ${v.margin.toFixed(0)}%.`;
+  const mat = v.rolls.filter(r => r.grams > 0).map(r => `${r.label} ${r.grams.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} g`).join(' + ') || 'sem material';
+  const notes = `Calculado no painel: ${mat}, ${formatDuration(v.time)}${v.parts > 1 ? ` em ${v.parts} impressões` : ''}, por peça. Custo ${money(v.cost)} · preço ${money(v.priceTotal)} · margem ${v.margin.toFixed(0)}%.`;
   closeOrderModal();
   openOrderForm(null, { item: { name, qty: v.qty, price: v.priceUnit }, notes });
   showStatus('Pedido aberto com o preço calculado. Preencha o cliente e salve.', 'ok');
@@ -1803,7 +1805,7 @@ function orderFromCalc() {
 window.orderFromCalc = orderFromCalc;
 
 function bindCalc() {
-  const ids = ['calcMat', 'calcFilament', 'calcWeight', 'calcTimeH', 'calcTimeM', 'calcTimeS', 'calcQty', 'calcFail',
+  const ids = ['calcParts', 'calcQty', 'calcFail',
     'calcWatts', 'calcTariff', 'calcDep', 'calcLaborMin', 'calcLaborRate', 'calcPack',
     'calcModel', 'calcOther', 'calcMult', 'calcRound'];
   ids.forEach(id => {
@@ -1812,7 +1814,6 @@ function bindCalc() {
     el.addEventListener('input', recalc);
     el.addEventListener('change', recalc);
   });
-  $('#calcMat')?.addEventListener('change', () => { applyFilamentPrice(); recalc(); });
   ['#calcWatts', '#calcTariff', '#calcDep', '#calcLaborRate', '#calcPack', '#calcFail', '#calcMult']
     .forEach(sel => $(sel)?.addEventListener('input', syncSettingsFromCalc));
 }
@@ -2595,7 +2596,7 @@ function recipeBreakdown(recipe, size, conf, name, id) {
     if (!f) return { falta: 'Um dos rolos acabou. Escolha outro para o preço voltar ao site.' };
     material += g / n / 1000 * pricePerKg(f);
   }
-  if (!(hours > 0)) return { falta: 'Informe o tempo de impressão.' };
+  if (!(hours > 0) || recipe.parts?.some(p => !(p.hours > 0))) return { falta: recipe.parts ? 'Informe o tempo de cada parte.' : 'Informe o tempo de impressão.' };
   const machine = (Number(settings.watts ?? 120) / 1000 * Number(settings.tariff ?? .95) + Number(settings.dep ?? .4)) * hours;
   const fail = (material + machine) * Number(settings.fail ?? 10) / 100;
   const labor = Number(recipe.laborMinutes || 0) / 60 * Number(settings.labor ?? 40);
@@ -2617,7 +2618,7 @@ function productMinCost(p) {
 }
 
 function productMinPrice(p) {
-  const auto = productBreakdowns(p).map(b => b.price);
+  const auto = p.productConfiguration?.precoManual ? [] : productBreakdowns(p).map(b => b.price);
   if (auto.length) return Math.min(...auto);
   const ring = ringValue(p.productConfiguration, p.name, p.id), tam = (p.sizeOptions || []).map(o => num(o.price)).filter(v => v > 0);
   const base = tam.length ? Math.min(...tam) : num(p.price);
@@ -2625,8 +2626,8 @@ function productMinPrice(p) {
 }
 
 function productAdminPriceLabel(p) {
-  const l = productBreakdowns(p), v = productMinPrice(p);
-  if (p.productConfiguration?.enabled && !l.length) return 'Faltam dados da impressão';
+  const manual = !!p.productConfiguration?.precoManual, l = manual ? [] : productBreakdowns(p), v = productMinPrice(p);
+  if (p.productConfiguration?.enabled && !manual && !l.length) return 'Faltam dados da impressão';
   return (l.length > 1 || (!l.length && (p.sizeOptions || []).length > 1) ? 'A partir de ' : '') + money(v);
 }
 
@@ -2753,9 +2754,11 @@ function setProductSizeOptions(options = [], measures = {}) {
   });
   byName.forEach((o, size) => { if (!FIXED_SIZES.includes(size)) addCustomSize(size, false, Number(o.price || 0) || '', measures[size] || ''); });
   $('#f_measure').value = measures['Único'] || '';
+  $('#f_oneSize').checked = !byName.size; $('#f_manySizes').checked = byName.size > 0;
   syncSizePrices();
 }
 function getProductSizeOptions() {
+  if ($('#f_oneSize')?.checked) return [];
   return [...document.querySelectorAll('.size-option-row')].flatMap(row => {
     const checkbox = row.querySelector('[data-size]');
     if (!checkbox || !checkbox.dataset.size || (checkbox.type === 'checkbox' && !checkbox.checked)) return [];
@@ -2765,7 +2768,7 @@ function getProductSizeOptions() {
 /** Medida de cada tamanho; a chave "Único" vale para a peça sem opções. */
 function readMeasures() {
   const out = {}, single = !getProductSizeOptions().length;
-  if (single && $('#f_measure')?.value.trim()) out['Único'] = $('#f_measure').value.trim();
+  if (single) return $('#f_measure')?.value.trim() ? { 'Único': $('#f_measure').value.trim() } : {};
   document.querySelectorAll('.size-option-row').forEach(row => {
     const el = row.querySelector('[data-size]'), m = row.querySelector('[data-size-measure]')?.value.trim();
     if (el?.dataset.size && m && (el.type !== 'checkbox' || el.checked)) out[el.dataset.size] = m;
@@ -2803,19 +2806,33 @@ window.renameCustomSize = renameCustomSize;
 function syncSizePrices() {
   const auto = !!$('#f_useConfig')?.checked;
   document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = auto; input.style.display = auto ? 'none' : ''; });
-  if ($('#singleMeasureField')) $('#singleMeasureField').style.display = getProductSizeOptions().length ? 'none' : '';
+  if ($('#singleMeasureField')) $('#singleMeasureField').style.display = $('#f_oneSize').checked ? '' : 'none';
+  if ($('#manySizesFields')) $('#manySizesFields').style.display = $('#f_oneSize').checked ? 'none' : '';
 }
 
 function newOptionId(prefix) {
   return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2,6)}`;
 }
-function toggleProductConfig() {
-  const on = !!$('#f_useConfig')?.checked;
-  const fields = $('#productConfigFields');
-  if (fields) fields.style.display = on ? 'block' : 'none';
+/** Mostra os campos do modo de preço: automático, manual, ou manual com o material cadastrado. */
+function showPriceFields() {
+  const auto = !!$('#f_useConfig').checked, many = !!$('#f_manySizes').checked;
+  $('#manualRecipeField').style.display = auto ? 'none' : '';
+  $('#productConfigFields').style.display = auto || $('#f_manualRecipe').checked ? 'block' : 'none';
+  $('#autoPriceHint').style.display = auto ? '' : 'none';
+  $('#manualPriceField').style.display = auto || many ? 'none' : '';
+  $('#manualPriceLabelField').style.display = auto || $('#f_manualRecipe').checked ? 'none' : '';
   syncSizePrices();
-  if ($('#manualPriceField')) $('#manualPriceField').style.display = on ? 'none' : '';
-  if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = on ? 'none' : '';
+}
+/** Tamanho único esconde a lista de tamanhos, sem apagar o que foi marcado. */
+function toggleSizeMode() {
+  if ($('#f_manySizes').checked && !$('.size-option-row [data-size]:checked') && !$('.size-option-row.custom')) $('.size-option-row [data-size="Médio"]').checked = true;
+  showPriceFields();
+  refreshProductRecipes();
+}
+window.toggleSizeMode = toggleSizeMode;
+function toggleProductConfig() {
+  const on = !!$('#f_useConfig')?.checked || !!$('#f_manualRecipe')?.checked;
+  showPriceFields();
   if (on && !$('#productModelEditor')?.children.length) {
     addProductModel({ name: 'Modelo principal' });
     // produto antigo com cores já marcadas? já abre no modo "cliente escolhe a cor"
@@ -2834,6 +2851,12 @@ function toggleProductConfig() {
   if (on) handleComboModeChange();
 }
 window.toggleProductConfig = toggleProductConfig;
+/** Passar para o manual não joga fora o material já digitado. */
+function keepRecipeOnManual() {
+  if (Object.values(readProductConfiguration().recipes).some(r => recipeGrams(r) > 0)) $('#f_manualRecipe').checked = true;
+  toggleProductConfig();
+}
+window.keepRecipeOnManual = keepRecipeOnManual;
 
 function addProductModel(model = {}) {
   const id = model.id || newOptionId('m');
@@ -3012,26 +3035,19 @@ function readProductConfiguration() {
   const recipes = {};
   document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
     if (card.dataset.recipeAll) { // uma cor por peça: os mesmos dados valem para todas
-      const one = readSharedRecipe(card);
+      const one = readRecipeCard(card, true);
       combos.forEach(c => { recipes[`${card.dataset.recipeAll}::${c.id}`] = { ...one, grams: Object.fromEntries(c.filamentIds.map(fid => [fid, one.total])), total: undefined }; });
       return;
     }
-    const grams = {};
-    card.querySelectorAll('[data-recipe-filament]').forEach(input => { grams[input.dataset.recipeFilament] = num(input.value); });
-    recipes[card.dataset.recipeKey] = {
-      grams,
-      hours: readRecipeHours(card),
-      laborMinutes: num(card.querySelector('[data-recipe-labor]')?.value),
-      pieces: Math.max(1, Math.floor(num(card.querySelector('[data-recipe-pieces]')?.value) || 1)),
-      extra: num(card.querySelector('[data-recipe-extra]')?.value),
-    };
+    recipes[card.dataset.recipeKey] = readRecipeCard(card, false);
   });
   const files = {};
   document.querySelectorAll('#productRecipeEditor .recipe-group').forEach(group => {
     files[group.dataset.groupKey] = group.querySelector('[data-recipe-file]')?.value.trim() || '';
   });
   return {
-    enabled: !!$('#f_useConfig')?.checked,
+    enabled: !!$('#f_useConfig')?.checked || !!$('#f_manualRecipe')?.checked,
+    precoManual: !$('#f_useConfig')?.checked,
     mode, models, sizes, combos, recipes, files,
     arquivo: $('#f_file')?.value.trim() || '',
     argola: { modo: $('#f_ringMode')?.value || 'padrao', valor: num($('#f_ringValue')?.value) },
@@ -3042,19 +3058,45 @@ function readProductConfiguration() {
   };
 }
 
-/** Cartão único do modo "uma cor por peça": total = gramas da mesa, no rolo que for. */
-function readSharedRecipe(card) {
+/* Uma receita pode ter várias impressões (partes). O que fica gravado em grams, hours e
+   pieces é sempre a soma por peça pronta, para o preço e a baixa usarem uma conta só. */
+const recipeGrams = (r) => Object.values(r?.grams || {}).reduce((s, g) => s + num(g), 0);
+const partGrams = (p) => p.total ?? recipeGrams(p);
+const recipeParts = (r) => (r?.parts?.length ? r.parts : [{ grams: r?.grams || {}, total: r?.total, hours: r?.hours, pieces: r?.pieces }]);
+const round4 = (n) => Math.round(n * 1e4) / 1e4;
+
+function readRecipeCard(card, shared) {
+  const parts = [...card.querySelectorAll('.recipe-part')].map(el => {
+    const grams = {};
+    el.querySelectorAll('[data-recipe-filament]').forEach(input => { grams[input.dataset.recipeFilament] = num(input.value); });
+    return {
+      name: el.querySelector('[data-part-name]')?.value.trim() || '',
+      ...(shared ? { total: num(el.querySelector('[data-recipe-total]')?.value) } : { grams }),
+      hours: readRecipeHours(el),
+      pieces: Math.max(1, Math.floor(num(el.querySelector('[data-recipe-pieces]')?.value) || 1)),
+    };
+  });
+  const common = { laborMinutes: num(card.querySelector('[data-recipe-labor]')?.value), extra: num(card.querySelector('[data-recipe-extra]')?.value) };
+  if (parts.length < 2) { const { name, ...only } = parts[0] || { hours: 0, pieces: 1 }; return { ...only, ...common }; }
+  const sum = (f) => round4(parts.reduce((t, p) => t + f(p) / p.pieces, 0));
+  const ids = [...new Set(parts.flatMap(p => Object.keys(p.grams || {})))];
   return {
-    total: num(card.querySelector('[data-recipe-total]')?.value),
-    hours: readRecipeHours(card),
-    laborMinutes: num(card.querySelector('[data-recipe-labor]')?.value),
-    pieces: Math.max(1, Math.floor(num(card.querySelector('[data-recipe-pieces]')?.value) || 1)),
-    extra: num(card.querySelector('[data-recipe-extra]')?.value),
+    ...(shared ? { total: sum(p => p.total) } : { grams: Object.fromEntries(ids.map(id => [id, sum(p => p.grams[id] || 0)])) }),
+    hours: sum(p => p.hours), pieces: 1, parts, ...common,
   };
 }
-const recipeGrams = (r) => Object.values(r?.grams || {}).reduce((s, g) => s + num(g), 0);
 
-/** Horas decimais a partir dos campos h / min / seg de um cartão de receita */
+/** Acrescenta ou tira uma parte e remonta os cartões com o que já foi digitado. */
+function changeRecipeParts(button, remove = false) {
+  const card = button.closest('.recipe-card'), all = card.dataset.recipeAll, size = card.dataset.recipeKey;
+  if (remove) button.closest('.recipe-part').remove();
+  else card.querySelector('.recipe-parts').insertAdjacentHTML('beforeend', '<div class="recipe-part"></div>');
+  refreshProductRecipes();
+  if (!remove) [...document.querySelectorAll('.recipe-card')].find(c => (all ? c.dataset.recipeAll === all : c.dataset.recipeKey === size))?.querySelector('.recipe-part:last-child input')?.focus();
+}
+window.changeRecipeParts = changeRecipeParts;
+
+/** Horas decimais a partir dos campos h / min / seg de uma impressão */
 function readRecipeHours(card) {
   const h = num(card.querySelector('[data-recipe-hours-h]')?.value);
   const m = num(card.querySelector('[data-recipe-hours-m]')?.value);
@@ -3074,6 +3116,12 @@ function refreshProductRecipes() {
   const recipes = recipeSeed ? (recipeSeed.recipes || {}) : conf.recipes;
   const files = recipeSeed ? (recipeSeed.files || {}) : conf.files;
   const combos = conf.mode === 'fixed' ? conf.combos.slice(0, 1) : conf.combos;
+  // o único tamanho trocou de nome (Médio virou Tamanho único): os dados digitados vão junto
+  const oldSizes = [...new Set(Object.keys(recipes).map(k => k.split('::')[1]))];
+  if (!recipeSeed && oldSizes.length === 1 && !conf.sizes.includes(oldSizes[0])) {
+    [recipes, files, conf.recipes].forEach(o => Object.keys(o).forEach(k => { const x = k.split('::'); x[1] = conf.sizes[0]; o[x.join('::')] ??= o[k]; }));
+    host.querySelectorAll('[data-recipe-all]').forEach(c => { c.dataset.recipeAll = `${c.dataset.recipeAll.split('::')[0]}::${conf.sizes[0]}`; });
+  }
   const groups = [];
   conf.models.forEach(model => conf.sizes.forEach(size => {
     const groupKey = `${model.id}::${size}`;
@@ -3081,41 +3129,47 @@ function refreshProductRecipes() {
     let sharedOld = {};
     if (shared) {
       const live = recipeSeed ? null : [...host.querySelectorAll('[data-recipe-all]')].find(c => c.dataset.recipeAll === groupKey);
-      if (live) sharedOld = readSharedRecipe(live);
+      if (live) sharedOld = readRecipeCard(live, true);
       else {
         const same = Object.entries(recipes).filter(([k]) => k.startsWith(groupKey + '::')).map(([, r]) => r);
         const best = same.find(r => recipeGrams(r) > 0 && r.hours > 0) || same.find(r => recipeGrams(r) > 0) || same[0] || {};
-        sharedOld = { ...best, total: recipeGrams(best) };
+        sharedOld = { ...best, total: best.total ?? recipeGrams(best) };
       }
     }
     const cards = (shared ? combos.slice(0, 1) : combos).map(combo => {
       const key = `${model.id}::${size}::${combo.id}`;
       const old = shared ? sharedOld : recipes[key] || {};
-      const grams = old.grams || {};
-      const spoolRows = shared ? `<label class="recipe-filament-row"><span>Filamento, em qualquer cor</span><span><input type="number" min="0" step="any" inputmode="decimal" data-recipe-total value="${old.total || ''}" placeholder="g"> g</span></label>` : combo.filamentIds.map(fid => {
-        const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
-        if (!f) return '';
-        return `<label class="recipe-filament-row"><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><span><input type="number" min="0" step="any" inputmode="decimal" data-recipe-filament="${fid}" value="${grams[fid] ?? ''}" placeholder="g"> g</span></label>`;
-      }).join('');
-      const totalSeconds = Math.round(Number(old.hours || 0) * 3600);
-      const hh = Math.floor(totalSeconds / 3600);
-      const mm = Math.floor((totalSeconds % 3600) / 60);
-      const ss = totalSeconds % 60;
-      const hasHours = Number(old.hours || 0) > 0;
+      const parts = recipeParts(old);
+      const partHTML = (part, i) => {
+        const grams = part.grams || {};
+        const spoolRows = shared ? `<label class="recipe-filament-row"><span>Filamento, em qualquer cor</span><span><input type="number" min="0" step="any" inputmode="decimal" data-recipe-total value="${partGrams(part) || ''}" placeholder="g"> g</span></label>` : combo.filamentIds.map(fid => {
+          const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
+          if (!f) return '';
+          return `<label class="recipe-filament-row"><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><span><input type="number" min="0" step="any" inputmode="decimal" data-recipe-filament="${fid}" value="${grams[fid] || ''}" placeholder="g"> g</span></label>`;
+        }).join('');
+        const totalSeconds = Math.round(Number(part.hours || 0) * 3600), has = totalSeconds > 0;
+        return `<div class="recipe-part">
+          ${parts.length > 1 ? `<div class="recipe-part-head"><input type="text" data-part-name maxlength="60" value="${escapeHtml(part.name || '')}" placeholder="Parte ${i + 1}, ex.: base" aria-label="Nome da parte ${i + 1}"><button type="button" class="rm" aria-label="Tirar a parte ${i + 1}" onclick="changeRecipeParts(this, true)">×</button></div>` : ''}
+          ${spoolRows || '<small class="hint">Selecione ao menos um rolo nesta opção.</small>'}
+          <div class="recipe-timing">
+            <div class="recipe-time-field"><span>${parts.length > 1 ? 'Tempo desta parte' : 'Tempo de impressão'}</span>
+              <div class="time-inputs small">
+                <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-h value="${has ? Math.floor(totalSeconds / 3600) : ''}" placeholder="0"><span>h</span></label>
+                <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-m value="${has ? Math.floor((totalSeconds % 3600) / 60) : ''}" placeholder="0"><span>min</span></label>
+                <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-s value="${has ? totalSeconds % 60 : ''}" placeholder="0"><span>seg</span></label>
+              </div>
+            </div>
+            <label class="recipe-labor-field">${parts.length > 1 ? 'Dá para quantas peças prontas?' : 'Peças nesta impressão'}<input type="number" min="1" step="1" inputmode="numeric" data-recipe-pieces value="${part.pieces || 1}"></label>
+          </div>
+        </div>`;
+      };
       const comboTitle = shared ? 'Vale para todas as cores' : combo.label || (conf.mode === 'color' ? 'Cor' : 'Combinação');
       return `<div class="recipe-card" data-recipe-key="${escapeHtml(key)}" ${shared ? `data-recipe-all="${escapeHtml(groupKey)}"` : ''}>
         <h4>${escapeHtml(comboTitle)}</h4>
-        ${spoolRows || '<small class="hint">Selecione ao menos um rolo nesta opção.</small>'}
+        <div class="recipe-parts">${parts.map(partHTML).join('')}</div>
+        <button type="button" class="link-btn" onclick="changeRecipeParts(this)">+ Parte impressa em separado</button>
         <div class="recipe-timing">
-          <div class="recipe-time-field"><span>Tempo de impressão</span>
-            <div class="time-inputs small">
-              <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-h value="${hasHours ? hh : ''}" placeholder="0"><span>h</span></label>
-              <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-m value="${hasHours ? mm : ''}" placeholder="0"><span>min</span></label>
-              <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-s value="${hasHours ? ss : ''}" placeholder="0"><span>seg</span></label>
-            </div>
-          </div>
           <label class="recipe-labor-field">Acabamento por peça (min)<input type="number" min="0" step="any" inputmode="decimal" data-recipe-labor value="${old.laborMinutes ?? 0}" placeholder="0"></label>
-          <label class="recipe-labor-field">Peças nesta impressão<input type="number" min="1" step="1" inputmode="numeric" data-recipe-pieces value="${old.pieces || 1}"></label>
           <label class="recipe-labor-field">Outros materiais por peça (R$)<input type="number" min="0" step="any" inputmode="decimal" data-recipe-extra value="${old.extra || 0}"></label>
         </div>
         <div class="recipe-price" data-recipe-price aria-live="polite"></div>
@@ -3150,11 +3204,17 @@ function renderPackSizes(conf) {
 function updateRecipePrices() {
   if (!$('#productRecipeEditor')) return;
   const conf = readProductConfiguration(), name = $('#f_name')?.value || '';
+  const typed = (size) => num([...document.querySelectorAll('.size-option-row')].find(row => size !== 'Único' && row.querySelector('[data-size]')?.dataset.size === size)?.querySelector('[data-size-price]')?.value || (size === 'Único' ? $('#f_price').value : 0));
   document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
     const key = card.dataset.recipeKey, all = card.dataset.recipeAll, size = key.split('::')[1];
     const each = (all ? conf.combos : [{ id: key.split('::')[2] }]).map(c => ({ label: c.label, b: recipeBreakdown(conf.recipes[all ? `${all}::${c.id}` : key], size, conf, name, editingId) }));
     if (!each.length) return;
     const b = each.find(x => x.b.falta)?.b || each[0].b;
+    if (conf.precoManual) { // o digitado vale; a conta fica como referência
+      const v = typed(size), max = Math.max(...each.map(x => x.b.cost || 0));
+      card.querySelector('[data-recipe-price]').innerHTML = `<b>Preço no site: ${v > 0 ? money(v + ringValue(conf, name, editingId)) + ', o que você digitou' : 'digite o preço manual'}</b>` + (b.falta ? `<small>Para ver também o custo: ${escapeHtml(b.falta.charAt(0).toLowerCase() + b.falta.slice(1))}</small>` : `<small>Custo calculado ${money(max)}. No automático seria ${money(Math.max(...each.map(x => x.b.price)))}.</small>`);
+      return;
+    }
     if (!b.falta && new Set(each.map(x => x.b.price)).size > 1) { // rolos com custos diferentes
       card.querySelector('[data-recipe-price]').innerHTML = `<b>Preço no site: a partir de ${money(Math.min(...each.map(x => x.b.price)))}</b><small>${each.map(x => `${escapeHtml(x.label)}: ${money(x.b.price)}`).join('<br>')}<br>Muda porque o quilo de cada rolo custou um valor diferente.</small>`;
       return;
@@ -3173,13 +3233,15 @@ function syncRingField() {
   updateRecipePrices();
 }
 window.syncRingField = syncRingField;
-$('#productForm')?.addEventListener('input', e => { if (e.target.closest('#productRecipeEditor') || e.target.id === 'f_name') updateRecipePrices(); });
+$('#productForm')?.addEventListener('input', e => { if (e.target.closest('#productRecipeEditor') || e.target.closest('#sizeOptionEditor') || ['f_name', 'f_price'].includes(e.target.id)) updateRecipePrices(); });
 
 function loadProductConfiguration(conf = {}) {
-  $('#f_useConfig').checked = !!conf.enabled;
+  const auto = !!conf.enabled && !conf.precoManual, withRecipe = !auto && (!!conf.enabled || Object.values(conf.recipes || {}).some(x => recipeGrams(x) > 0));
+  $('#f_useConfig').checked = auto;
+  $('#f_manualRecipe').checked = withRecipe;
   const mode = ['choices', 'color'].includes(conf.mode) ? conf.mode : 'fixed';
   $('#f_comboMode').value = mode;
-  $('#f_manualPrice').checked = !conf.enabled;
+  $('#f_manualPrice').checked = !auto;
   legacyGift = conf.giftEnabled ? { giftEnabled: true, giftExtra: Number(conf.giftExtra || 0) } : {};
   $('#f_file').value = conf.arquivo || '';
   $('#f_ringMode').value = ['valor', 'sem'].includes(conf.argola?.modo) ? conf.argola.modo : 'padrao';
@@ -3193,16 +3255,14 @@ function loadProductConfiguration(conf = {}) {
   (conf.combos?.length ? conf.combos : (conf.enabled ? [{ label: '', filamentIds: [] }] : [])).forEach(c => addProductCombo(c));
   refreshProductRecipes();
   recipeSeed = null;
-  $('#productConfigFields').style.display = conf.enabled ? 'block' : 'none';
-  syncSizePrices();
-  if ($('#manualPriceField')) $('#manualPriceField').style.display = conf.enabled ? 'none' : '';
-  if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = conf.enabled ? 'none' : '';
+  showPriceFields();
   handleComboModeChange();
 }
 
 function newProduct() {
   editingId = null;
   $('#productStockVariants').innerHTML = '';
+  $('#productFormMsg').textContent = '';
   $('#formTitle').textContent = 'Novo produto';
   $('#productForm').reset();
   if ($('#photoUploadStatus')) { $('#photoUploadStatus').textContent = ''; $('#photoUploadStatus').className = 'photo-upload-status'; }
@@ -3229,6 +3289,7 @@ function editProduct(id) {
   if (!p) return;
   editingId = id;
   $('#productStockVariants').innerHTML = '';
+  $('#productFormMsg').textContent = '';
   $('#formTitle').textContent = 'Editar produto';
   $('#f_id').value = p.id;
   $('#f_name').value = p.name || '';
@@ -3326,10 +3387,16 @@ window.deleteProduct = deleteProduct;
 $('#productForm')?.addEventListener('invalid', e => {
   if ($('#productForm').querySelector(':invalid') !== e.target) return; // só o primeiro
   const nome = (e.target.closest('label')?.textContent || 'campo').trim().replace(/\s+/g, ' ');
-  showStatus(`O produto não foi salvo. Confira “${nome}”: ${e.target.validationMessage}`, 'warn');
+  productFail(`Confira “${nome}”: ${e.target.validationMessage}`);
 }, true);
+/** Erro ao salvar: fica escrito ao lado do botão, e o aviso aparece na tela. */
+function productFail(msg) {
+  $('#productFormMsg').textContent = `O produto não foi salvo. ${msg}`;
+  showStatus(`O produto não foi salvo. ${msg}`, 'warn');
+}
 $('#productForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
+  $('#productFormMsg').textContent = '';
   const specs = {};
   document.querySelectorAll('#specsEditor .item-row').forEach(row => {
     const inputs = row.querySelectorAll('input');
@@ -3339,23 +3406,26 @@ $('#productForm')?.addEventListener('submit', async (e) => {
   });
   const sizeOptions = getProductSizeOptions();
   const productConfiguration = readProductConfiguration();
-  if (!productConfiguration.enabled && sizeOptions.some(o => o.price <= 0)) { alert('Informe um preço maior que zero para cada tamanho marcado.'); return; }
+  if ($('#f_manySizes').checked && !sizeOptions.length) { productFail('Marque ao menos um tamanho, ou escolha “Tamanho único”.'); return; }
+  if (productConfiguration.precoManual && sizeOptions.some(o => o.price <= 0)) { productFail('Informe um preço maior que zero para cada tamanho marcado.'); return; }
+  if (productConfiguration.precoManual && productConfiguration.enabled && !sizeOptions.length && !(num($('#f_price').value) > 0)) { productFail('Digite o preço manual.'); return; }
   if (productConfiguration.enabled) {
     const colorMode = productConfiguration.mode === 'color';
     const combosToCheck = productConfiguration.mode === 'fixed' ? productConfiguration.combos.slice(0, 1) : productConfiguration.combos;
-    if (!productConfiguration.models.length) { alert('Adicione ao menos um modelo com nome.'); return; }
-    if (!combosToCheck.length) { alert(colorMode ? 'Adicione ao menos uma cor com o rolo usado.' : 'Adicione a combinação de filamento usada neste produto.'); return; }
+    if (!productConfiguration.models.length) { productFail('Adicione ao menos um modelo com nome.'); return; }
+    if (!combosToCheck.length) { productFail(colorMode ? 'Adicione ao menos uma cor com o rolo usado.' : 'Adicione a combinação de filamento usada neste produto.'); return; }
     for (const combo of combosToCheck) {
       if (!combo.filamentIds.length) {
-        alert(colorMode ? 'Escolha o rolo de cada cor.' : `Selecione ao menos um rolo para “${combo.label || 'a combinação'}”.`);
+        productFail(colorMode ? 'Escolha o rolo de cada cor.' : `Selecione ao menos um rolo para “${combo.label || 'a combinação'}”.`);
         return;
       }
-      if (!colorMode && productConfiguration.mode === 'choices' && !combo.label) { alert('Dê um nome a cada combinação de filamentos.'); return; }
+      if (!colorMode && productConfiguration.mode === 'choices' && !combo.label) { productFail('Dê um nome a cada combinação de filamentos.'); return; }
       for (const model of productConfiguration.models) for (const size of productConfiguration.sizes) {
         const key = `${model.id}::${size}::${combo.id}`;
         const recipe = productConfiguration.recipes[key];
-        if (!recipe || recipe.hours <= 0 || combo.filamentIds.some(fid => !(recipe.grams[fid] > 0))) {
-          alert(colorMode ? `Preencha os gramas e o tempo de impressão de ${model.name} · ${size}.` : `Preencha gramas de cada rolo e tempo de impressão para ${model.name} · ${size} · ${combo.label || 'combinação fixa'}.`); return;
+        const manual = productConfiguration.precoManual, needsTime = !manual && (recipe?.hours <= 0 || recipe?.parts?.some(p => p.hours <= 0));
+        if (!recipe || needsTime || combo.filamentIds.some(fid => !(recipe.grams[fid] > 0))) {
+          productFail(`Preencha os gramas de cada filamento${manual ? '' : ' e o tempo de cada impressão'} em ${model.name} · ${size}${colorMode || !combo.label ? '' : ` · ${combo.label}`}.`); return;
         }
       }
     }
@@ -3386,6 +3456,8 @@ $('#productForm')?.addEventListener('submit', async (e) => {
     data.stockQty = readyRows.reduce((s, v) => s + v.qty, 0);
   } else if (!Server.online) data.stockVariants = previousProduct?.stockVariants || [];
 
+  const button = $('#productSaveButton');
+  button.disabled = true; button.textContent = 'Salvando…';
   try {
     if (Server.online) {
       const r = await Server.call('product_save', { product: data });
@@ -3401,10 +3473,10 @@ $('#productForm')?.addEventListener('submit', async (e) => {
     }
     renderTable();
     cancelForm();
-    showStatus('Produto salvo.', 'ok');
+    showStatus(`“${data.name}” foi salvo${data.active ? ' e já aparece no site' : ', mas está inativo e não aparece no site'}.`, 'ok');
   } catch (err) {
-    alert('Não foi possível salvar: ' + err.message);
-  }
+    productFail('Não foi possível salvar: ' + err.message);
+  } finally { button.disabled = false; button.textContent = 'Salvar produto'; }
 });
 
 /* --------------------------- CONFIG / BACKUP ------------------------------ */
@@ -3672,7 +3744,7 @@ function showStatus(msg, type) {
   el.className = 'status ' + (type || 'ok');
   el.textContent = msg;
   clearTimeout(el._t);
-  el._t = setTimeout(() => { el.textContent = ''; el.className = ''; }, 5200);
+  el._t = setTimeout(() => { el.textContent = ''; el.className = ''; }, type === 'warn' ? 9000 : 5200);
 }
 
 function fillSelects() {

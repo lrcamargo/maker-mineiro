@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/styles.css?v=20261231-4">
-  <link rel="stylesheet" href="admin.css?v=20261231-4">
+  <link rel="stylesheet" href="../css/styles.css?v=20261231-5">
+  <link rel="stylesheet" href="admin.css?v=20261231-5">
 </head>
 <body class="admin-body">
 
@@ -81,7 +81,7 @@
         </div>
       </header>
 
-      <div id="statusMsg"></div>
+      <div id="statusMsg" role="status" aria-live="polite"></div>
 
       <!-- ---------------------------- PAINEL ---------------------------- -->
       <section class="view on" id="view-painel">
@@ -278,41 +278,14 @@
                   <span>Nome da peça (opcional)</span>
                   <input type="text" id="c_name_piece" placeholder="Ex.: suporte de celular personalizado">
                 </label>
-                <label class="fld full">
-                  <span>Puxar do estoque</span>
-                  <select id="calcFilamentPick" onchange="applyFilamentFromStock()">
-                    <option value="">Usar o preço digitado abaixo</option>
-                  </select>
-                  <span class="help" id="calcStockInfo">Escolha um rolo para puxar o preço por quilo.</span>
-                </label>
-                <label class="fld">
-                  <span>Material</span>
-                  <select id="calcMat">
-                    <option value="pla">PLA</option>
-                    <option value="petg">PETG</option>
-                    <option value="outro">Outro</option>
-                  </select>
-                </label>
-                <label class="fld">
-                  <span>Preço do filamento (R$/kg)</span>
-                  <input type="number" id="calcFilament" step="0.01" min="0">
-                </label>
-                <label class="fld">
-                  <span>Peso da peça (g)</span>
-                  <input type="number" id="calcWeight" step="0.1" min="0" value="80">
-                  <span class="help">O fatiador mostra esse número.</span>
-                </label>
                 <div class="fld full">
-                  <span>Tempo de impressão</span>
-                  <div class="time-inputs">
-                    <label><input type="number" id="calcTimeH" min="0" step="1" value="3" inputmode="numeric"><span>horas</span></label>
-                    <label><input type="number" id="calcTimeM" min="0" max="59" step="1" value="0" inputmode="numeric"><span>min</span></label>
-                    <label><input type="number" id="calcTimeS" min="0" max="59" step="1" value="0" inputmode="numeric"><span>seg</span></label>
-                  </div>
-                  <span class="help">Copie do fatiador como aparece: 2h 35min 20s.</span>
+                  <span>Impressões</span>
+                  <span class="help">Multicor, impressa de uma vez: uma impressão com vários filamentos. Partes impressas em separado: uma impressão para cada, com o próprio tempo.</span>
+                  <div id="calcParts" class="calc-parts"></div>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="addCalcPart()">+ Parte impressa em separado</button>
                 </div>
                 <label class="fld">
-                  <span>Quantidade de peças</span>
+                  <span>Quantas peças o cliente quer</span>
                   <input type="number" id="calcQty" step="1" min="1" value="1">
                 </label>
                 <label class="fld">
@@ -342,7 +315,8 @@
                 </label>
                 <label class="fld">
                   <span>Seu tempo de acabamento (min)</span>
-                  <input type="number" id="calcLaborMin" step="1" min="0" value="10">
+                  <input type="number" id="calcLaborMin" step="1" min="0" value="0">
+                  <span class="help">Por peça. Entra no custo e é multiplicado junto.</span>
                 </label>
                 <label class="fld">
                   <span>Quanto vale sua hora (R$/h)</span>
@@ -376,6 +350,7 @@
                   <span>Arredondar preço para</span>
                   <select id="calcRound">
                     <option value="0">Sem arredondar</option>
+                    <option value="0.5" selected>R$ 0,50 (igual aos produtos)</option>
                     <option value="1">R$ 1</option>
                     <option value="5">R$ 5</option>
                     <option value="10">R$ 10</option>
@@ -552,25 +527,31 @@
             </div>
             <div class="stock-fieldset">
               <strong>Tamanho da peça</strong>
+              <div class="price-mode">
+                <label class="check"><input type="radio" name="f_sizeMode" id="f_oneSize" onchange="toggleSizeMode()" checked> Tamanho único</label>
+                <label class="check"><input type="radio" name="f_sizeMode" id="f_manySizes" onchange="toggleSizeMode()"> Mais de um tamanho</label>
+              </div>
               <label class="fld" id="singleMeasureField"><span>Medida da peça (aparece no site)</span><input type="text" id="f_measure" maxlength="60" placeholder="Ex.: 12 × 8 × 3 cm"></label>
-              <small class="hint">Vende em mais de um tamanho? Marque abaixo os que existem, ou crie os seus, como “15 cm”. O cliente escolhe um deles. No preço automático, cada tamanho pede os próprios dados de impressão. No manual, escreva o preço de cada um.</small>
+              <div id="manySizesFields" style="display:none;">
+              <small class="hint">Marque os que existem, ou crie os seus, como “15 cm”. O cliente escolhe um deles. No preço automático, cada tamanho pede os próprios dados de impressão. No manual, escreva o preço de cada um.</small>
               <div class="size-option-editor" id="sizeOptionEditor">
                 <div class="size-option-row"><label class="check"><input type="checkbox" data-size="Pequeno" onchange="refreshProductRecipes()"> Pequeno</label><input type="text" data-size-measure maxlength="60" placeholder="Medida, ex.: 8 × 5 cm" aria-label="Medida do tamanho Pequeno"><input type="number" data-size-price min="0" step="0.01" placeholder="Preço (R$)" aria-label="Preço do tamanho Pequeno"></div>
                 <div class="size-option-row"><label class="check"><input type="checkbox" data-size="Médio" onchange="refreshProductRecipes()"> Médio</label><input type="text" data-size-measure maxlength="60" placeholder="Medida, ex.: 12 × 8 cm" aria-label="Medida do tamanho Médio"><input type="number" data-size-price min="0" step="0.01" placeholder="Preço (R$)" aria-label="Preço do tamanho Médio"></div>
                 <div class="size-option-row"><label class="check"><input type="checkbox" data-size="Grande" onchange="refreshProductRecipes()"> Grande</label><input type="text" data-size-measure maxlength="60" placeholder="Medida, ex.: 18 × 12 cm" aria-label="Medida do tamanho Grande"><input type="number" data-size-price min="0" step="0.01" placeholder="Preço (R$)" aria-label="Preço do tamanho Grande"></div>
               </div>
               <button type="button" class="btn btn-ghost btn-sm" onclick="addCustomSize('', true)">+ Outro tamanho</button>
-            </div>
+              </div>
             </div>
 
             <div class="stock-fieldset product-config-panel">
               <strong>Preço</strong>
               <div class="price-mode">
                 <label class="check"><input type="radio" name="f_priceMode" id="f_useConfig" onchange="toggleProductConfig()"> Automático, pelos dados da impressão</label>
-                <label class="check"><input type="radio" name="f_priceMode" id="f_manualPrice" onchange="toggleProductConfig()"> Manual</label>
+                <label class="check"><input type="radio" name="f_priceMode" id="f_manualPrice" onchange="keepRecipeOnManual()"> Manual</label>
               </div>
+              <label class="check" id="manualRecipeField" style="display:none;"><input type="checkbox" id="f_manualRecipe" onchange="toggleProductConfig()"> Cadastrar o material gasto, para dar baixa no estoque de filamento (não muda o preço)</label>
               <div id="productConfigFields" style="display:none;">
-                <p class="hint">Marque os filamentos usados e copie do fatiador os gramas de cada um e o tempo. O preço sai do custo atual dos rolos e dos custos padrão de <b>Ajustes</b>, arredondado para cima de R$ 0,50 em R$ 0,50.</p>
+                <p class="hint" id="autoPriceHint">Marque os filamentos usados e copie do fatiador os gramas de cada um e o tempo. O preço sai do custo atual dos rolos e dos custos padrão de <b>Ajustes</b>, arredondado para cima de R$ 0,50 em R$ 0,50.</p>
                 <div class="config-section">
                   <div class="config-section-head"><b>Modelos da peça</b> <small class="hint">Um basta, se a peça só tem uma versão.</small><button type="button" class="btn btn-ghost btn-sm" onclick="addProductModel()">+ Modelo</button></div>
                   <div id="productModelEditor"></div>
@@ -585,7 +566,7 @@
                 </div>
                 <div class="config-section">
                   <b>Dados da impressão</b>
-                  <small class="hint">Inclua nos gramas a purga e a torre que o fatiador mostra para cada cor. Se a mesa sai com várias peças, informe quantas.</small>
+                  <small class="hint">Peça multicor, impressa de uma vez: uma impressão só, com um tempo e os gramas <b>de cada cor</b> (não o peso total em todas), já com a purga e a torre. Peça montada com partes impressas em separado: use “+ Parte impressa em separado” e copie os dados de cada impressão.</small>
                   <div id="productRecipeEditor"></div>
                 </div>
               </div>
@@ -638,9 +619,10 @@
               <label class="check"><input type="checkbox" id="f_active" checked> Ativo (aparece no site)</label>
             </div>
 
+            <p id="productFormMsg" class="form-msg" role="alert"></p>
             <div class="modal-actions">
               <button type="button" class="btn btn-ghost" onclick="cancelForm()">Cancelar</button>
-              <button type="submit" class="btn btn-primary">Salvar produto</button>
+              <button type="submit" class="btn btn-primary" id="productSaveButton">Salvar produto</button>
             </div>
           </form>
         </div>
@@ -1031,8 +1013,8 @@
     </div>
   </div>
 
-  <script src="../js/products.js?v=20261231-4"></script>
-  <script src="produtos-exemplo.js?v=20261231-4"></script>
-  <script src="admin.js?v=20261231-4"></script>
+  <script src="../js/products.js?v=20261231-5"></script>
+  <script src="produtos-exemplo.js?v=20261231-5"></script>
+  <script src="admin.js?v=20261231-5"></script>
 </body>
 </html>

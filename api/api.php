@@ -467,7 +467,7 @@ switch ($action) {
         $p = mm_product_row(body()['product'] ?? []);
 
         // já existe? (para não zerar o estoque a cada edição)
-        $stExiste = db()->prepare('SELECT stock_qty, track_stock FROM products WHERE id = :id');
+        $stExiste = db()->prepare('SELECT stock_qty, track_stock, stock_variants, size_options FROM products WHERE id = :id');
         $stExiste->execute([':id' => $p['id']]);
         $anterior = $stExiste->fetch();
 
@@ -501,6 +501,17 @@ switch ($action) {
             ':size_options' => json_encode($p['sizeOptions'], JSON_UNESCAPED_UNICODE),
             ':product_configuration' => json_encode($p['productConfiguration'], JSON_UNESCAPED_UNICODE),
         ]);
+
+        // um tamanho só que mudou de nome (Médio virou Tamanho único): as peças prontas vão junto
+        $um = fn(array $l) => count($l) > 1 ? null : (string)($l[0]['size'] ?? 'Único');
+        $de = $anterior ? $um(json_decode((string)$anterior['size_options'], true) ?: []) : null;
+        $para = $um($p['sizeOptions']);
+        if ($de !== null && $para !== null && $de !== $para && $anterior['stock_variants']) {
+            $l = json_decode((string)$anterior['stock_variants'], true) ?: [];
+            foreach ($l as &$v) $v['key'] = str_replace("::{$de}::", "::{$para}::", (string)$v['key']);
+            unset($v);
+            db()->prepare('UPDATE products SET stock_variants = :v WHERE id = :id')->execute([':v' => json_encode($l, JSON_UNESCAPED_UNICODE), ':id' => $p['id']]);
+        }
 
         // quantidade inicial (produto novo ou estoque recém-ligado).
         // Fica fora do ON DUPLICATE para uma edição comum nunca mexer no saldo.

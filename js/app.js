@@ -42,7 +42,7 @@ const SWATCH_HEX = {
   turquesa: '#2AA6A0', ciano: '#22A8C4', roxo: '#5B3E7A', lilas: '#B49BD1',
   violeta: '#6C4FA1', rosa: '#C86A8A', 'rosa claro': '#E7B3C4', 'rosa choque': '#E4368F',
   marrom: '#6B4A2F', bege: '#D8C6A5', creme: '#EFE6D2', transparente: '#DCE3E1',
-  natural: '#E8DFC9', madeira: '#C09A6B', terracota: '#B45B3E',
+  ouro: '#C99A2E', natural: '#E8DFC9', madeira: '#C09A6B', terracota: '#B45B3E',
 };
 const SWATCH_ENTRIES = Object.entries(SWATCH_HEX).sort((a, b) => b[0].length - a[0].length);
 // só deixa passar valores de cor seguros para ir dentro de um style
@@ -268,236 +268,123 @@ function initFilters() {
 }
 
 // ---------- Product modal ----------
+/** As escolhas do produto num formato só, venha ele do cadastro com receita ou do cadastro simples. */
+function productChoices(p) {
+  const conf = p.productConfiguration || {};
+  if (conf.enabled) {
+    const models = conf.models?.length ? conf.models : [{ id: 'main', name: 'Modelo principal', image: '' }];
+    const sizes = conf.sizes?.length ? conf.sizes : ['Único'];
+    const colors = (conf.combos || []).map(c => ({ id: c.id, label: c.label, filaments: c.filaments || [] }));
+    const fixed = !['choices', 'color'].includes(conf.mode);
+    const key = (m, t, c) => `${models[m].id}::${sizes[t]}::${colors[c]?.id || ''}`;
+    return {
+      models, sizes, colors, fixed, colorWord: conf.mode === 'color' ? 'Cor' : 'Cores',
+      price: (m, t, c) => { const v = conf.prices?.[key(m, t, c)]; return v == null || !Number.isFinite(Number(v)) ? null : Number(v); },
+      keys: (m, t, c) => [key(m, t, c)],
+      options: (m, t, c) => ({ modelo: models[m].id, tamanho: sizes[t], combo: colors[c]?.id || '' }),
+    };
+  }
+  const list = p.sizeOptions || [], opts = (p.filamentOptions || []).map(resolveFilamentOption).filter(Boolean);
+  const sizes = list.length ? list.map(o => o.size) : ['Único'];
+  const colors = opts.map(o => ({ label: `${o.color} · ${o.material}`, filaments: [o], ids: o.ids }));
+  return {
+    models: [{ id: '', name: 'Modelo principal', image: '' }], sizes, colors, fixed: false, colorWord: 'Cor', label: p.priceLabel && !list.length ? p.priceLabel : '',
+    price: (m, t) => { const v = Number(list.length ? list[t].price : p.price); return v > 0 ? v : null; },
+    keys: (m, t, c) => opts.length ? opts[c].ids.map(id => `::${sizes[t]}::f${id}`) : [`::${sizes[t]}::`],
+    options: (m, t, c) => ({ tamanho: list.length ? sizes[t] : '', cor: opts[c]?.color || '', material: opts[c]?.material || '' }),
+  };
+}
+
 function openProduct(id) {
   const p = PRODUCTS.find(x => x.id === id);
   if (!p) return;
   if (p.link) { location.href = p.link; return; }
-  const modal = $('#productModal');
-  $('#modalCart').style.display = canBuy(p) ? '' : 'none';
-  $('#modalImg').innerHTML = p.image ? `<img src="${safeText(p.image)}" alt="${safeText(p.name)}">` : `<div class="placeholder">sem foto</div>`;
+  const o = productChoices(p), medidas = p.productConfiguration?.medidas || {};
+  let model = 0, size = 0, color = 0, pack = '', qty = 1;
+  // abre na primeira opção que tem preço
+  if (o.price(0, 0, 0) === null) o.sizes.some((_, t) => (o.colors.length ? o.colors : [0]).some((_, c) => o.price(0, t, c) !== null && ([size, color] = [t, c])));
+
   $('#modalTitle').textContent = p.name;
-  $('#modalCat').textContent = categoryLabel(p.category) + ' · ' + (p.type === 'custom' ? 'Personalizado' : p.type === 'stock' ? 'Em estoque' : 'Sob encomenda');
-  $('#modalDesc').textContent = p.description;
-  $('#modalPrice').textContent = (p.priceLabel ? p.priceLabel + ' ' : '') + fmt(p.price);
-  const specs = $('#modalSpecs');
-  specs.innerHTML = Object.entries(p.specs || {}).map(([k, v]) =>
-    `<div class="modal-spec"><div class="k">${safeText(k)}</div><div class="v">${safeText(v)}</div></div>`
-  ).join('');
+  $('#modalCat').textContent = categoryLabel(p.category);
+  $('#modalDesc').textContent = p.description || '';
+  const specs = Object.entries(p.specs || {});
+  if (medidas['Único']) specs.unshift(['Tamanho', medidas['Único']]);
+  $('#modalSpecs').innerHTML = specs.map(([k, v]) => `<div><dt>${safeText(k)}</dt><dd>${safeText(v)}</dd></div>`).join('');
+  $('#modalAbout').hidden = !p.description && !specs.length;
+  const buyable = canBuy(p);
+  $('#modalQtyBox').hidden = $('#modalCart').hidden = !buyable;
+  $('#modalWhats').textContent = buyable ? 'Tirar dúvida' : 'Pedir orçamento';
 
-  const conf = p.productConfiguration || {}, medidas = conf.medidas || {};
-  if (medidas['Único']) specs.insertAdjacentHTML('afterbegin', `<div class="modal-spec"><div class="k">Tamanho</div><div class="v">${safeText(medidas['Único'])}</div></div>`);
-  const sizeNote = (t) => medidas[t] ? `<small>${safeText(medidas[t])}</small>` : '';
+  const dots = (c) => `background:${c.filaments.length > 1 ? `conic-gradient(${c.filaments.map((f, i, l) => `${stripe(f)} ${i * 360 / l.length}deg ${(i + 1) * 360 / l.length}deg`).join(',')})` : filamentSwatch(c.filaments[0]?.color, c.filaments[0]?.colorHex)}`;
+  // dentro do gradiente só cabe cor lisa; filamento de duas cores entra pelo primeiro tom
+  const stripe = (f) => (filamentSwatch(f.color, f.colorHex).match(/#[0-9a-f]{3,8}|rgba?\([^)]*\)/i) || ['#C9BFA9'])[0];
+  const colorNames = (c) => c.filaments.map(f => f.color).join(' + ');
   // peças prontas: null quando não dá para afirmar nada sobre a opção
-  const ready = (keys) => {
+  const ready = () => {
     if (!p.trackStock) return null;
-    const have = p.stockVariants || {};
-    if (!Object.keys(have).length) return Number(p.stockQty) > 0 && keys.many ? null : Number(p.stockQty);
-    return keys.reduce((s, k) => s + Number(have[k] || 0), 0);
+    const have = p.stockVariants || {}, versions = o.models.length * o.sizes.length * (o.fixed ? 1 : Math.max(1, o.colors.length));
+    if (!Object.keys(have).length) return Number(p.stockQty) > 0 && versions > 1 ? null : Number(p.stockQty);
+    return o.keys(model, size, color).reduce((s, k) => s + Number(have[k] || 0), 0);
   };
-  const paintReady = (n) => {
+  const packs = () => (p.embalagens || {})[o.sizes[size]] || [];
+  const packOf = () => packs().find(e => e.id === pack) || null;
+
+  /** Um grupo de escolhas; o foco volta ao mesmo botão depois de redesenhar. */
+  const group = (sel, title, current, buttons, pick) => {
+    const box = $(sel), host = box.querySelector('div'), had = host.contains(document.activeElement) ? document.activeElement.dataset.i : null;
+    box.hidden = !buttons.length;
+    box.querySelector('legend').firstChild.textContent = title;
+    box.querySelector('legend span').textContent = current ? `: ${current}` : '';
+    host.innerHTML = buttons.join('');
+    host.querySelectorAll('button').forEach(b => { b.onclick = () => { pick(b.dataset.i); draw(); }; });
+    if (had !== null) host.querySelector(`[data-i="${CSS.escape(had)}"]`)?.focus();
+  };
+  const chip = (i, on, text, note = '', off = false) => `<button type="button" class="pm-chip" data-i="${safeText(i)}" aria-pressed="${on}" ${off ? 'disabled' : ''}><b>${safeText(text)}</b>${note ? `<small>${safeText(note)}</small>` : ''}</button>`;
+
+  const chosen = () => {
+    const base = o.price(model, size, color), extra = packOf(), m = o.models[model], c = o.fixed ? null : o.colors[color], parts = [];
+    if (o.models.length > 1 || m.name !== 'Modelo principal') parts.push(`Modelo: ${m.name}`);
+    if (o.sizes[size] !== 'Único') parts.push(`Tamanho: ${o.sizes[size]}`);
+    if (c) parts.push(`${o.colorWord}: ${c.label || colorNames(c)}`);
+    return { pack: extra, image: m.image, price: base === null ? null : base + (extra ? extra.valor : 0), variant: parts.join(' · '), opcoes: o.options(model, size, color) };
+  };
+
+  let photo;
+  function draw() {
+    const src = o.models[model].image || p.image;
+    if (src !== photo) { photo = src; $('#modalImg').innerHTML = src ? `<img src="${safeText(src)}" alt="${safeText(p.name)}">` : '<div class="placeholder">sem foto</div>'; }
+    if (!packOf()) pack = '';
+    const prices = o.sizes.map((_, t) => o.price(model, t, color)), varies = new Set(prices).size > 1;
+    group('#modalModelPick', 'Modelo', o.models[model].name, o.models.length > 1 ? o.models.map((m, i) => chip(i, i === model, m.name)) : [], i => { model = +i; });
+    group('#modalSizePick', 'Tamanho', '', o.sizes.length > 1 || o.sizes[0] !== 'Único' ? o.sizes.map((t, i) => chip(i, i === size, t, [medidas[t], varies && prices[i] !== null && fmt(prices[i])].filter(Boolean).join(' · '), prices[i] === null && i !== size)) : [], i => { size = +i; });
+    const c = o.colors[color], colorPrices = o.colors.map((_, i) => o.price(model, size, i)), colorVaries = new Set(colorPrices).size > 1;
+    group('#modalColorPick', o.colorWord, c && (c.label || colorNames(c)) + (c.filaments.length > 1 && c.label ? ` (${colorNames(c)})` : ''), o.fixed ? [] : o.colors.map((x, i) =>
+      `<button type="button" class="pm-cor" data-i="${i}" aria-pressed="${i === color}" aria-label="${safeText(x.label || colorNames(x))}${colorVaries && colorPrices[i] !== null ? ', ' + safeText(fmt(colorPrices[i])) : ''}" title="${safeText(x.label || colorNames(x))}"><i style="${dots(x)}"></i>${colorVaries ? `<small>${colorPrices[i] === null ? '—' : fmt(colorPrices[i])}</small>` : ''}</button>`), i => { color = +i; });
+    $('#modalFixedColors').innerHTML = o.fixed && c ? `<span>Cores da peça:</span> ${c.filaments.map(f => `<span><i style="background:${filamentSwatch(f.color, f.colorHex)}"></i>${safeText(f.color)}</span>`).join('')}` : '';
+    group('#modalPackPick', 'Embalagem', '', packs().length ? [chip('', !pack, 'Comum', 'incluída'), ...packs().map(e => chip(e.id, e.id === pack, e.nome, '+ ' + fmt(e.valor)))] : [], i => { pack = i; });
+    const n = buyable ? ready() : null, pick = chosen();
     $('#modalStockHint').textContent = n === null ? '' : n > 0 ? 'Pronta entrega nesta opção.' : 'Nesta opção, imprimimos sob encomenda.';
-  };
-  const many = (keys, on) => Object.assign(keys, { many: on });
-  const giftPick = $('#modalPackagingPick');
-  // embalagens de presente do tamanho escolhido; a comum já está no preço
-  let packId = '';
-  const packsFor = (size) => (p.embalagens || {})[size || 'Único'] || [];
-  const packOf = (size) => packsFor(size).find(e => e.id === packId) || null;
-  const paintPacks = (size, onChange) => {
-    const list = packsFor(size);
-    if (!packOf(size)) packId = '';
-    giftPick.style.display = list.length ? 'block' : 'none';
-    $('#modalPackagingOptions').innerHTML = [{ id: '', nome: 'Comum · incluída' }, ...list].map(e =>
-      `<button type="button" class="variant-chip ${e.id === packId ? 'selected' : ''}" data-packaging="${safeText(e.id)}" aria-pressed="${e.id === packId}">${safeText(e.nome)}${e.id ? ` · + ${fmt(e.valor)}` : ''}</button>`).join('');
-    giftPick.querySelectorAll('[data-packaging]').forEach(btn => { btn.onclick = () => { packId = btn.dataset.packaging; onChange(); }; });
-  };
-
-  if (conf.enabled) {
-    $('#modalAdvancedOptions').style.display = 'block';
-    $('#modalFilamentChoice').style.display = 'none';
-    $('#modalSizeChoice').style.display = 'none';
-    const models = conf.models?.length ? conf.models : [{ id: 'main', name: 'Modelo principal', image: '' }];
-    const sizes = conf.sizes?.length ? conf.sizes : ['Único'];
-    const combos = conf.combos?.length ? conf.combos : [];
-    const mode = conf.mode === 'choices' ? 'choices' : conf.mode === 'color' ? 'color' : 'fixed';
-    let modelIndex = 0, sizeIndex = 0, comboIndex = 0;
-
-    const modelWrap = $('#modalModelOptions');
-    const modelPick = $('#modalModelPick');
-    const sizeWrap = $('#modalAdvancedSizeOptions');
-    const sizePick = $('#modalAdvancedSizePick');
-    const comboWrap = $('#modalComboOptions');
-    const comboPick = $('#modalComboPick');
-    const fixedWrap = $('#modalFixedCombo');
-
-    modelPick.style.display = models.length > 1 ? 'block' : 'none';
-    sizePick.style.display = sizes.length > 1 || sizes[0] !== 'Único' ? 'block' : 'none';
-    if (mode === 'fixed') {
-      comboPick.style.display = 'none';
-      fixedWrap.style.display = combos[0] ? 'block' : 'none';
-    } else {
-      comboPick.style.display = combos.length ? 'block' : 'none';
-      fixedWrap.style.display = 'none';
-      const comboTitle = comboPick.querySelector('b');
-      if (comboTitle) {
-        comboTitle.textContent = mode === 'color'
-          ? 'Escolha a cor'
-          : (combos.length > 1 ? 'Escolha a combinação de cores' : 'Cores desta peça');
-      }
-    }
-
-    const basePrice = (mi, si, ci) => {
-      const key = `${models[mi].id}::${sizes[si]}::${combos[ci]?.id || ''}`;
-      const v = conf.prices?.[key];
-      return v === undefined || v === null || !Number.isFinite(Number(v)) ? null : Number(v);
-    };
-    const comboDots = (combo) => `<span class="option-dots">${(combo?.filaments || []).map(f => `<span class="color-dot" style="--swatch:${filamentSwatch(f.color, f.colorHex)}"></span>`).join('')}</span>`;
-    const comboColors = (combo) => (combo?.filaments || []).map(f => `${safeText(f.color)} ${safeText(f.material)}`).join(' + ');
-
-    function renderAdvanced() {
-      const src = models[modelIndex]?.image || p.image;
-      $('#modalImg').innerHTML = src
-        ? `<img src="${safeText(src)}" alt="${safeText(models[modelIndex]?.name || p.name)}">`
-        : `<div class="placeholder">sem foto</div>`;
-
-      modelWrap.innerHTML = models.map((m, i) => `<button type="button" class="variant-chip ${i === modelIndex ? 'selected' : ''}" data-model-index="${i}" aria-pressed="${i === modelIndex}">${safeText(m.name)}</button>`).join('');
-      modelWrap.querySelectorAll('[data-model-index]').forEach(btn => btn.onclick = () => {
-        modelIndex = Number(btn.dataset.modelIndex);
-        renderAdvanced();
-      });
-
-      sizeWrap.innerHTML = sizes.map((label, i) => {
-        const price = basePrice(modelIndex, i, comboIndex);
-        return `<button type="button" class="option-card ${i === sizeIndex ? 'selected' : ''}" data-size-index="${i}" aria-pressed="${i === sizeIndex}">
-          <span class="option-card-main"><b>${safeText(label)}</b>${sizeNote(label)}</span>
-          <span class="option-card-price">${price === null ? '—' : fmt(price)}</span>
-        </button>`;
-      }).join('');
-      sizeWrap.querySelectorAll('[data-size-index]').forEach(btn => btn.onclick = () => {
-        sizeIndex = Number(btn.dataset.sizeIndex);
-        renderAdvanced();
-      });
-
-      if (mode !== 'fixed') {
-        comboWrap.innerHTML = combos.map((c, i) => {
-          const price = basePrice(modelIndex, sizeIndex, i);
-          return `<button type="button" class="option-card combo-card ${i === comboIndex ? 'selected' : ''}" data-combo-index="${i}" aria-pressed="${i === comboIndex}">
-            ${comboDots(c)}
-            <span class="option-card-main"><b>${safeText(c.label || 'Opção')}</b><small>${comboColors(c)}</small></span>
-            <span class="option-card-price">${price === null ? '—' : fmt(price)}</span>
-          </button>`;
-        }).join('');
-        comboWrap.querySelectorAll('[data-combo-index]').forEach(btn => btn.onclick = () => {
-          comboIndex = Number(btn.dataset.comboIndex);
-          renderAdvanced();
-        });
-      } else {
-        const fixed = combos[0];
-        fixedWrap.innerHTML = fixed
-          ? `<b>Filamentos desta peça</b><div class="fixed-combo-label">${(fixed.filaments || []).map(f => `<span><i class="color-dot" style="--swatch:${filamentSwatch(f.color, f.colorHex)}"></i>${safeText(f.color)} · ${safeText(f.material)}</span>`).join('')}</div>`
-          : '';
-      }
-
-      paintPacks(sizes[sizeIndex], renderAdvanced);
-      const pack = packOf(sizes[sizeIndex]);
-
-      paintReady(ready(many([`${models[modelIndex].id}::${sizes[sizeIndex]}::${combos[comboIndex]?.id || ''}`], models.length * sizes.length * (mode === 'fixed' ? 1 : combos.length) > 1)));
-      const base = basePrice(modelIndex, sizeIndex, comboIndex);
-      if (base === null) {
-        $('#modalPrice').textContent = 'Preço sob consulta';
-        $('#modalPriceHint').textContent = 'Consulte o valor pelo WhatsApp.';
-        $('#modalCart').disabled = true;
-      } else {
-        $('#modalPrice').textContent = fmt(base + (pack ? pack.valor : 0));
-        $('#modalPriceHint').textContent = pack ? `Inclui ${fmt(pack.valor)} da embalagem ${pack.nome}.` : 'Embalagem comum incluída.';
-        $('#modalCart').disabled = false;
-      }
-    }
-
-    function chosenOptions() {
-      const model = models[modelIndex], size = sizes[sizeIndex], combo = combos[comboIndex] || null;
-      const base = basePrice(modelIndex, sizeIndex, comboIndex);
-      const pack = packOf(size);
-      const price = base === null ? null : base + (pack ? pack.valor : 0);
-      const parts = [];
-      if (models.length > 1 || model.name !== 'Modelo principal') parts.push(`Modelo: ${model.name}`);
-      if (size !== 'Único') parts.push(`Tamanho: ${size}`);
-      if (combo?.label) parts.push(mode === 'color' ? `Cor: ${combo.label}` : `Filamentos: ${combo.label}`);
-      return { model, size, combo, pack, price, variant: parts.join(' · ') };
-    }
-
-    $('#modalWhats').onclick = () => whatsProduct(p, chosenOptions());
-    $('#modalCart').onclick = () => {
-      const pick = chosenOptions();
-      if (pick.price === null) return;
-      addToCart(p.id, { variant: pick.variant, image: pick.model.image, embalagem: pick.pack?.id, opcoes: { modelo: pick.model.id, tamanho: pick.size, combo: pick.combo?.id || '' } });
-      closeModal();
-    };
-    renderAdvanced();
-  } else {
-    $('#modalAdvancedOptions').style.display = 'none';
-    $('#modalCart').disabled = false;
-    const opts = (p.filamentOptions || []).map(resolveFilamentOption).filter(Boolean);
-    const sizes = p.sizeOptions || [];
-    let selectedFilamentIndex = opts.length ? 0 : -1;
-    let sizeIndex = 0;
-    $('#modalPriceHint').textContent = '';
-
-    $('#modalFilamentChoice').style.display = opts.length ? 'block' : 'none';
-    const filamentChoices = $('#modalFilamentOptions');
-    filamentChoices.innerHTML = opts.map((o, i) => `<button type="button" class="color-choice ${i === 0 ? 'selected' : ''}" data-filament-index="${i}" aria-pressed="${i === 0}"><span class="color-dot" style="--swatch:${filamentSwatch(o.color, o.colorHex)}"></span><span class="color-choice-text"><b>${safeText(o.color)}</b><small>${safeText(o.material)}</small></span></button>`).join('');
-    filamentChoices.querySelectorAll('.color-choice').forEach(btn => btn.addEventListener('click', () => {
-      selectedFilamentIndex = Number(btn.dataset.filamentIndex);
-      filamentChoices.querySelectorAll('.color-choice').forEach(item => {
-        const active = item === btn;
-        item.classList.toggle('selected', active);
-        item.setAttribute('aria-pressed', String(active));
-      });
-      updateLegacyPrice();
-    }));
-    const selectedFilament = () => selectedFilamentIndex >= 0 ? opts[selectedFilamentIndex] : null;
-
-    $('#modalSizeChoice').style.display = sizes.length ? 'block' : 'none';
-    const sizeHost = $('#modalSizeOptions');
-    sizeHost.innerHTML = sizes.map((o, i) => `<button type="button" class="option-card ${i === 0 ? 'selected' : ''}" data-size-index="${i}" aria-pressed="${i === 0}">
-        <span class="option-card-main"><b>${safeText(o.size)}</b>${sizeNote(o.size)}</span>
-        <span class="option-card-price">${fmt(o.price)}</span>
-      </button>`).join('');
-    sizeHost.querySelectorAll('[data-size-index]').forEach(btn => btn.addEventListener('click', () => {
-      sizeIndex = Number(btn.dataset.sizeIndex);
-      sizeHost.querySelectorAll('.option-card').forEach(item => {
-        const active = item === btn;
-        item.classList.toggle('selected', active);
-        item.setAttribute('aria-pressed', String(active));
-      });
-      updateLegacyPrice();
-    }));
-
-    const selectedSize = () => sizes.length ? sizes[sizeIndex] : null;
-    const legacyChoice = () => {
-      const filament = selectedFilament(), size = selectedSize();
-      const parts = [];
-      if (size) parts.push(`Tamanho: ${size.size}`);
-      if (filament) parts.push(`Filamento: ${filament.color} · ${filament.material}`);
-      const base = size ? Number(size.price) : Number(p.price), pack = packOf(size?.size);
-      return { filament, size, pack, price: base + (pack ? pack.valor : 0), variant: parts.join(' · ') };
-    };
-    function updateLegacyPrice() {
-      paintPacks(selectedSize()?.size, updateLegacyPrice);
-      const pick = legacyChoice();
-      $('#modalPrice').textContent = (p.priceLabel && !sizes.length ? p.priceLabel + ' ' : '') + fmt(pick.price);
-      const t = pick.size?.size || 'Único', ids = pick.filament?.ids || [];
-      paintReady(ready(many(opts.length ? ids.map(id => `::${t}::f${id}`) : [`::${t}::`], Math.max(1, sizes.length) * Math.max(1, opts.length) > 1)));
-    }
-    updateLegacyPrice();
-    $('#modalWhats').onclick = () => whatsProduct(p, legacyChoice());
-    $('#modalCart').onclick = () => {
-      const pick = legacyChoice();
-      addToCart(p.id, { variant: pick.variant, embalagem: pick.pack?.id, opcoes: { tamanho: pick.size?.size || '', cor: pick.filament?.color || '', material: pick.filament?.material || '' } });
-      closeModal();
-    };
+    $('#modalPrice').textContent = pick.price === null ? 'Preço sob consulta' : (o.label ? o.label + ' ' : '') + fmt(pick.price);
+    $('#modalPriceHint').textContent = pick.price === null ? 'Consulte o valor pelo WhatsApp.' : pick.pack ? `com a embalagem ${pick.pack.nome}` : '';
+    $('#modalQty').textContent = qty;
+    $('#modalLess').disabled = qty < 2;
+    $('#modalMore').disabled = qty > 98;
+    $('#modalCart').disabled = pick.price === null;
+    $('#modalCart').textContent = pick.price === null ? 'Pôr no carrinho' : `Pôr no carrinho · ${fmt(pick.price * qty)}`;
   }
+  $('#modalLess').onclick = () => { qty = Math.max(1, qty - 1); draw(); };
+  $('#modalMore').onclick = () => { qty = Math.min(99, qty + 1); draw(); };
+  $('#modalWhats').onclick = () => whatsProduct(p, chosen());
+  $('#modalCart').onclick = () => {
+    const pick = chosen();
+    if (pick.price === null) return;
+    addToCart(p.id, { ...pick, embalagem: pick.pack?.id, qtd: qty });
+    closeModal();
+  };
+  draw();
+  const modal = $('#productModal');
   modal.classList.add('open');
+  modal.querySelector('.modal').scrollTop = 0;
   document.body.style.overflow = 'hidden';
 }
 /* Produtos antigos podem guardar as cores como IDs de rolo (no banco) ou como
@@ -555,8 +442,9 @@ function addToCart(id, pick = null) {
   if (hasChoices && !pick) return openProduct(id);
   const opcoes = pick?.opcoes || {}, cart = loadCart();
   const same = cart.find(i => i.catalogo === id && JSON.stringify(i.opcoes) === JSON.stringify(opcoes) && (i.embalagem || '') === (pick?.embalagem || ''));
-  if (same) same.qtd = Math.min(99, same.qtd + 1);
-  else cart.push({ uid: Math.random().toString(36).slice(2, 10), catalogo: id, opcoes, embalagem: pick?.embalagem, nome: p.name, variante: pick?.variant || '', img: pick?.image || p.image || '', qtd: 1 });
+  const n = pick?.qtd || 1;
+  if (same) same.qtd = Math.min(99, same.qtd + n);
+  else cart.push({ uid: Math.random().toString(36).slice(2, 10), catalogo: id, opcoes, embalagem: pick?.embalagem, nome: p.name, variante: pick?.variant || '', img: pick?.image || p.image || '', qtd: n });
   store.set(CART_KEY, JSON.stringify(cart));
   updateCartUI();
   toast(loadCart().length ? 'No carrinho: ' + p.name : 'Este navegador não guardou o carrinho. Fale com a gente pelo WhatsApp.');
@@ -570,11 +458,9 @@ function updateCartUI() {
 }
 
 function whatsProduct(p, choices = {}) {
-  const filament = choices.filament;
-  const size = choices.size;
   const pack = choices.pack ? `embalagem ${choices.pack.nome}` : '';
-  const details = [choices.variant, pack].filter(Boolean).join(' · ') || [size ? `tamanho ${size.size}` : '', filament ? `cor ${filament.color} (${filament.material})` : ''].filter(Boolean).join(', ');
-  const price = Object.prototype.hasOwnProperty.call(choices, 'price') ? choices.price : (size ? Number(size.price) : Number(p.price));
+  const details = [choices.variant, pack].filter(Boolean).join(' · ');
+  const price = Object.prototype.hasOwnProperty.call(choices, 'price') ? choices.price : Number(p.price);
   const priceText = price === null || !Number.isFinite(Number(price)) ? 'a confirmar' : fmt(price);
   const msg = encodeURIComponent(`Olá! Tenho interesse no produto: ${p.name} (${priceText}).${details ? ` Opções: ${details}.` : ''} Poderia me dar mais informações?`);
   const url = `https://wa.me/${STORE_CONFIG.whatsapp}?text=${msg}`;
