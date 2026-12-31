@@ -782,8 +782,9 @@ tr.inactive .strong { text-decoration: line-through; text-decoration-color: rgba
 @media(max-width:620px) { .config-model-row { grid-template-columns:1fr 72px 32px; } .config-model-row .fld { grid-column:1/-1; } }
 
 .size-option-editor { display: grid; gap: 7px; margin: 10px 0; }
-.size-option-row { display: grid; grid-template-columns: 20px 1fr minmax(120px, 180px); gap: 9px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); background: var(--paper-2); font-size: .86rem; }
-.size-option-row input[type=number] { min-width: 0; padding: 7px; border: 1px solid var(--line); background: #fff; }
+.size-option-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(130px, 1.4fr) minmax(100px, 150px); gap: 9px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); background: var(--paper-2); font-size: .86rem; }
+.size-option-row.custom { grid-template-columns: minmax(110px, 1fr) minmax(130px, 1.4fr) minmax(100px, 150px) 34px; }
+.size-option-row input[type=number], .size-option-row input[type=text] { min-width: 0; padding: 7px; border: 1px solid var(--line); background: #fff; }
 .filament-option-checks { display: grid; gap: 7px; margin: 10px 0; }
 .fil-option { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line); background: var(--paper-2); font-size: .86rem; }
 .fil-option span { flex: 1; }
@@ -925,3 +926,26 @@ tr.inactive .strong { text-decoration: line-through; text-decoration-color: rgba
 .pack-row .check { grid-row: 2; }
 .pack-row .rm { grid-row: 1; grid-column: 4; }
 @media (max-width: 620px) { .pack-row { grid-template-columns: 1fr 1fr 34px; } .pack-row .fld:first-child { grid-column: 1 / 3; } .pack-row .check { grid-row: auto; } .pack-row .rm { grid-column: 3; } }
+
+/* peças prontas por cor, tamanho e modelo */
+.stock-variants { display: grid; gap: 6px; margin: 10px 0; }
+.stock-variants:empty { display: none; }
+.sv-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); background: #fff; font-size: .88rem; }
+.sv-row .check { flex: 1; min-width: 0; }
+.sv-row input[type=number] { width: 84px; padding: 7px; border: 1px solid var(--line); background: #fff; }
+.ps-variants { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.ps-variants li { display: flex; align-items: center; gap: 6px; font-size: .84rem; }
+.ps-variants li span { flex: 1; min-width: 0; }
+.ps-variants li b { font-family: inherit; font-size: .9rem; min-width: 20px; text-align: center; }
+.ps-variants li.none { color: var(--muted); }
+.ps-variants button { border: 1px solid var(--line); background: #fff; min-width: 28px; min-height: 28px; }
+@media (max-width: 560px) {
+  .size-option-row, .size-option-row.custom { grid-template-columns: 1fr 1fr; }
+  .size-option-row > :first-child { grid-column: 1 / -1; }
+}
+.size-option-row .rm { justify-self: end; width: 34px; grid-column: -2 / -1; }
+.ptu-manual-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 90px 120px; gap: 10px; align-items: center; padding: 7px 10px; border: 1px solid var(--line); background: #fff; margin-top: 6px; font-family: inherit; font-size: .88rem; }
+.ptu-manual-row input[type=number] { width: 100%; min-width: 0; padding: 7px; border: 1px solid var(--line); }
+.ptu-manual-row small { color: var(--muted); }
+.test-use-manual > .hint { display: block; margin-top: 4px; }
+@media (max-width: 560px) { .ptu-manual-row { grid-template-columns: 20px minmax(0, 1fr) 90px; } .ptu-manual-row small { grid-column: 2 / -1; } }

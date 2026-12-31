@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,600..900;1,9..144,600..900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/styles.css?v=20261230-3">
-  <link rel="stylesheet" href="admin.css?v=20261230-2">
+  <link rel="stylesheet" href="../css/styles.css?v=20261231-2">
+  <link rel="stylesheet" href="admin.css?v=20261231-2">
 </head>
 <body class="admin-body">
 
@@ -218,7 +218,7 @@
       <section class="view" id="view-estoque">
         <div class="toolbar">
           <button class="btn btn-primary btn-sm" onclick="openFilamentForm()">+ Rolo de filamento</button>
-          <button class="btn btn-ghost btn-sm" onclick="openTestUseModal()">Baixar por produto/teste</button>
+          <button class="btn btn-ghost btn-sm" onclick="openTestUseModal()">Registrar peça teste</button>
           <button class="btn btn-ghost btn-sm" onclick="openPendingFilaments()">Puxar das compras</button>
           <select id="filamentFilter" onchange="renderFilaments()">
             <option value="todos">Todos os materiais</option>
@@ -551,13 +551,16 @@
               <label class="fld" id="manualPriceField"><span>Preço manual (R$)</span><input type="number" id="f_price" step="0.01" min="0" placeholder="25.00"></label>
             </div>
             <div class="stock-fieldset">
-              <strong>Opções de tamanho</strong>
-              <small class="hint">Marque só se a peça tiver tamanhos diferentes. No preço automático, cada tamanho pede os próprios dados de impressão. No manual, escreva o preço de cada um.</small>
-              <div class="size-option-editor">
-                <label class="size-option-row"><input type="checkbox" data-size="Pequeno" onchange="refreshProductRecipes()"><span>Pequeno</span><input type="number" data-size-price="Pequeno" min="0" step="0.01" placeholder="Preço (R$)"></label>
-                <label class="size-option-row"><input type="checkbox" data-size="Médio" onchange="refreshProductRecipes()"><span>Médio</span><input type="number" data-size-price="Médio" min="0" step="0.01" placeholder="Preço (R$)"></label>
-                <label class="size-option-row"><input type="checkbox" data-size="Grande" onchange="refreshProductRecipes()"><span>Grande</span><input type="number" data-size-price="Grande" min="0" step="0.01" placeholder="Preço (R$)"></label>
+              <strong>Tamanho da peça</strong>
+              <label class="fld" id="singleMeasureField"><span>Medida da peça (aparece no site)</span><input type="text" id="f_measure" maxlength="60" placeholder="Ex.: 12 × 8 × 3 cm"></label>
+              <small class="hint">Vende em mais de um tamanho? Marque abaixo os que existem, ou crie os seus, como “15 cm”. O cliente escolhe um deles. No preço automático, cada tamanho pede os próprios dados de impressão. No manual, escreva o preço de cada um.</small>
+              <div class="size-option-editor" id="sizeOptionEditor">
+                <div class="size-option-row"><label class="check"><input type="checkbox" data-size="Pequeno" onchange="refreshProductRecipes()"> Pequeno</label><input type="text" data-size-measure maxlength="60" placeholder="Medida, ex.: 8 × 5 cm" aria-label="Medida do tamanho Pequeno"><input type="number" data-size-price min="0" step="0.01" placeholder="Preço (R$)" aria-label="Preço do tamanho Pequeno"></div>
+                <div class="size-option-row"><label class="check"><input type="checkbox" data-size="Médio" onchange="refreshProductRecipes()"> Médio</label><input type="text" data-size-measure maxlength="60" placeholder="Medida, ex.: 12 × 8 cm" aria-label="Medida do tamanho Médio"><input type="number" data-size-price min="0" step="0.01" placeholder="Preço (R$)" aria-label="Preço do tamanho Médio"></div>
+                <div class="size-option-row"><label class="check"><input type="checkbox" data-size="Grande" onchange="refreshProductRecipes()"> Grande</label><input type="text" data-size-measure maxlength="60" placeholder="Medida, ex.: 18 × 12 cm" aria-label="Medida do tamanho Grande"><input type="number" data-size-price min="0" step="0.01" placeholder="Preço (R$)" aria-label="Preço do tamanho Grande"></div>
               </div>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="addCustomSize('', true)">+ Outro tamanho</button>
+            </div>
             </div>
 
             <div class="stock-fieldset product-config-panel">
@@ -623,10 +626,11 @@
             <div class="stock-fieldset">
               <label class="check"><input type="checkbox" id="f_trackStock" onchange="toggleStockFields()"> Controlar estoque desta peça</label>
               <div class="row three stock-fields" id="stockFields" style="display:none;">
-                <label class="fld"><span>Quantidade pronta</span><input type="number" id="f_stockQty" min="0" step="1" value="0"></label>
+                <label class="fld" id="stockQtyField"><span>Quantidade pronta</span><input type="number" id="f_stockQty" min="0" step="1" value="0"></label>
                 <label class="fld"><span>Estoque mínimo</span><input type="number" id="f_stockMin" min="0" step="1" value="0"></label>
                 <label class="fld"><span>&nbsp;</span><small class="hint">O mínimo serve só para o painel avisar quando estiver acabando.</small></label>
               </div>
+              <div id="productStockVariants" class="stock-variants"></div>
             </div>
 
             <div class="form-checks">
@@ -849,19 +853,26 @@
   <!-- ============== BAIXA DE FILAMENTO POR PRODUTO/TESTE ============== -->
   <div class="modal-overlay" id="productTestUseModal">
     <div class="modal admin-modal" role="dialog" aria-modal="true" style="max-width:650px">
-      <div class="modal-head"><h3>Baixar filamento por produto</h3><button type="button" onclick="closeTestUseModal()" aria-label="Fechar">✕</button></div>
+      <div class="modal-head"><h3>Registrar peça teste</h3><button type="button" onclick="closeTestUseModal()" aria-label="Fechar">✕</button></div>
       <div class="modal-body">
         <form id="productTestUseForm" class="modal-form">
-          <label class="fld"><span>Produto testado / impresso</span><select id="ptuProduct" required onchange="prepareTestUseProduct()"><option value="">Escolha um produto…</option></select></label>
+          <p class="hint-block">Baixa o filamento e guarda o registro em <b>Pedidos</b>, sem valor e sem pagamento. Não entra na receita.</p>
+          <label class="fld"><span>O que você imprimiu</span><select id="ptuProduct" required onchange="prepareTestUseProduct()"><option value="">Escolha um produto…</option></select></label>
+          <label class="fld" id="ptuNameWrap" style="display:none"><span>Nome da peça</span><input type="text" id="ptuName" maxlength="160" placeholder="Ex.: Cantoneira do guarda-roupa"></label>
           <div id="ptuVariantFields" class="row three" style="display:none">
             <label class="fld" id="ptuModelWrap"><span>Modelo</span><select id="ptuModel" onchange="renderTestUseOptions()"></select></label>
             <label class="fld" id="ptuSizeWrap"><span>Tamanho</span><select id="ptuSize" onchange="renderTestUseOptions()"></select></label>
             <label class="fld" id="ptuComboWrap"><span id="ptuComboLabel">Combinação</span><select id="ptuCombo" onchange="renderTestUseOptions()"></select></label>
           </div>
-          <label class="fld"><span>Quantidade de impressões</span><input type="number" id="ptuPrints" min="1" step="1" value="1" required oninput="renderTestUsePreview()"></label>
+          <div class="row three">
+            <label class="fld"><span>Quantidade de impressões (mesas)</span><input type="number" id="ptuPrints" min="1" step="1" value="1" required oninput="renderTestUsePreview()"></label>
+            <label class="fld"><span>Para quê</span><select id="ptuPurpose"><option>Teste</option><option>Uso próprio</option><option>Amostra</option><option>Impressão que falhou</option></select></label>
+            <label class="fld"><span>Data</span><input type="date" id="ptuDate"></label>
+          </div>
           <div id="ptuRecipeSummary" class="test-use-summary"></div>
-          <div id="ptuManualSection" class="test-use-manual" style="display:none"><b>Consumo por peça</b><small class="hint">Sem receita salva para essa opção. Marque os rolos usados e informe os gramas por impressão.</small><div id="ptuManualRows"></div></div>
-          <div class="modal-actions"><button type="button" class="btn btn-ghost" onclick="closeTestUseModal()">Cancelar</button><button type="submit" class="btn btn-primary">Registrar baixa</button></div>
+          <div id="ptuManualSection" class="test-use-manual" style="display:none"><b>Filamento gasto em cada impressão</b><small class="hint">Não há dados de impressão salvos para esta peça. Marque os rolos usados e informe os gramas por impressão.</small><div id="ptuManualRows"></div></div>
+          <label class="fld"><span>Observação (opcional)</span><input type="text" id="ptuNote" maxlength="500" placeholder="Ex.: teste do encaixe com 0,3 mm de folga"></label>
+          <div class="modal-actions"><button type="button" class="btn btn-ghost" onclick="closeTestUseModal()">Cancelar</button><button type="submit" class="btn btn-primary">Registrar peça teste</button></div>
         </form>
       </div>
     </div>
@@ -935,7 +946,8 @@
         <form class="modal-form" id="stockForm">
           <input type="hidden" id="s_id">
           <div class="stock-now" id="stockNow"></div>
-          <div class="row three">
+          <div id="s_variants" class="stock-variants"></div>
+          <div class="row three" id="s_simple">
             <label class="fld"><span>Operação</span>
               <select id="s_op" onchange="syncStockOpFields()">
                 <option value="in">Entrada (+)</option>
@@ -946,6 +958,8 @@
             <label class="fld"><span id="s_qtyLabel">Quantas peças</span>
               <input type="number" id="s_qty" min="0" step="1" value="1" required>
             </label>
+          </div>
+          <div class="row">
             <label class="fld"><span>Motivo</span>
               <select id="s_reason">
                 <option>Produção</option>
@@ -1016,8 +1030,8 @@
     </div>
   </div>
 
-  <script src="../js/products.js?v=20261230-3"></script>
-  <script src="produtos-exemplo.js?v=20261230-1"></script>
-  <script src="admin.js?v=20261231-1"></script>
+  <script src="../js/products.js?v=20261231-2"></script>
+  <script src="produtos-exemplo.js?v=20261231-2"></script>
+  <script src="admin.js?v=20261231-2"></script>
 </body>
 </html>

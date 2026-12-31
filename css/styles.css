@@ -1349,3 +1349,7 @@ a.contact-item:hover { padding-left: 6px; color: var(--mostarda); }
 /* quem vende, no rodapé do site e da loja */
 .empresa { flex-basis: 100%; margin: 0; padding: 16px 0; font-size: .9rem; color: rgba(242,233,216,.82); overflow-wrap: anywhere; }
 .lj-pe .empresa { padding: 0; color: inherit; }
+
+/* pronta entrega ou sob encomenda, na janela do produto */
+.stock-hint { margin: 0 0 12px; font-size: .9rem; font-weight: 600; color: var(--verde); }
+.stock-hint:empty { display: none; }

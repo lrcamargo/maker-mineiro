@@ -24,12 +24,12 @@ try {
             $cat = mm_catalogo_publico();
             $v = loja_vitrine($a);
             $v['kits'] = array_values(array_filter($v['kits'], fn($k) => loja_kit_ligado($a, $k)));
-            $menor = function (array $p): float { $l = array_filter($p['productConfiguration']['enabled'] ? $p['productConfiguration']['prices'] : ($p['sizeOptions'] ? array_column($p['sizeOptions'], 'price') : [$p['price']]), fn($x) => $x > 0); return $l ? (float)min($l) : 0.0; };
-            $lista = array_map(fn($p) => ['id' => $p['id'], 'nome' => $p['name'], 'descricao' => $p['description'], 'imagem' => $p['image'], 'aPartir' => $menor($p), 'soOrcamento' => $p['soOrcamento']], $cat);
+            $precos = fn(array $p): array => array_values(array_filter($p['productConfiguration']['enabled'] ? $p['productConfiguration']['prices'] : ($p['sizeOptions'] ? array_column($p['sizeOptions'], 'price') : [$p['price']]), fn($x) => $x > 0));
+            $lista = array_map(fn($p) => ['id' => $p['id'], 'nome' => $p['name'], 'descricao' => $p['description'], 'imagem' => $p['image'], 'aPartir' => (float)min($precos($p) ?: [0]), 'variaPreco' => count(array_unique($precos($p))) > 1, 'soOrcamento' => $p['soOrcamento']], $cat);
             $perso = [];
             foreach (loja_refs() as $id => $r) if (!in_array($id, $a['desligados'], true) && array_filter($r['materiais'], fn($m) => loja_cores($a)[$m] ?? [])) $perso[] = ['id' => $id, 'nome' => $r['nome'], 'resumo' => $r['resumo'], 'aPartir' => $v['aPartir'][$id]];
             $argolas = array_keys(array_filter(loja_refs(), fn($r) => $r['argola']));
-            mm_json(['ok' => true, 'personalizaveis' => $perso, 'catalogo' => $lista, 'campanhas' => loja_campanhas($a, $cat), 'comArgola' => $a['precos']['argolaPreco'] > 0 ? $argolas : [], 'materiais' => $cores, 'monte' => $a['monte'], 'desligados' => $a['desligados'], 'entrega' => ['local' => !empty($a['entrega']['local']), 'bairrosGratis' => $a['entrega']['bairrosGratis'], 'nacional' => !empty($a['entrega']['nacional'])], 'prazo' => $a['prazo'], 'nfc' => $a['nfc']] + $v);
+            mm_json(['ok' => true, 'personalizaveis' => $perso, 'catalogo' => $lista, 'campanhas' => loja_campanhas($a, $cat), 'comArgola' => $a['precos']['argolaPreco'] > 0 ? $argolas : [], 'materiais' => $cores, 'monte' => $a['monte'], 'desligados' => $a['desligados'], 'whatsapp' => preg_replace('/\D/', '', (string)(((array)mm_setting_get('config', []))['whatsapp'] ?? '')), 'entrega' => ['local' => !empty($a['entrega']['local']), 'bairrosGratis' => $a['entrega']['bairrosGratis'], 'nacional' => !empty($a['entrega']['nacional'])], 'prazo' => $a['prazo'], 'nfc' => $a['nfc']] + $v);
 
         case 'orcar':
             $o = loja_orcar(array_values((array)($in['itens'] ?? [])), trim((string)($in['cupom'] ?? '')), (string)($in['entrega'] ?? 'retirada'), is_string($in['cep'] ?? null) ? $in['cep'] : '', is_string($in['bairro'] ?? null) ? $in['bairro'] : '');

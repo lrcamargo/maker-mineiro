@@ -190,3 +190,9 @@
 .lj-emb select{min-height:44px;max-width:100%;padding:8px 10px;font:inherit;border:1.5px solid var(--ink);border-radius:6px;background:var(--white-warm);color:var(--ink)}
 .lj-zap{margin:0 0 20px}
 .lj-zap .lj-nota{margin:8px 0 0}
+
+/* peça sob medida */
+.lj-medida{max-width:760px}
+.lj-campo textarea,.lj-campo input[type=url],.lj-campo input[type=number]{width:100%;min-height:48px;padding:10px 12px;font:inherit;border:1.5px solid var(--ink);border-radius:6px;background:var(--white-warm);color:var(--ink)}
+.lj-campo textarea{resize:vertical}
+.lj-foto-padrao img{object-fit:cover}

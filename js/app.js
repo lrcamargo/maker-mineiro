@@ -136,11 +136,11 @@ function cardHTML(p) {
     <article class="product-card card-loja">
       <a class="product-img" href="${safeText(p.link)}" tabindex="-1" aria-hidden="true">${cardImage(p)}</a>
       <div class="product-body">
-        <div class="product-cat">${p.kit ? 'Kit com desconto' : 'Personalize em 3D'}</div>
+        <div class="product-cat">${p.kit ? 'Kit com desconto' : p.quote ? 'Sob orçamento' : 'Personalize em 3D'}</div>
         <h3 class="product-title">${safeText(p.name)}</h3>
         <p class="product-desc">${safeText(p.description)}</p>
-        <div class="product-meta"><div class="product-price"><span class="from">A partir de</span>${fmt(p.price)}${p.oldPrice ? ` <s>${fmt(p.oldPrice)}</s>` : ''}</div></div>
-        <div class="product-actions"><a class="btn btn-primary btn-sm" href="${safeText(p.link)}" aria-label="${p.kit ? 'Montar' : 'Personalizar e comprar'}: ${safeText(p.name)}">${p.kit ? 'Montar este kit' : 'Personalizar e comprar'}</a></div>
+        <div class="product-meta"><div class="product-price">${p.quote ? 'Valor conforme a peça' : `<span class="from">A partir de</span>${fmt(p.price)}${p.oldPrice ? ` <s>${fmt(p.oldPrice)}</s>` : ''}`}</div></div>
+        <div class="product-actions"><a class="btn btn-primary btn-sm" href="${safeText(p.link)}" aria-label="${p.kit ? 'Montar' : p.quote ? 'Contar sua ideia' : 'Personalizar e comprar'}: ${safeText(p.name)}">${p.kit ? 'Montar este kit' : p.quote ? 'Contar sua ideia' : 'Personalizar e comprar'}</a></div>
       </div>
     </article>`;
   }
@@ -148,8 +148,10 @@ function cardHTML(p) {
   const config = p.productConfiguration || {};
   const computedPrices = Object.values(config.prices || {}).map(Number).filter(v => Number.isFinite(v) && v > 0);
   const hasChoices = !!config.enabled || !!Object.keys(p.embalagens || {}).length || sizeOptions.length || (p.filamentOptions || []).length;
-  const cardPrice = config.enabled ? (computedPrices.length ? Math.min(...computedPrices) : Number(p.price)) : (sizeOptions.length ? Math.min(...sizeOptions.map(o => Number(o.price))) : Number(p.price));
-  const variesPrice = config.enabled ? computedPrices.length > 1 : sizeOptions.length > 1;
+  // o menor preço entre as opções; "A partir de" só quando elas têm preços diferentes
+  const optionPrices = config.enabled ? computedPrices : sizeOptions.map(o => Number(o.price)).filter(v => v > 0);
+  const cardPrice = optionPrices.length ? Math.min(...optionPrices) : Number(p.price);
+  const fromLabel = new Set(optionPrices).size > 1 ? 'A partir de' : optionPrices.length ? '' : p.priceLabel;
   const main = canBuy(p)
     ? `<button class="btn btn-primary btn-sm" data-${hasChoices ? 'open' : 'buy'}="${id}">${hasChoices ? 'Escolher e comprar' : 'Comprar'}</button>`
     : `<button class="btn btn-primary btn-sm" data-quote="${id}">Pedir orçamento</button>`;
@@ -165,7 +167,7 @@ function cardHTML(p) {
         <p class="product-desc">${safeText(p.description)}</p>
         <div class="product-meta">
           <div class="product-price">
-            ${p.priceLabel || variesPrice ? `<span class="from">${safeText(p.priceLabel || 'A partir de')}</span>` : ''}
+            ${fromLabel ? `<span class="from">${safeText(fromLabel)}</span>` : ''}
             ${!(cardPrice > 0) || (config.enabled && !computedPrices.length) ? 'Preço sob consulta' : fmt(cardPrice)}
           </div>
         </div>
@@ -211,6 +213,8 @@ function addLojaProducts() {
   const kits = LOJA.kits.filter(k => k.pecas.every(id => vendaveis.has(id)));
   kits.forEach(k => PRODUCTS.push({ id: 'kit:' + k.id, kit: true, name: k.nome, category: 'kits', price: k.aPartir, oldPrice: k.avulso, description: k.frase, images: k.pecas.map(foto), link: 'loja/#kit-' + encodeURIComponent(k.id) }));
   LOJA.personalizaveis.forEach(p => PRODUCTS.push({ id: 'loja:' + p.id, name: p.nome, category: 'personalizado', price: p.aPartir, description: p.resumo, image: foto(p.id), link: 'loja/#p-' + p.id }));
+  if (!(LOJA.desligados || []).includes('sob-medida')) PRODUCTS.push({ id: 'loja:sob-medida', quote: true, name: 'Peça sob medida', category: 'sob-medida', price: 0, description: 'Você manda o arquivo 3D ou conta o que precisa, e a gente faz a modelagem e imprime.', image: 'images/padrao-camadas.png', link: 'loja/#sob-medida' });
+  if (PRODUCTS.some(p => p.quote) && !CATEGORIES.some(c => c.id === 'sob-medida')) CATEGORIES.push({ id: 'sob-medida', label: 'Sob medida' });
   if (kits.length) CATEGORIES.splice(1, 0, { id: 'kits', label: 'Kits' });
   if (!CATEGORIES.some(c => c.id === 'personalizado')) CATEGORIES.splice(1, 0, { id: 'personalizado', label: 'Personalizados' });
 }
@@ -270,7 +274,7 @@ function openProduct(id) {
   if (p.link) { location.href = p.link; return; }
   const modal = $('#productModal');
   $('#modalCart').style.display = canBuy(p) ? '' : 'none';
-  $('#modalImg').innerHTML = p.image ? `<img src="${safeText(p.image)}" alt="${safeText(p.name)}">` : `<div class="placeholder">sem foto · sob encomenda</div>`;
+  $('#modalImg').innerHTML = p.image ? `<img src="${safeText(p.image)}" alt="${safeText(p.name)}">` : `<div class="placeholder">sem foto</div>`;
   $('#modalTitle').textContent = p.name;
   $('#modalCat').textContent = categoryLabel(p.category) + ' · ' + (p.type === 'custom' ? 'Personalizado' : p.type === 'stock' ? 'Em estoque' : 'Sob encomenda');
   $('#modalDesc').textContent = p.description;
@@ -280,7 +284,20 @@ function openProduct(id) {
     `<div class="modal-spec"><div class="k">${safeText(k)}</div><div class="v">${safeText(v)}</div></div>`
   ).join('');
 
-  const conf = p.productConfiguration || {};
+  const conf = p.productConfiguration || {}, medidas = conf.medidas || {};
+  if (medidas['Único']) specs.insertAdjacentHTML('afterbegin', `<div class="modal-spec"><div class="k">Tamanho</div><div class="v">${safeText(medidas['Único'])}</div></div>`);
+  const sizeNote = (t) => medidas[t] ? `<small>${safeText(medidas[t])}</small>` : '';
+  // peças prontas: null quando não dá para afirmar nada sobre a opção
+  const ready = (keys) => {
+    if (!p.trackStock) return null;
+    const have = p.stockVariants || {};
+    if (!Object.keys(have).length) return Number(p.stockQty) > 0 && keys.many ? null : Number(p.stockQty);
+    return keys.reduce((s, k) => s + Number(have[k] || 0), 0);
+  };
+  const paintReady = (n) => {
+    $('#modalStockHint').textContent = n === null ? '' : n > 0 ? 'Pronta entrega nesta opção.' : 'Nesta opção, imprimimos sob encomenda.';
+  };
+  const many = (keys, on) => Object.assign(keys, { many: on });
   const giftPick = $('#modalPackagingPick');
   // embalagens de presente do tamanho escolhido; a comum já está no preço
   let packId = '';
@@ -341,7 +358,7 @@ function openProduct(id) {
       const src = models[modelIndex]?.image || p.image;
       $('#modalImg').innerHTML = src
         ? `<img src="${safeText(src)}" alt="${safeText(models[modelIndex]?.name || p.name)}">`
-        : `<div class="placeholder">sem foto · sob encomenda</div>`;
+        : `<div class="placeholder">sem foto</div>`;
 
       modelWrap.innerHTML = models.map((m, i) => `<button type="button" class="variant-chip ${i === modelIndex ? 'selected' : ''}" data-model-index="${i}" aria-pressed="${i === modelIndex}">${safeText(m.name)}</button>`).join('');
       modelWrap.querySelectorAll('[data-model-index]').forEach(btn => btn.onclick = () => {
@@ -352,7 +369,7 @@ function openProduct(id) {
       sizeWrap.innerHTML = sizes.map((label, i) => {
         const price = basePrice(modelIndex, i, comboIndex);
         return `<button type="button" class="option-card ${i === sizeIndex ? 'selected' : ''}" data-size-index="${i}" aria-pressed="${i === sizeIndex}">
-          <span class="option-card-main"><b>${safeText(label)}</b></span>
+          <span class="option-card-main"><b>${safeText(label)}</b>${sizeNote(label)}</span>
           <span class="option-card-price">${price === null ? '—' : fmt(price)}</span>
         </button>`;
       }).join('');
@@ -384,6 +401,7 @@ function openProduct(id) {
       paintPacks(sizes[sizeIndex], renderAdvanced);
       const pack = packOf(sizes[sizeIndex]);
 
+      paintReady(ready(many([`${models[modelIndex].id}::${sizes[sizeIndex]}::${combos[comboIndex]?.id || ''}`], models.length * sizes.length * (mode === 'fixed' ? 1 : combos.length) > 1)));
       const base = basePrice(modelIndex, sizeIndex, comboIndex);
       if (base === null) {
         $('#modalPrice').textContent = 'Preço sob consulta';
@@ -435,13 +453,14 @@ function openProduct(id) {
         item.classList.toggle('selected', active);
         item.setAttribute('aria-pressed', String(active));
       });
+      updateLegacyPrice();
     }));
     const selectedFilament = () => selectedFilamentIndex >= 0 ? opts[selectedFilamentIndex] : null;
 
     $('#modalSizeChoice').style.display = sizes.length ? 'block' : 'none';
     const sizeHost = $('#modalSizeOptions');
     sizeHost.innerHTML = sizes.map((o, i) => `<button type="button" class="option-card ${i === 0 ? 'selected' : ''}" data-size-index="${i}" aria-pressed="${i === 0}">
-        <span class="option-card-main"><b>${safeText(o.size)}</b></span>
+        <span class="option-card-main"><b>${safeText(o.size)}</b>${sizeNote(o.size)}</span>
         <span class="option-card-price">${fmt(o.price)}</span>
       </button>`).join('');
     sizeHost.querySelectorAll('[data-size-index]').forEach(btn => btn.addEventListener('click', () => {
@@ -466,7 +485,9 @@ function openProduct(id) {
     function updateLegacyPrice() {
       paintPacks(selectedSize()?.size, updateLegacyPrice);
       const pick = legacyChoice();
-      $('#modalPrice').textContent = (p.priceLabel ? p.priceLabel + ' ' : '') + fmt(pick.price);
+      $('#modalPrice').textContent = (p.priceLabel && !sizes.length ? p.priceLabel + ' ' : '') + fmt(pick.price);
+      const t = pick.size?.size || 'Único', ids = pick.filament?.ids || [];
+      paintReady(ready(many(opts.length ? ids.map(id => `::${t}::f${id}`) : [`::${t}::`], Math.max(1, sizes.length) * Math.max(1, opts.length) > 1)));
     }
     updateLegacyPrice();
     $('#modalWhats').onclick = () => whatsProduct(p, legacyChoice());
@@ -483,7 +504,7 @@ function openProduct(id) {
    objetos já resolvidos (catálogo público). Aqui os dois formatos funcionam. */
 function resolveFilamentOption(option) {
   if (option && typeof option === 'object') {
-    return { color: option.color || '', material: option.material || '', colorHex: option.colorHex || '' };
+    return { color: option.color || '', material: option.material || '', colorHex: option.colorHex || '', ids: option.ids || [] };
   }
   const id = Number(option);
   if (!id) return null;

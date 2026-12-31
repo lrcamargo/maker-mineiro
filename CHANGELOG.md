@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 1.8.0 — 31/12/2026
+- Estoque de produtos mostra a foto enviada, e conta as peças prontas por cor, tamanho e modelo.
+- Produtos com uma cor por peça: gramas e tempo são informados uma vez só, para todas as cores.
+- Cadastro com medida da peça e tamanhos com nome livre, além de Pequeno, Médio e Grande. A medida aparece no site.
+- Catálogo: "A partir de" com o menor preço, só quando as opções têm preços diferentes. A janela do produto diz se a opção está pronta ou é feita sob encomenda.
+- Peça teste: baixa o filamento e fica registrada em Pedidos, sem valor, sem pagamento e fora da receita. Vale para peças fora do catálogo.
+- Peça sob medida: pedido de orçamento pelo WhatsApp, com arquivo do cliente ou com modelagem. Pode ser desligada na Vitrine.
+
 ## 1.7.2 — 31/12/2026
 - Painel da loja não fica mais preso em "Abrindo…" depois de uma atualização: os arquivos de `admin/` deixam de ficar 7 dias guardados no navegador, e uma falha ao carregar aparece na tela.
 - Cadastro do produto aceita gramas com qualquer número de casas (12,34 g) e mostra o motivo quando um campo impede de salvar.

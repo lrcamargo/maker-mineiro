@@ -174,7 +174,7 @@ function mm_schema(): array
 }
 
 /** Versão da estrutura — sobe quando há migração nova */
-const MM_SCHEMA_VERSION = 9;
+const MM_SCHEMA_VERSION = 10;
 
 /**
  * Atualiza tabelas antigas sem apagar dados.
@@ -316,6 +316,15 @@ function mm_migrate(): void
             }
         } catch (Throwable $e) {
             error_log('[maker-mineiro] v9: ' . $e->getMessage());
+        }
+
+        // v10: peças prontas contadas por cor, tamanho e modelo
+        try {
+            if (!mm_column_exists('products', 'stock_variants')) {
+                db()->exec('ALTER TABLE products ADD COLUMN stock_variants LONGTEXT NULL');
+            }
+        } catch (Throwable $e) {
+            error_log('[maker-mineiro] v10: ' . $e->getMessage());
         }
 
         // categorias do catálogo existem? (cria padrão na primeira vez)
@@ -521,14 +530,30 @@ function mm_product_row(array $p): array
         'stockMin'    => (int)($p['stockMin'] ?? $p['stock_min'] ?? 0),
         // quantidade só entra na criação; depois só por ajuste (com histórico)
         'stockQty'    => isset($p['stockQty']) ? (int)$p['stockQty'] : (isset($p['stock_qty']) ? (int)$p['stock_qty'] : null),
+        'stockVariants' => is_array($p['stockVariants'] ?? null) ? mm_stock_variants($p['stockVariants']) : null,
         'filamentOptions' => array_values(array_unique(array_filter(array_map('intval', (array)($p['filamentOptions'] ?? $p['filament_options'] ?? [])), fn($id) => $id > 0))),
         'sizeOptions' => array_values(array_filter(array_map(function ($o) {
-            $size = trim((string)($o['size'] ?? ''));
-            return in_array($size, ['Pequeno', 'Médio', 'Grande'], true)
+            // nome livre: "15 cm", "Extra grande". O "::" separa as chaves das receitas
+            $size = mb_substr(trim(str_replace('::', ' ', (string)($o['size'] ?? ''))), 0, 40);
+            return $size !== '' && $size !== 'Único'
                 ? ['size' => $size, 'price' => round(max(0, (float)($o['price'] ?? 0)), 2)] : null;
         }, (array)($p['sizeOptions'] ?? $p['size_options'] ?? [])))),
         'productConfiguration' => is_array($p['productConfiguration'] ?? null) ? $p['productConfiguration'] : [],
     ];
+}
+
+/** Peças prontas por opção: [{key: "modelo::tamanho::cor", label, qty}]. A chave vazia são as peças sem cor definida. */
+function mm_stock_variants(array $raw): array
+{
+    $out = [];
+    foreach (array_slice(array_values($raw), 0, 500) as $v) {
+        if (!is_array($v)) continue;
+        $qty = max(0, min(100000, (int)($v['qty'] ?? 0)));
+        if (!$qty) continue;
+        $k = mb_substr((string)($v['key'] ?? ''), 0, 160);
+        $out[$k] = ['key' => $k, 'label' => mb_substr(trim((string)($v['label'] ?? '')), 0, 160), 'qty' => $qty + ($out[$k]['qty'] ?? 0)];
+    }
+    return array_values($out);
 }
 
 function mm_order_items(array $raw): array

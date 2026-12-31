@@ -168,7 +168,29 @@ const cartao = (p) => h('article', { classe: 'lj-cartao' }, h('a', { href: '#p-'
 const cartaoKit = (k) => h('article', { classe: 'lj-kit' }, h('div', { classe: 'lj-kit-fotos' }, k.pecas.map((id) => h('img', { src: foto(id), alt: '', loading: 'lazy' }))), h('h3', {}, k.nome), h('p', {}, k.frase), h('ul', {}, k.pecas.map((id) => h('li', {}, produto(id).curto))),
   h('p', { classe: 'lj-apartir' }, 'a partir de ', h('b', {}, reais(k.aPartir)), h('s', {}, reais(k.avulso))), h('a', { classe: 'btn btn-primary', href: '#kit-' + k.id }, 'Montar este kit'));
 const cartaoSite = (p) => { const u = '../?produto=' + encodeURIComponent(p.id); return h('article', { classe: 'lj-cartao' }, h('a', { href: u, classe: 'lj-foto' }, h('img', { src: fotoSite(p.imagem), alt: p.nome, loading: 'lazy', width: 480, height: 480 })),
-  h('h3', {}, p.nome), h('p', {}, p.descricao), h('p', { classe: 'lj-apartir' }, p.soOrcamento || !p.aPartir ? 'sob orçamento' : h('b', {}, reais(p.aPartir))), h('a', { classe: 'btn btn-primary', href: u }, p.soOrcamento ? 'Ver o produto' : 'Escolher e comprar')); };
+  h('h3', {}, p.nome), h('p', {}, p.descricao), h('p', { classe: 'lj-apartir' }, p.soOrcamento || !p.aPartir ? 'sob orçamento' : [p.variaPreco && 'a partir de ', h('b', {}, reais(p.aPartir))]), h('a', { classe: 'btn btn-primary', href: u }, p.soOrcamento ? 'Ver o produto' : 'Escolher e comprar')); };
+const cartaoMedida = () => h('article', { classe: 'lj-cartao' }, h('a', { href: '#sob-medida', classe: 'lj-foto lj-foto-padrao' }, h('img', { src: '../images/padrao-camadas.png', alt: '', loading: 'lazy', width: 480, height: 480 })),
+  h('h3', {}, 'Peça sob medida'), h('p', {}, 'Você manda o arquivo 3D ou conta o que precisa, e a gente faz a modelagem e imprime.'), h('p', { classe: 'lj-apartir' }, 'sob orçamento'), h('a', { classe: 'btn btn-primary', href: '#sob-medida' }, 'Contar sua ideia'));
+/** Pedido de orçamento: monta a mensagem e abre o WhatsApp. O arquivo e as fotos vão anexados lá. */
+function telaSobMedida() {
+  const zap = loja.cat.whatsapp || '', temZap = zap.length >= 10 && zap !== '5511999999999', erro = h('div', { role: 'alert' }), dicaArquivo = h('p', { classe: 'lj-nota' });
+  const campo = (id, rotulo, at = {}, dica) => h('div', { classe: 'lj-campo' }, h('label', { for: 'sm-' + id }, rotulo), h(at.rows ? 'textarea' : 'input', { id: 'sm-' + id, name: id, ...(at.rows ? {} : { type: 'text' }), ...at }), dica && h('small', {}, dica));
+  const link = campo('link', 'Link do modelo (opcional)', { type: 'url', maxlength: 300, placeholder: 'https://' }, 'Se o arquivo estiver no MakerWorld, no Drive ou em outro site. Confira se a licença permite imprimir para você.');
+  const pintar = (tem) => { link.hidden = !tem; dicaArquivo.textContent = tem ? 'Depois de abrir a conversa, anexe lá o arquivo STL, OBJ ou 3MF.' : 'Depois de abrir a conversa, mande lá fotos ou um desenho com as medidas. Nem precisa ser bonito.'; };
+  const opcao = (v, t, d, on) => h('label', { classe: 'lj-radio' }, h('input', { type: 'radio', name: 'tipo', value: v, checked: on, onchange: () => pintar(v === 'arquivo') }), h('span', {}, h('b', {}, t), h('small', {}, d)));
+  const enviar = (e) => {
+    e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)), t = (x) => (x || '').trim();
+    if (t(v.descricao).length < 10) { erro.replaceChildren(...listaAvisos([{ nivel: 'erro', texto: 'Conte em uma ou duas frases o que é a peça e para que ela serve.' }])); return $('#sm-descricao').focus(); }
+    erro.replaceChildren(); const arq = v.tipo === 'arquivo';
+    const msg = ['Olá! Quero um orçamento de peça sob medida.', arq ? 'Já tenho o arquivo 3D e vou mandar aqui.' : 'Preciso da modelagem da peça.', `O que é: ${t(v.descricao)}`, t(v.medidas) && `Medidas: ${t(v.medidas)}`, t(v.material) && `Cor e material: ${t(v.material)}`, `Quantidade: ${v.qtd || 1}`, arq && t(v.link) && `Link: ${t(v.link)}`].filter(Boolean).join('\n');
+    const u = `https://wa.me/${zap}?text=${encodeURIComponent(msg)}`; if (!open(u, '_blank')) location.href = u;
+  };
+  app.replaceChildren(h('section', { classe: 'container lj-secao lj-medida' }, h('h1', {}, 'Peça sob medida'), h('p', { classe: 'lj-resumo' }, 'Uma peça que só você precisa: um suporte, uma cantoneira, uma reposição que não se acha mais. Conte aqui, e a gente responde pelo WhatsApp com o valor e o prazo.'),
+    temZap ? h('form', { classe: 'lj-form', novalidate: true, onsubmit: enviar }, h('fieldset', { classe: 'lj-campo' }, h('legend', {}, 'Como você quer começar?'), opcao('arquivo', 'Já tenho o arquivo 3D', 'A gente confere, indica o material e imprime.', true), opcao('modelagem', 'Preciso da modelagem', 'A gente desenha a peça a partir das suas medidas. A modelagem entra no orçamento.')),
+      campo('descricao', 'O que é a peça e para que serve', { rows: 4, maxlength: 800, required: true }), campo('medidas', 'Medidas aproximadas (opcional)', { maxlength: 120, placeholder: 'Ex.: 10 × 4 × 2 cm' }), campo('material', 'Cor e material (opcional)', { maxlength: 120, placeholder: 'Ex.: PETG branco, vai ficar perto do fogão' }), campo('qtd', 'Quantidade', { type: 'number', min: 1, max: 999, value: '1' }), link, erro, h('button', { type: 'submit', classe: 'btn btn-primary' }, 'Pedir orçamento pelo WhatsApp'), dicaArquivo)
+      : h('p', {}, 'O WhatsApp da loja está fora do ar no momento. ', h('a', { classe: 'lj-link', href: '../index.html#contato' }, 'Veja outros contatos'), '.')));
+  pintar(true);
+}
 /** Página de uma campanha: os itens que a oficina marcou no painel. */
 function telaCampanha(id) {
   const c = loja.cat.campanhas.find((x) => x.id === id); if (!c) return false;
@@ -177,13 +199,13 @@ function telaCampanha(id) {
   return true;
 }
 function telaInicio(ancora) {
-  const l = ativos(), tem = (k) => k.pecas.every((id) => l.some((p) => p.id === id)), c = loja.cat, meus = meusPedidos();
+  const l = ativos(), tem = (k) => k.pecas.every((id) => l.some((p) => p.id === id)), c = loja.cat, meus = meusPedidos(), medida = !c.desligados.includes('sob-medida');
   app.replaceChildren(...[
     meus && h('div', { classe: 'container' }, meus),
     GERAL ? h('section', { classe: 'container lj-secao lj-abre' }, h('h1', {}, 'Produtos da oficina'), h('p', { classe: 'lj-resumo' }, 'Personalize com nome, desenho e cores, ou escolha uma peça pronta. Tudo vai para o mesmo carrinho.')) : h('section', { classe: 'lj-topo' }, h('div', { classe: 'container' }, h('div', {}, h('h1', {}, 'O nome de quem você ama, em cada item da mochila'), h('p', {}, 'Escolha o nome, o desenho e as cores. A prévia em 3D é a mesma peça que vai para a impressora, aqui em Pouso Alegre.'), h('p', { classe: 'lj-acoes' }, h('a', { classe: 'btn btn-primary', href: '#p-mochilinha' }, 'Personalizar a mochilinha'), h('a', { classe: 'btn btn-ghost', href: '#kits' }, 'Ver os kits'))),
       h('img', { src: foto('capa'), alt: 'Mochilinhas, chaveiro e identificadores em prévia 3D', width: 1080, height: 1000 }))),
     h('section', { classe: 'container lj-secao', id: 'produtos' }, h('h2', {}, GERAL ? 'Com o seu nome' : 'Escolha uma peça'), h('div', { classe: 'lj-grade' }, l.map(cartao))),
-    GERAL && c.catalogo.length > 0 && h('section', { classe: 'container lj-secao', id: 'pecas' }, h('h2', {}, 'Outras peças'), h('div', { classe: 'lj-grade' }, c.catalogo.map(cartaoSite))),
+    GERAL && (c.catalogo.length > 0 || medida) && h('section', { classe: 'container lj-secao', id: 'pecas' }, h('h2', {}, 'Outras peças'), h('div', { classe: 'lj-grade' }, c.catalogo.map(cartaoSite), medida && cartaoMedida())),
     h('section', { classe: 'lj-kits', id: 'kits' }, h('div', { classe: 'container' }, h('h2', {}, 'Ou leve um kit com desconto'), h('p', {}, 'Um nome, um tema e as mesmas cores em tudo. Se quiser, mude peça por peça.'),
       h('div', { classe: 'lj-kits-grade' }, c.kits.filter(tem).map(cartaoKit)),
       h('div', { classe: 'lj-monte' }, h('div', {}, h('h3', {}, 'Monte seu kit'), h('p', {}, `Escolha as peças e as quantidades. ${c.monte.map((m) => `${m.pecas} peças ou mais: ${num(m.desconto)}% de desconto`).join('. ')}.`)), h('a', { classe: 'btn btn-ghost', href: '#kit-monte' }, 'Escolher as peças')))),
@@ -283,6 +305,7 @@ function rota() {
   if ((m = r.match(/^kit-(.+)$/))) return telaKit(m[1]);
   if ((m = r.match(/^peca-(\d+)$/)) && kit?.pecas[+m[1]]) { const x = kit.pecas[+m[1]]; return telaPersonalizar(produto(x.produto), { cfg: clone(x.cfg), semPreco: true, botao: 'Usar no kit', voltar: '#kit-' + kit.id, salvar: (cfg) => { x.cfg = cfg; x.solta = true; location.hash = 'kit-' + kit.id; } }); }
   if ((m = r.match(/^campanha-(.+)$/)) && telaCampanha(m[1])) return;
+  if (r === 'sob-medida' && !loja.cat.desligados.includes('sob-medida')) return telaSobMedida();
   if (r === 'carrinho') return telaCarrinho();
   if (r === 'finalizar') return telaFinalizar(app);
   if ((m = r.match(/^pedido-([\w-]+)$/))) return telaPedido(app, m[1]);
