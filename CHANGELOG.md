@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 1.7.0 — 30/12/2026
+- Produtos com preço automático pelos dados da impressão: vários filamentos, peças por mesa, outros materiais e uma receita por tamanho, com a conta na tela.
+- Embalagens cadastráveis por tamanho, com as de presente à escolha do cliente.
+- Argola com valor editável em Ajustes, e valor próprio ou sem argola em cada produto.
+- Uma tela só para os pedidos do site e os anotados à mão.
+- Campo interno com o nome do arquivo de impressão de cada produto.
+- Entrega em Pouso Alegre, grátis nos bairros cadastrados, e envio para todo o Brasil com frete por região ou a combinar.
+- Página do pedido com atalho para combinar a entrega pelo WhatsApp.
+
 ## 1.6.0 — 30/12/2026
 - Corrige a palavra "false" que aparecia no resumo do pedido.
 - Um carrinho só para o site: os produtos do painel da oficina também têm pedido e pagamento, em `/loja/`. Sem preço fechado, continuam por orçamento.

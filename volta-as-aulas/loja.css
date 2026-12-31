@@ -70,7 +70,7 @@
 .lj-resumo{color:var(--muted);margin:10px 0 18px;max-width:60ch}
 .lj-campo{border:0;margin:0 0 20px;padding:0;min-width:0}
 .loja .lj-campo>label,.loja .lj-campo>legend{display:block;font-size:.95rem;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);margin-bottom:8px;padding:0}
-.lj-campo input[type=text],.lj-campo input[type=tel],.lj-campo input[type=email]{width:100%;min-height:48px;padding:10px 12px;font:inherit;border:1.5px solid var(--ink);border-radius:6px;background:var(--white-warm);color:var(--ink)}
+.lj-campo select,.lj-campo input[type=text],.lj-campo input[type=tel],.lj-campo input[type=email]{width:100%;min-height:48px;padding:10px 12px;font:inherit;border:1.5px solid var(--ink);border-radius:6px;background:var(--white-warm);color:var(--ink)}
 .lj-campo small{display:block;margin-top:6px}
 .lj-campo input[type=range]{width:100%;accent-color:var(--terra);height:32px;margin:0}
 .lj-campo output{font-weight:400;color:var(--muted)}
@@ -185,3 +185,8 @@
 
 .lj-abre{padding-bottom:0}.lj-abre+.lj-secao{padding-top:24px}.lj-sub{margin-top:44px}
 .lj-kits-grade{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+
+.lj-emb label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px;font-size:.92rem;font-weight:400;letter-spacing:0;text-transform:none;color:var(--ink)}
+.lj-emb select{min-height:44px;max-width:100%;padding:8px 10px;font:inherit;border:1.5px solid var(--ink);border-radius:6px;background:var(--white-warm);color:var(--ink)}
+.lj-zap{margin:0 0 20px}
+.lj-zap .lj-nota{margin:8px 0 0}

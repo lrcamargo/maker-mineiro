@@ -102,6 +102,8 @@ let settings = {};
 let testimonials = [];
 let testimonialsEnabled = false;
 let stats = null;
+let lojaCfg = { argola: 1, comArgola: [], embalagens: [] }; // argola e embalagens, comuns ao site todo
+let voltarAosPedidos = false;
 let editingId = null;
 let editingOrderId = null;
 let editingExpenseId = null;
@@ -241,6 +243,12 @@ async function startPanel() {
     showBootError(err);
   }
   renderAll();
+  const alvo = location.hash.match(/^#pedido-(novo|\d+)$/);
+  if (alvo && Server.online) {
+    history.replaceState(null, '', location.pathname);
+    voltarAosPedidos = true;
+    openOrderForm(alvo[1] === 'novo' ? null : alvo[1]);
+  }
 }
 
 function showBootError(err) {
@@ -287,6 +295,7 @@ async function loadAll() {
       ? d.categories
       : deriveCategories(products);
     stats = normalizeServerStats(d.stats);
+    lojaCfg = { ...lojaCfg, ...(d.loja || {}) };
   } else {
     loadLocal();
     categories = loadLocalCategories();
@@ -438,6 +447,8 @@ const VIEW_META = {
 };
 
 function showView(name) {
+  // com o servidor ligado, os pedidos ficam em uma tela só, junto dos personalizados
+  if (name === 'pedidos' && Server.online) { location.href = 'loja.html#pedidos'; return; }
   document.querySelectorAll('.side-nav button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + name));
   const [title, sub] = VIEW_META[name] || ['Painel', ''];
@@ -690,6 +701,7 @@ window.openOrderForm = openOrderForm;
 function closeOrderModal() {
   $('#orderModal').classList.remove('open');
   editingOrderId = null;
+  if (voltarAosPedidos) location.href = 'loja.html#pedidos';
 }
 window.closeOrderModal = closeOrderModal;
 
@@ -697,14 +709,14 @@ function fillCatalogPick() {
   const sel = $('#catalogPick');
   if (!sel) return;
   sel.innerHTML = '<option value="">Adicionar do catálogo…</option>' +
-    products.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — ${money(p.price)}</option>`).join('');
+    products.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — ${productAdminPriceLabel(p)}</option>`).join('');
 }
 
 function pickCatalogItem() {
   const sel = $('#catalogPick');
   const p = products.find(x => x.id === sel.value);
   if (!p) { showStatus('Escolha um produto na lista para incluir no pedido.', 'warn'); return; }
-  useFirstEmptyRow({ name: p.name, qty: 1, price: num(p.price) });
+  useFirstEmptyRow({ name: p.name, qty: 1, price: productMinPrice(p) });
   sel.value = '';
   updateOrderPreview();
 }
@@ -1381,9 +1393,9 @@ function renderTestUseOptions() {
     const comboId = $('#ptuCombo').value || conf.combos?.[0]?.id || '';
     testUseRecipeKey = `${modelId}::${size}::${comboId}`;
     testUseRecipe = conf.recipes?.[testUseRecipeKey] || null;
-    testUseFile = String(conf.files?.[`${modelId}::${size}`] || '');
+    testUseFile = String(conf.files?.[`${modelId}::${size}`] || conf.arquivo || '');
   } else {
-    testUseRecipe = null; testUseRecipeKey = ''; testUseFile = '';
+    testUseRecipe = null; testUseRecipeKey = ''; testUseFile = String(conf.arquivo || '');
   }
   if (testUseRecipe?.grams && Object.keys(testUseRecipe.grams).length) {
     $('#ptuManualSection').style.display = 'none';
@@ -2440,54 +2452,86 @@ window.syncStockOpFields = syncStockOpFields;
 
 /* ------------------------- fim do estoque de produtos -------------------- */
 
-/* Custo de uma receita (filamento + energia + desgaste + falha + acabamento + embalagem),
-   sem o multiplicador. É a mesma conta usada no site e na calculadora. */
-function recipeUnitCost(recipe) {
-  if (!recipe) return null;
-  const hours = Number(recipe.hours || 0);
-  if (!(hours > 0)) return null;
-  const grams = recipe.grams || {};
-  const ids = Object.keys(grams);
-  if (!ids.length) return null;
-  let material = 0;
-  for (const fid of ids) {
-    const g = Number(grams[fid]);
-    const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
-    if (!f || !(g > 0)) return null;
-    material += (g / 1000) * pricePerKg(f);
+/* Preço automático. A mesma conta está em api/catalogo.php (mm_preco_receita), que é a que cobra. */
+const PACK_SIZES = { P: 'Pequena', M: 'Média', G: 'Grande' };
+const packSizeOf = (conf, size) => (PACK_SIZES[conf?.embTam?.[size]] ? conf.embTam[size] : ({ 'Médio': 'M', 'Grande': 'G' }[size] || 'P'));
+
+function normalPackValue(tam) {
+  const ordem = ['P', 'M', 'G'];
+  for (const t of ordem.slice(ordem.indexOf(tam))) {
+    const l = lojaCfg.embalagens.filter(e => e.ativa && !e.presente && e.tamanho === t).map(e => Number(e.valor));
+    if (l.length) return Math.min(...l);
   }
-  const energy = (Number(settings.watts ?? 120) / 1000) * Number(settings.tariff ?? .95) * hours;
-  const wear = Number(settings.dep ?? .4) * hours;
-  const fail = (material + energy + wear) * Number(settings.fail ?? 10) / 100;
-  const labor = Number(recipe.laborMinutes || 0) / 60 * Number(settings.labor ?? 40);
-  return material + energy + wear + fail + labor + Number(settings.pack ?? 2.5);
+  return Number(settings.pack ?? 2.5);
 }
 
-function productRecipeCosts(p) {
+/** Rolo que vale para o preço: se o escolhido acabou, outro do mesmo material e cor. */
+function rollForPrice(fid) {
+  const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
+  if (!f || weightLeft(f) > 0) return f || null;
+  const chave = x => `${x.material}|${x.color}`.trim().toLowerCase();
+  return filaments.filter(x => weightLeft(x) > 0 && chave(x) === chave(f)).sort((a, b) => Number(b.dbId ?? b.id) - Number(a.dbId ?? a.id))[0] || null;
+}
+
+function ringValue(conf, name, id) {
+  const modo = conf?.argola?.modo;
+  if (modo === 'sem') return 0;
+  if (modo === 'valor') return Math.max(0, Number(conf.argola.valor) || 0);
+  return slugify(name || '').includes('chaveiro') || lojaCfg.comArgola.includes(String(id)) ? Number(lojaCfg.argola) || 0 : 0;
+}
+
+/** Conta aberta de uma receita; { falta } quando ainda não dá para calcular. */
+function recipeBreakdown(recipe, size, conf, name, id) {
+  const ids = Object.keys(recipe?.grams || {});
+  if (!ids.length) return { falta: 'Marque os filamentos usados.' };
+  const n = Math.max(1, Math.floor(Number(recipe.pieces) || 1)), hours = Number(recipe.hours || 0) / n;
+  let material = 0;
+  for (const fid of ids) {
+    const g = Number(recipe.grams[fid]);
+    if (!(g > 0)) return { falta: 'Informe os gramas de cada filamento.' };
+    const f = rollForPrice(fid);
+    if (!f) return { falta: 'Um dos rolos acabou. Escolha outro para o preço voltar ao site.' };
+    material += g / n / 1000 * pricePerKg(f);
+  }
+  if (!(hours > 0)) return { falta: 'Informe o tempo de impressão.' };
+  const machine = (Number(settings.watts ?? 120) / 1000 * Number(settings.tariff ?? .95) + Number(settings.dep ?? .4)) * hours;
+  const fail = (material + machine) * Number(settings.fail ?? 10) / 100;
+  const labor = Number(recipe.laborMinutes || 0) / 60 * Number(settings.labor ?? 40);
+  const extra = Math.max(0, Number(recipe.extra || 0)), pack = normalPackValue(packSizeOf(conf, size));
+  const cost = material + machine + fail + labor + extra + pack, mult = Math.max(1, Number(settings.mult ?? 3)), ring = ringValue(conf, name, id);
+  return { material, machine, fail, labor, extra, pack, cost, mult, ring, price: Math.ceil(cost * mult * 2 - 1e-6) / 2 + ring };
+}
+
+function productBreakdowns(p) {
   const conf = p?.productConfiguration;
   if (!conf?.enabled) return [];
-  return Object.values(conf.recipes || {}).map(recipeUnitCost).filter(v => v !== null);
+  return Object.entries(conf.recipes || {}).map(([k, r]) => recipeBreakdown(r, k.split('::')[1], conf, p.name, p.id)).filter(b => !b.falta);
 }
 
 /** Menor custo de receita do produto (null quando não há receita completa) */
 function productMinCost(p) {
-  const costs = productRecipeCosts(p);
-  return costs.length ? Math.min(...costs) : null;
+  const l = productBreakdowns(p).map(b => b.cost);
+  return l.length ? Math.min(...l) : null;
+}
+
+function productMinPrice(p) {
+  const auto = productBreakdowns(p).map(b => b.price);
+  if (auto.length) return Math.min(...auto);
+  const ring = ringValue(p.productConfiguration, p.name, p.id), tam = (p.sizeOptions || []).map(o => num(o.price)).filter(v => v > 0);
+  const base = tam.length ? Math.min(...tam) : num(p.price);
+  return base > 0 ? base + ring : 0;
 }
 
 function productAdminPriceLabel(p) {
-  const conf = p.productConfiguration;
-  if (!conf?.enabled) return money(p.price);
-  const costs = productRecipeCosts(p);
-  return costs.length
-    ? `A partir de ${money(Math.min(...costs) * Math.max(1, Number(settings.mult ?? 3)))}`
-    : 'Receita incompleta';
+  const l = productBreakdowns(p), v = productMinPrice(p);
+  if (p.productConfiguration?.enabled && !l.length) return 'Faltam dados da impressão';
+  return (l.length > 1 || (!l.length && (p.sizeOptions || []).length > 1) ? 'A partir de ' : '') + money(v);
 }
 
 /** Nomes dos arquivos de impressão salvos no produto (para reimprimir) */
 function productFilesList(p) {
-  const files = p?.productConfiguration?.files || {};
-  return [...new Set(Object.values(files).map(f => String(f || '').trim()).filter(Boolean))];
+  const conf = p?.productConfiguration || {};
+  return [...new Set([conf.arquivo, ...Object.values(conf.files || {})].map(f => String(f || '').trim()).filter(Boolean))];
 }
 
 /** Rótulo de um rolo: "Preto · PLA" */
@@ -2624,7 +2668,7 @@ function toggleProductConfig() {
   const on = !!$('#f_useConfig')?.checked;
   const fields = $('#productConfigFields');
   if (fields) fields.style.display = on ? 'block' : 'none';
-  document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = on; });
+  document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = on; input.style.display = on ? 'none' : ''; });
   if ($('#manualPriceField')) $('#manualPriceField').style.display = on ? 'none' : '';
   if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = on ? 'none' : '';
   if (on && !$('#productModelEditor')?.children.length) {
@@ -2828,6 +2872,8 @@ function readProductConfiguration() {
       grams,
       hours: readRecipeHours(card),
       laborMinutes: num(card.querySelector('[data-recipe-labor]')?.value),
+      pieces: Math.max(1, Math.floor(num(card.querySelector('[data-recipe-pieces]')?.value) || 1)),
+      extra: num(card.querySelector('[data-recipe-extra]')?.value),
     };
   });
   const files = {};
@@ -2837,8 +2883,11 @@ function readProductConfiguration() {
   return {
     enabled: !!$('#f_useConfig')?.checked,
     mode, models, sizes, combos, recipes, files,
-    giftEnabled: !!$('#f_giftEnabled')?.checked,
-    giftExtra: num($('#f_giftExtra')?.value),
+    arquivo: $('#f_file')?.value.trim() || '',
+    argola: { modo: $('#f_ringMode')?.value || 'padrao', valor: num($('#f_ringValue')?.value) },
+    embTam: Object.fromEntries([...document.querySelectorAll('#productPackSizes select')].map(x => [x.dataset.packSize, x.value])),
+    semPresente: !$('#f_giftOffer')?.checked,
+    ...legacyGift,
   };
 }
 
@@ -2853,6 +2902,7 @@ function readRecipeHours(card) {
 /* Durante loadProductConfiguration as receitas salvas ficam aqui para não se
    perderem enquanto os editores de modelo/combinação são remontados. */
 let recipeSeed = null;
+let legacyGift = {};         // presente no formato antigo, mantido em quem já tinha
 
 function refreshProductRecipes() {
   const host = $('#productRecipeEditor');
@@ -2890,8 +2940,11 @@ function refreshProductRecipes() {
               <label><input type="number" min="0" max="59" step="1" inputmode="numeric" data-recipe-hours-s value="${hasHours ? ss : ''}" placeholder="0"><span>seg</span></label>
             </div>
           </div>
-          <label class="recipe-labor-field">Acabamento (min)<input type="number" min="0" step="1" inputmode="numeric" data-recipe-labor value="${old.laborMinutes ?? 0}" placeholder="0"></label>
+          <label class="recipe-labor-field">Acabamento por peça (min)<input type="number" min="0" step="1" inputmode="numeric" data-recipe-labor value="${old.laborMinutes ?? 0}" placeholder="0"></label>
+          <label class="recipe-labor-field">Peças nesta impressão<input type="number" min="1" step="1" inputmode="numeric" data-recipe-pieces value="${old.pieces || 1}"></label>
+          <label class="recipe-labor-field">Outros materiais por peça (R$)<input type="number" min="0" step="0.01" inputmode="decimal" data-recipe-extra value="${old.extra || 0}"></label>
         </div>
+        <div class="recipe-price" data-recipe-price aria-live="polite"></div>
       </div>`;
     }).join('');
     groups.push(`<div class="recipe-group" data-group-key="${escapeHtml(groupKey)}">
@@ -2904,24 +2957,61 @@ function refreshProductRecipes() {
   }));
   host.innerHTML = groups.length
     ? groups.join('')
-    : '<p class="hint">Adicione um modelo, marque os tamanhos (ou use Único) e configure as cores/combinações de filamento.</p>';
+    : '<p class="hint">Dê um nome ao modelo e escolha os filamentos usados.</p>';
+  renderPackSizes(conf);
+  updateRecipePrices();
 }
 window.refreshProductRecipes = refreshProductRecipes;
+
+/** Um tamanho de embalagem para cada tamanho da peça */
+function renderPackSizes(conf) {
+  const host = $('#productPackSizes');
+  if (!host) return;
+  const saved = recipeSeed ? { embTam: recipeSeed.embTam || {} } : conf;
+  host.innerHTML = conf.sizes.map(size => `<label class="fld"><span>Embalagem${size === 'Único' ? '' : ` do ${escapeHtml(size.toLowerCase())}`}</span><select data-pack-size="${escapeHtml(size)}" onchange="updateRecipePrices()">${Object.entries(PACK_SIZES).map(([k, t]) => `<option value="${k}" ${packSizeOf(saved, size) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
+}
+
+function updateRecipePrices() {
+  if (!$('#productRecipeEditor')) return;
+  const conf = readProductConfiguration(), name = $('#f_name')?.value || '';
+  document.querySelectorAll('#productRecipeEditor .recipe-card').forEach(card => {
+    const key = card.dataset.recipeKey, b = recipeBreakdown(conf.recipes[key], key.split('::')[1], conf, name, editingId);
+    card.querySelector('[data-recipe-price]').innerHTML = b.falta ? `<small class="hint">${escapeHtml(b.falta)}</small>`
+      : `<b>Preço no site: ${money(b.price)}</b><small>Filamento ${money(b.material)} · energia e desgaste ${money(b.machine)} · falhas ${money(b.fail)} · acabamento ${money(b.labor)} · embalagem ${money(b.pack)}${b.extra ? ` · outros ${money(b.extra)}` : ''}<br>Custo ${money(b.cost)} × ${b.mult.toLocaleString('pt-BR')}${b.ring ? ` + argola ${money(b.ring)}` : ''}</small>`;
+  });
+  const ring = ringValue(conf, name, editingId), padrao = $('#f_ringMode')?.value === 'padrao';
+  if ($('#ringHint')) $('#ringHint').textContent = padrao ? (ring ? `Este produto recebe ${money(ring)}, o valor de Ajustes.` : 'O padrão soma a argola só em produtos com “chaveiro” no nome ou marcados na Vitrine.') : '';
+}
+window.updateRecipePrices = updateRecipePrices;
+
+function syncRingField() {
+  $('#f_ringValue').disabled = $('#f_ringMode').value !== 'valor';
+  if ($('#f_ringMode').value === 'valor' && !$('#f_ringValue').value) $('#f_ringValue').value = lojaCfg.argola;
+  updateRecipePrices();
+}
+window.syncRingField = syncRingField;
+$('#productForm')?.addEventListener('input', e => { if (e.target.closest('#productRecipeEditor') || e.target.id === 'f_name') updateRecipePrices(); });
 
 function loadProductConfiguration(conf = {}) {
   $('#f_useConfig').checked = !!conf.enabled;
   const mode = ['choices', 'color'].includes(conf.mode) ? conf.mode : 'fixed';
   $('#f_comboMode').value = mode;
-  $('#f_giftEnabled').checked = !!conf.giftEnabled;
-  $('#f_giftExtra').value = Number(conf.giftExtra || 0);
+  $('#f_manualPrice').checked = !conf.enabled;
+  legacyGift = conf.giftEnabled ? { giftEnabled: true, giftExtra: Number(conf.giftExtra || 0) } : {};
+  $('#f_file').value = conf.arquivo || '';
+  $('#f_ringMode').value = ['valor', 'sem'].includes(conf.argola?.modo) ? conf.argola.modo : 'padrao';
+  $('#f_ringValue').value = conf.argola?.modo === 'valor' ? conf.argola.valor : '';
+  $('#f_ringValue').disabled = conf.argola?.modo !== 'valor';
+  $('#f_giftOffer').checked = !conf.semPresente;
   $('#productModelEditor').innerHTML = '';
   $('#productComboEditor').innerHTML = '';
-  recipeSeed = { recipes: conf.recipes || {}, files: conf.files || {} };
+  recipeSeed = { recipes: conf.recipes || {}, files: conf.files || {}, embTam: conf.embTam || {} };
   (conf.models?.length ? conf.models : (conf.enabled ? [{ name: 'Modelo principal' }] : [])).forEach(m => addProductModel(m));
   (conf.combos?.length ? conf.combos : (conf.enabled ? [{ label: '', filamentIds: [] }] : [])).forEach(c => addProductCombo(c));
+  refreshProductRecipes();
   recipeSeed = null;
   $('#productConfigFields').style.display = conf.enabled ? 'block' : 'none';
-  document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = !!conf.enabled; });
+  document.querySelectorAll('.size-option-row [data-size-price]').forEach(input => { input.disabled = !!conf.enabled; input.style.display = conf.enabled ? 'none' : ''; });
   if ($('#manualPriceField')) $('#manualPriceField').style.display = conf.enabled ? 'none' : '';
   if ($('#manualPriceLabelField')) $('#manualPriceLabelField').style.display = conf.enabled ? 'none' : '';
   handleComboModeChange();
@@ -2934,7 +3024,7 @@ function newProduct() {
   if ($('#photoUploadStatus')) { $('#photoUploadStatus').textContent = ''; $('#photoUploadStatus').className = 'photo-upload-status'; }
   showProductPhotoPreview('');
   setProductSizeOptions([]);
-  loadProductConfiguration({});
+  loadProductConfiguration({ enabled: true });
   renderCategoryOptions((categories[0] || DEFAULT_CATEGORIES[0]).id);
   $('#f_id').value = '';
   $('#specsEditor').innerHTML = '';
@@ -3171,20 +3261,64 @@ function loadSettingsForm() {
   $('#s_pack').value = settings.pack;
   $('#s_fail').value = settings.fail;
   $('#s_mult').value = settings.mult;
+  $('#s_ring').value = lojaCfg.argola;
+  $('#s_ring').disabled = !Server.online;
+  $('#packPanel').style.display = Server.online ? '' : 'none';
+  renderPacks();
 }
 
 async function saveSettings() {
   settings = {
+    ...settings,
     pla: num($('#s_pla').value), petg: num($('#s_petg').value), other: num($('#s_other').value),
     tariff: num($('#s_tariff').value), watts: num($('#s_watts').value), dep: num($('#s_dep').value),
     labor: num($('#s_labor').value), pack: num($('#s_pack').value),
     fail: num($('#s_fail').value), mult: num($('#s_mult').value),
   };
+  try {
+    if (Server.online) lojaCfg = (await Server.call('loja_custos', { argola: num($('#s_ring').value) })).loja;
+  } catch (err) { showStatus('Não foi possível salvar a argola: ' + err.message, 'warn'); return; }
   await persistSettings('Custos padrão salvos.');
+  renderTable();
   fillCalcFromSettings();
   recalc();
 }
 window.saveSettings = saveSettings;
+
+/* ------------------------------- Embalagens ------------------------------- */
+function addPackRow(e = { nome: '', tamanho: 'P', valor: '', presente: false, ativa: true }) {
+  const row = document.createElement('div');
+  row.className = 'pack-row';
+  row.dataset.id = e.id || '';
+  row.innerHTML = `
+    <label class="fld"><span>Nome</span><input type="text" class="pk-name" maxlength="40" value="${escapeHtml(e.nome)}" placeholder="Ex.: Caixa kraft com laço"></label>
+    <label class="fld"><span>Tamanho</span><select class="pk-size">${Object.entries(PACK_SIZES).map(([k, t]) => `<option value="${k}" ${e.tamanho === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="fld"><span>Valor (R$)</span><input type="number" class="pk-value" min="0" step="0.01" value="${e.valor}"></label>
+    <label class="check"><input type="checkbox" class="pk-gift" ${e.presente ? 'checked' : ''}> De presente</label>
+    <label class="check"><input type="checkbox" class="pk-on" ${e.ativa ? 'checked' : ''}> Disponível</label>
+    <button type="button" class="rm" aria-label="Remover embalagem" onclick="this.parentElement.remove()">✕</button>`;
+  $('#packEditor').appendChild(row);
+}
+
+function renderPacks() {
+  const host = $('#packEditor');
+  if (!host) return;
+  host.innerHTML = lojaCfg.embalagens.length ? '' : '<p class="hint">Nenhuma cadastrada: o preço usa o valor único de embalagem dos custos padrão, e o cliente não vê opções.</p>';
+  lojaCfg.embalagens.forEach(e => addPackRow(e));
+}
+
+async function savePacks() {
+  const embalagens = [...document.querySelectorAll('#packEditor .pack-row')].map(row => ({
+    id: row.dataset.id, nome: row.querySelector('.pk-name').value.trim(), tamanho: row.querySelector('.pk-size').value,
+    valor: row.querySelector('.pk-value').value, presente: row.querySelector('.pk-gift').checked, ativa: row.querySelector('.pk-on').checked,
+  }));
+  try {
+    lojaCfg = (await Server.call('loja_custos', { embalagens })).loja;
+    renderPacks(); renderTable(); fillMLProducts();
+    showStatus('Embalagens salvas. Os preços automáticos já usam os valores novos.', 'ok');
+  } catch (err) { showStatus('Não foi possível salvar: ' + err.message, 'warn'); }
+}
+window.savePacks = savePacks;
 
 function exportJSON() {
   const content = `/* Catálogo exportado do painel - ${new Date().toLocaleString('pt-BR')} */

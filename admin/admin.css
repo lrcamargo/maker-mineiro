@@ -915,3 +915,13 @@ tr.inactive .strong { text-decoration: line-through; text-decoration-color: rgba
 }
 .combo-color-pick { display: flex; align-items: center; gap: 8px; }
 .combo-color-pick select { flex: 1; max-width: 340px; }
+
+/* Preço automático e embalagens */
+.price-mode { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 10px 0; }
+.recipe-price { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+.recipe-price b { display: block; font-size: 1rem; }
+.recipe-price small { display: block; margin-top: 3px; color: var(--muted); font-size: .78rem; line-height: 1.5; }
+.pack-row { display: grid; grid-template-columns: minmax(120px, 1.5fr) minmax(122px, 1fr) minmax(74px, .7fr) 34px; gap: 8px 10px; align-items: end; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.pack-row .check { grid-row: 2; }
+.pack-row .rm { grid-row: 1; grid-column: 4; }
+@media (max-width: 620px) { .pack-row { grid-template-columns: 1fr 1fr 34px; } .pack-row .fld:first-child { grid-column: 1 / 3; } .pack-row .check { grid-row: auto; } .pack-row .rm { grid-column: 3; } }
