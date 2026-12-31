@@ -219,7 +219,7 @@ try {
         case 'arquivo': // ZIP enviado em partes, para caber no limite de upload da hospedagem
             $id = (int)($_GET['id'] ?? 0);
             $p = la_pedido($id);
-            if (!(int)$p['paid'] && !(int)$p['teste']) throw new LojaErro('Os arquivos só são gerados depois do pagamento.');
+            if ($p['status'] === 'cancelado' && !(int)$p['paid'] && !(int)$p['teste']) throw new LojaErro('Este pedido foi cancelado.');
             $env = preg_match('/^[a-f0-9]{16}$/', (string)($_GET['envio'] ?? '')) ? $_GET['envio'] : throw new LojaErro('Envio inválido.');
             if (!is_dir(loja_pasta()) && !mkdir(loja_pasta(), 0750, true)) throw new LojaErro('Não consegui criar a pasta api/privado/pedidos.');
             $tmp = loja_pasta() . "/{$env}.parte";

@@ -56,7 +56,7 @@ ve('limite do cupom', (await P('orcar', { itens: [boa], cupom: 'VOLTA10' })).j.c
 let d = (await A('painel')).j, p = d.pedidos[0]; ve('comissão sobre peças, sem frete', Math.abs(p.parceiro.comissao - Math.round((p.total - p.frete) * 15) / 100) < 0.011, JSON.stringify(p.parceiro));
 const zipFalso = new Uint8Array([0x50, 0x4b, 3, 4, ...Array(200).fill(7)]), sobe = (id, n = zipFalso.length) => A(`arquivo&id=${id}&envio=0123456789abcdef&parte=0&fim=1&bytes=${n}&versao=1&usos=${encodeURIComponent('[{"material":"PETG","cor":"Rosa","gramas":12.3}]')}`, zipFalso);
 const ct = p.itens[0].cfg.nfcContatos; ve('contatos do NFC', ct?.length === 2 && ct[0].nome === 'Letícia b' && ct[0].telefone === '35999990000', JSON.stringify(ct));
-ve('arquivo só depois de pago', !(await sobe(p.id)).j.ok);
+d = (await sobe(p.id)).j; { const x = d.pedidos?.[0]; ve('arquivo antes do pagamento não muda o pedido', x?.arquivos.length === 1 && !x.pago && !x.pagoEm && x.status === p.status && x.total === p.total && !x.baixaEm, d.error); }
 d = (await A('pedido', { id: p.id, pago: true, meio: 'Pix' })).j; p = d.pedidos[0]; ve('pagamento manual', p.pago && p.pagoEm && p.prazo && p.meio === 'Pix'); ve('aviso por e-mail', !!p.avisadoEm); ve('confirmar de novo não repete', (await A('pedido', { id: p.id, pago: true, meio: 'Pix' })).j.pedidos[0].pagoEm === p.pagoEm);
 ve('pix some depois de pago', (await P('acompanhar', { token: tk })).j.pedido.pix === null);
 ve('arquivo incompleto recusado', !(await sobe(p.id, 999)).j.ok); d = (await sobe(p.id)).j; ve('arquivo guardado', d.pedidos?.[0].arquivos.length === 1, d.error); const fid = d.pedidos[0].arquivos[0].id;

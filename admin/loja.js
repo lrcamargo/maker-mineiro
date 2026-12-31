@@ -1,7 +1,7 @@
 /* Painel da loja de personalizados. Usa o mesmo login do painel da oficina. */
 import { h, $, reais, num, recado, fundo } from '../volta-as-aulas/util.js';
 import { qr } from '../volta-as-aulas/compra.js';
-import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js?v=20261231-6'; // muda a cada versão: a hospedagem já guardou este arquivo por 7 dias
+import { gerarArquivos, pecasDo, outrosDo, coresUsadas, linkNfc } from './producao.js?v=20261231-7'; // muda a cada versão: a hospedagem já guardou este arquivo por 7 dias
 
 let D = null, csrf = '', aba = location.hash.slice(1) || 'pedidos', andamento = '', gerando = false; const falhas = new Map(), abertos = new Set();
 const SIT = { novo: 'Na fila', producao: 'Em produção', pronto: 'Pronto', entregue: 'Entregue', cancelado: 'Cancelado' };
@@ -12,6 +12,8 @@ const hex = (m, c) => D.cores[m]?.find((x) => x.nome === c)?.hex || D.ajustes.co
 const teste = (p) => p.canal === 'Peça teste';
 const conta = (p) => !p.teste && !teste(p) && p.status !== 'cancelado'; // entra no caixa
 const liberado = (p) => p.pago || p.teste;
+// arquivos gerados para conversar com o cliente, antes do pagamento: saem de novo na confirmação, já com prazo, frete e total definitivos
+const previos = (p) => p.arquivos.length > 0 && !!p.pagoEm && p.arquivos.at(-1).criado < p.pagoEm;
 const naFila = (p) => liberado(p) && ['novo', 'producao'].includes(p.status);
 
 async function pedir(acao, corpo, extra = '') {
@@ -44,7 +46,7 @@ async function gerarUm(p) {
 }
 async function gerarPendentes() {
   if (gerando || !D) return; gerando = true;
-  try { let p; while ((p = D.pedidos.find((x) => naFila(x) && !x.anonimo && pecasDo(x).length && !x.arquivos.length && !falhas.has(x.id)))) { try { await gerarUm(p); } catch (e) { console.error(e); falhas.set(p.id, e.message); } desenhar(); } } finally { gerando = false; andamento = ''; pintarAndamento(); }
+  try { let p; while ((p = D.pedidos.find((x) => naFila(x) && !x.anonimo && pecasDo(x).length && (!x.arquivos.length || previos(x)) && !falhas.has(x.id)))) { try { await gerarUm(p); } catch (e) { console.error(e); falhas.set(p.id, e.message); } desenhar(); } } finally { gerando = false; andamento = ''; pintarAndamento(); }
 }
 const pintarAndamento = () => { const e = $('#andamento'); if (e) { e.textContent = andamento; e.hidden = !andamento; } };
 
@@ -80,13 +82,14 @@ function cartao(p) {
       h('div', { classe: 'pl-acoes' }, h('label', {}, 'Situação '), sel, !p.manual && h('label', {}, 'Prazo ', campoPrazo(p)),
         !p.pago && !p.teste && !p.freteCombinar && p.status !== 'cancelado' && [p.token && p.telefone && h('a', { classe: 'btn btn-ghost btn-sm', target: '_blank', rel: 'noopener', href: `${zap(p.telefone)}?text=${encodeURIComponent(`Olá! O total do pedido ${p.codigo} é ${reais(p.total)}${p.frete > 0 ? `, com ${reais(p.frete)} de frete` : ''}. O pagamento e o andamento ficam nesta página: ${new URL('../loja/#pedido-' + p.token, location.href)}`)}` }, 'Mandar o total no WhatsApp'), meio, bt('Confirmar pagamento', () => confirm(`Você conferiu o recebimento de ${reais(p.total)} do pedido ${p.codigo}?`) && fazer('pedido', { id: p.id, pago: true, meio: meio.value }, 'Pagamento confirmado.'), 'btn-primary'), !p.manual && D.servicos.mercadoPago && bt('Conferir no Mercado Pago', () => fazer('conferir_mp', { id: p.id }))],
         f && h('a', { classe: 'btn btn-primary btn-sm', href: `../api/loja_admin.php?action=baixar&id=${f.id}` }, `Baixar ZIP (${num(f.bytes / 1048576, 1)} MB)`),
-        liberado(p) && !p.anonimo && pecas.length > 0 && bt(f ? 'Gerar de novo' : 'Gerar arquivos', async (e) => { if (gerando) return recado('Já estou gerando outro pedido. Aguarde.'); gerando = true; e.target.disabled = true; try { await gerarUm(p); recado('Arquivos prontos.'); } catch (x) { falhas.set(p.id, x.message); } gerando = false; andamento = ''; desenhar(); gerarPendentes(); }),
+        (liberado(p) || p.status !== 'cancelado') && !p.anonimo && pecas.length > 0 && bt(f ? 'Gerar de novo' : 'Gerar arquivos', async (e) => { if (gerando) return recado('Já estou gerando outro pedido. Aguarde.'); gerando = true; e.target.disabled = true; try { await gerarUm(p); recado('Arquivos prontos.'); } catch (x) { falhas.set(p.id, x.message); } gerando = false; andamento = ''; desenhar(); gerarPendentes(); }),
         p.manual && h('a', { classe: 'btn btn-ghost btn-sm', href: `index.html#pedido-${p.id}` }, 'Editar pedido'),
         bt('Excluir', () => confirm(`Excluir o pedido ${p.codigo}? Ele também sai do caixa. Não dá para desfazer.`) && fazer('excluir', { id: p.id })),
         bt(p.teste ? 'Não é teste' : 'Marcar como teste', () => confirm(p.teste ? `Voltar ${p.codigo} para pedido normal? Ele entra de novo na receita ou no “a receber”.` : `Marcar ${p.codigo} como teste? Ele sai da receita, do “a receber” e da comissão, e vai para a produção sem pagamento. Você pode desfazer.${p.pago ? ' O pagamento registrado não é devolvido ao cliente.' : ''}`) && fazer('teste', { id: p.id, teste: !p.teste }, p.teste ? 'Voltou a ser um pedido normal.' : 'Marcado como teste.')),
         p.pago && !p.teste && bt('Desfazer pagamento', () => confirm(`Marcar ${p.codigo} como não pago?`) && fazer('pedido', { id: p.id, pago: false })),
         ['entregue', 'cancelado'].includes(p.status) && !p.anonimo && !p.manual && bt('Apagar dados pessoais', () => confirm(`Apagar nomes, contatos e arquivos de ${p.codigo}? Não dá para desfazer. Valores e datas continuam no caixa.`) && fazer('anonimizar', { id: p.id }))),
-      (f || ((p.teste || avulsos) && usos.length > 0)) && !p.baixaEm && h('details', {}, h('summary', {}, 'Dar baixa no filamento'), h('p', {}, p.teste || avulsos ? 'Escreva os gramas que o fatiador mostrou. Os valores já preenchidos são estimativas; deixe 0 nas cores que não usou.' : 'Os valores são estimativas. Troque pelos pesos do fatiador.'), h('div', { classe: 'pl-linha' }, usos.map((u) => { const i = h('input', { type: 'number', min: 0, step: 0.1, value: String(u.gramas) }); entradas.push([u, i]); return h('label', {}, `${u.material} ${u.cor} (g)`, i); }), bt('Dar baixa', () => fazer('baixa', { id: p.id, usos: entradas.map(([u, i]) => ({ ...u, gramas: +i.value })) }, 'Baixa feita no estoque.'), 'btn-primary'))),
+      !liberado(p) && f && h('p', {}, 'Estes arquivos são para conferir com o cliente. O pedido continua aguardando pagamento e fora da produção. Quando o pagamento for confirmado, eles são gerados de novo.'),
+      liberado(p) && (f || ((p.teste || avulsos) && usos.length > 0)) && !p.baixaEm && h('details', {}, h('summary', {}, 'Dar baixa no filamento'), h('p', {}, p.teste || avulsos ? 'Escreva os gramas que o fatiador mostrou. Os valores já preenchidos são estimativas; deixe 0 nas cores que não usou.' : 'Os valores são estimativas. Troque pelos pesos do fatiador.'), h('div', { classe: 'pl-linha' }, usos.map((u) => { const i = h('input', { type: 'number', min: 0, step: 0.1, value: String(u.gramas) }); entradas.push([u, i]); return h('label', {}, `${u.material} ${u.cor} (g)`, i); }), bt('Dar baixa', () => fazer('baixa', { id: p.id, usos: entradas.map(([u, i]) => ({ ...u, gramas: +i.value })) }, 'Baixa feita no estoque.'), 'btn-primary'))),
       p.baixaEm && h('p', {}, `Baixa do filamento em ${data(p.baixaEm)}.`)));
 }
 function telaProducao() {
