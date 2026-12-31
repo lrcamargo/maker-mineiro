@@ -4,7 +4,7 @@
  *  MAKER MINEIRO — conexão e estrutura do banco
  * ============================================================================
  *  Não precisa editar este arquivo. Ele é usado por api.php, public.php
- *  e install.php.
+ *  e pelo instalador (tools/install.php).
  */
 
 declare(strict_types=1);
@@ -51,17 +51,19 @@ function db(): PDO
         ]);
         $pdo->exec("SET time_zone = '-03:00'");
     } catch (PDOException $e) {
+        // a mensagem do MySQL traz o usuário do banco: fica só no registro do servidor
+        error_log('[maker-mineiro] conexão com o banco: ' . $e->getMessage());
         mm_json([
             'ok'    => false,
             'error' => 'Não foi possível conectar ao banco de dados.',
-            'dica'  => 'Confira DB_NAME, DB_USER e DB_PASS em api/config.php. Detalhe técnico: ' . $e->getMessage(),
+            'dica'  => DEBUG ? $e->getMessage() : 'Tente de novo em instantes.',
         ], 500);
     }
     return $pdo;
 }
 
 // ---------------------------------------------------------------------------
-// Estrutura (criada pelo install.php)
+// Estrutura (criada pelo instalador)
 // ---------------------------------------------------------------------------
 function mm_schema(): array
 {

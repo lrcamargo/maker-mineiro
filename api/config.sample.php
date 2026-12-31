@@ -45,9 +45,9 @@ const ADMIN_PASSWORD_HASH = '';
 // Fuso horário usado nas datas do painel
 date_default_timezone_set('America/Sao_Paulo');
 
-// Chave usada pelo instalador (install.php). Troque por algo seu.
-// Depois de instalar, o install.php se bloqueia sozinho.
-const INSTALL_KEY = 'instalar-maker-mineiro';
+// Chave do instalador, só para uma instalação nova (veja tools/install.php).
+// Use 8 caracteres ou mais. Vazia, o instalador fica bloqueado.
+const INSTALL_KEY = '';
 
 // Mostrar erros do PHP na tela? Deixe false em produção.
 const DEBUG = false;
