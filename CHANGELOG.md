@@ -2,6 +2,7 @@
 
 ## 1.12.0 — 31/12/2026
 - "Gerar arquivos" aparece assim que o pedido chega, antes do pagamento. Não muda a situação, a produção nem o estoque. A ficha avisa que o pedido ainda não foi pago, e os arquivos são gerados de novo na confirmação.
+- Identificador de mochila em nuvem: a passagem ficava a até 0,3 mm da beirada, com risco de quebrar. Um gomo novo no alto deixa mais de 5 mm em volta. O teste das peças agora mede o material em volta dos furos.
 
 ## 1.11.1 — 31/12/2026
 - "A receber" do painel tem "Ver a conta": cada pedido em aberto, com itens, frete, desconto e total.
