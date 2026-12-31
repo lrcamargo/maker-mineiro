@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.9.0 — 31/12/2026
+- Venda pelo site baixa o estoque de peças prontas da cor e do tamanho comprados, quando o pagamento é confirmado. Cancelar, desfazer o pagamento ou excluir o pedido devolve.
+- O pedido mostra quais peças já estão prontas e quantas faltam imprimir.
+
 ## 1.8.0 — 31/12/2026
 - Estoque de produtos mostra a foto enviada, e conta as peças prontas por cor, tamanho e modelo.
 - Produtos com uma cor por peça: gramas e tempo são informados uma vez só, para todas as cores.

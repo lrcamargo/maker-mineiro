@@ -102,6 +102,13 @@ function loja_preparar(): void
         }
         mm_setting('loja_schema', 2);
     }
+    if ((int)mm_setting_get('loja_schema', 0) < 3) {
+        // 1.9.0: peças prontas que cada pedido levou. Vazio (NULL) = ainda não passou pelo estoque.
+        if (!mm_column_exists('loja_pedidos', 'prontas')) db()->exec('ALTER TABLE loja_pedidos ADD COLUMN prontas TEXT NULL');
+        // os pedidos pagos antes desta versão já foram acertados à mão
+        db()->exec("UPDATE loja_pedidos SET prontas = '[]' WHERE prontas IS NULL AND pago_em IS NOT NULL");
+        mm_setting('loja_schema', 3);
+    }
 }
 
 // ------------------------------------------------------------------ ajustes
@@ -625,6 +632,7 @@ function loja_confirmar(int $id, string $meio = ''): void
     while ($dias > 0) { $prazo->modify('+1 day'); if ((int)$prazo->format('N') < 6) $dias--; }
     $st = db()->prepare('UPDATE loja_pedidos SET pago_em = NOW(), prazo = COALESCE(prazo, :z) WHERE order_id = :id AND pago_em IS NULL');
     $st->execute([':z' => $prazo->format('Y-m-d'), ':id' => $id]);
+    loja_estoque($id);
     if ($st->rowCount() === 1) loja_avisar($id);
 }
 
@@ -632,6 +640,91 @@ function loja_confirmar(int $id, string $meio = ''): void
 function loja_desfazer_pago(int $id): void
 {
     db()->prepare('UPDATE loja_pedidos SET pago_em = NULL, avisado_em = NULL WHERE order_id = :id')->execute([':id' => $id]);
+    loja_estoque($id);
+}
+
+/**
+ * Deixa o estoque de peças prontas de acordo com a situação do pedido. Pode ser chamada quantas vezes for preciso:
+ * pago tira do estoque o que houver; cancelado, sem pagamento ou excluído devolve; entregue não muda mais.
+ */
+function loja_estoque(int $id, bool $excluir = false): void
+{
+    $pdo = db();
+    if ($pdo->inTransaction()) return;
+    try {
+        loja_preparar();
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('SELECT l.itens, l.prontas, o.code, o.paid, o.status FROM loja_pedidos l JOIN orders o ON o.id = l.order_id WHERE l.order_id = :id FOR UPDATE');
+        $st->execute([':id' => $id]);
+        $p = $st->fetch();
+        $leva = $p && !$excluir && (int)$p['paid'] === 1 && $p['status'] !== 'cancelado';
+        if ($p && $leva && $p['prontas'] === null) {
+            $l = [];
+            foreach (json_decode((string)$p['itens'], true) ?: [] as $n => $i) {
+                if (empty($i['catalogo']) || !isset($i['chaves'])) continue;
+                foreach (loja_estoque_mover((string)$i['catalogo'], (array)$i['chaves'], !empty($i['unica']), (int)$i['qtd'], (string)$p['code']) as $x) $l[] = $x + ['item' => $n];
+            }
+            $pdo->prepare('UPDATE loja_pedidos SET prontas = :p WHERE order_id = :id')->execute([':p' => json_encode($l, JSON_UNESCAPED_UNICODE), ':id' => $id]);
+        } elseif ($p && !$leva && $p['prontas'] !== null && $p['status'] !== 'entregue') {
+            foreach (json_decode((string)$p['prontas'], true) ?: [] as $x) loja_estoque_devolver($x, (string)$p['code']);
+            $pdo->prepare('UPDATE loja_pedidos SET prontas = NULL WHERE order_id = :id')->execute([':id' => $id]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        // o pagamento vale mesmo se o estoque falhar
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('[maker-mineiro] estoque do pedido ' . $id . ': ' . $e->getMessage());
+    }
+}
+
+function loja_estoque_ler(string $produto): ?array
+{
+    $st = db()->prepare('SELECT stock_qty, stock_variants, track_stock FROM products WHERE id = :id FOR UPDATE');
+    $st->execute([':id' => $produto]);
+    $r = $st->fetch();
+    if (!$r || !(int)$r['track_stock']) return null;
+    return ['total' => (int)$r['stock_qty'], 'v' => array_column(mm_stock_variants(json_decode((string)$r['stock_variants'], true) ?: []), null, 'key')];
+}
+
+function loja_estoque_gravar(string $produto, array $e, int $delta, string $motivo, string $nota): void
+{
+    db()->prepare('UPDATE products SET stock_qty = :q, stock_variants = :v WHERE id = :id')
+        ->execute([':q' => $e['total'], ':v' => json_encode(array_values(array_filter($e['v'], fn($x) => $x['qty'] > 0)), JSON_UNESCAPED_UNICODE), ':id' => $produto]);
+    db()->prepare('INSERT INTO product_moves (product_id, delta, qty_after, reason, note) VALUES (:id, :d, :q, :r, :n)')
+        ->execute([':id' => $produto, ':d' => $delta, ':q' => $e['total'], ':r' => $motivo, ':n' => mb_substr($nota, 0, 255)]);
+}
+
+/** Tira até $qtd peças da opção vendida. Peça sem cor definida só sai quando o produto tem uma versão só. */
+function loja_estoque_mover(string $produto, array $chaves, bool $unica, int $qtd, string $codigo): array
+{
+    $out = [];
+    if (!($e = loja_estoque_ler($produto))) return $out;
+    foreach ($chaves as $k) {
+        $n = min($qtd, $e['v'][$k]['qty'] ?? 0);
+        if ($n <= 0) continue;
+        $rotulo = $e['v'][$k]['label'];
+        $e['v'][$k]['qty'] -= $n; $e['total'] -= $n; $qtd -= $n;
+        $out[] = ['produto' => $produto, 'chave' => $k, 'rotulo' => $rotulo, 'qtd' => $n];
+        loja_estoque_gravar($produto, $e, -$n, 'Venda no site', implode(' · ', array_filter([$rotulo, $codigo])));
+    }
+    $n = $unica ? min($qtd, $e['total'] - array_sum(array_column($e['v'], 'qty'))) : 0;
+    if ($n > 0) {
+        $e['total'] -= $n;
+        $out[] = ['produto' => $produto, 'chave' => '', 'rotulo' => '', 'qtd' => $n];
+        loja_estoque_gravar($produto, $e, -$n, 'Venda no site', $codigo);
+    }
+    return $out;
+}
+
+function loja_estoque_devolver(array $x, string $codigo): void
+{
+    if (!($e = loja_estoque_ler($x['produto']))) return;
+    $e['total'] += $x['qtd'];
+    if ($x['chave'] !== '') {
+        $e['v'][$x['chave']] ??= ['key' => $x['chave'], 'label' => $x['rotulo'], 'qty' => 0];
+        $e['v'][$x['chave']]['qty'] += $x['qtd'];
+    }
+    loja_estoque_gravar($x['produto'], $e, $x['qtd'], 'Venda desfeita', implode(' · ', array_filter([$x['rotulo'], $codigo])));
 }
 
 /** E-mail à oficina: pedido novo (esperando pagamento) ou pago (liberado para produção). */
@@ -742,6 +835,7 @@ function loja_criar_pedido(array $in): array
 function loja_apagar(int $id): void
 {
     if (!mm_table_exists('loja_pedidos')) return;
+    loja_estoque($id, true);
     loja_apagar_arquivos($id);
     db()->prepare('DELETE FROM loja_pedidos WHERE order_id = :id')->execute([':id' => $id]);
 }

@@ -75,6 +75,7 @@ function mm_loja(string $o_que, int $id, bool $pago = false): void
     if ($id <= 0 || !mm_table_exists('loja_pedidos')) return;
     require_once __DIR__ . '/loja_nucleo.php';
     if ($o_que === 'apagar') loja_apagar($id);
+    elseif ($o_que === 'situacao') loja_estoque($id);
     elseif ($pago) loja_confirmar($id);
     else loja_desfazer_pago($id);
 }
@@ -745,6 +746,7 @@ switch ($action) {
         $in = body();
         db()->prepare('UPDATE orders SET status=:s WHERE id=:id')
             ->execute([':s' => (string)($in['status'] ?? 'novo'), ':id' => (int)($in['dbId'] ?? 0)]);
+        mm_loja('situacao', (int)($in['dbId'] ?? 0));
         mm_json(['ok' => true, 'orders' => fetch_orders(), 'stats' => mm_stats()]);
         break;
 

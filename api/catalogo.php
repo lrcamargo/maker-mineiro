@@ -89,6 +89,7 @@ function mm_catalogo_publico(): array
             'models' => array_map(fn($m) => ['id' => $m['id'] ?? '', 'name' => $m['name'] ?? '', 'image' => $m['image'] ?? ''], $conf['models'] ?? []),
             'sizes' => array_values($conf['sizes'] ?? []),
             'combos' => $comboOut,
+            'totalCombos' => count($conf['combos'] ?? []), // com as cores que estão sem filamento
             'prices' => $prices,
             'medidas' => (object)mm_medidas($conf),
         ];
@@ -111,6 +112,7 @@ function mm_catalogo_publico(): array
             'sizeOptions' => array_map(fn($o) => ['size' => (string)($o['size'] ?? ''), 'price' => round((float)($o['price'] ?? 0) + ((float)($o['price'] ?? 0) > 0 ? $argola : 0), 2)] + (array)$o, json_decode((string)($r['size_options'] ?? '[]'), true) ?: []),
             'productConfiguration' => $publicConf,
             'embalagens'  => mm_presentes_do_produto($a, $conf, $publicConf, json_decode((string)($r['size_options'] ?? '[]'), true) ?: []),
+            'totalCores' => count(json_decode((string)($r['filament_options'] ?? '[]'), true) ?: []),
             'filamentOptions' => array_values(array_reduce(
                 json_decode((string)($r['filament_options'] ?? '[]'), true) ?: [],
                 function ($out, $id) use ($rollsById) {
@@ -166,6 +168,8 @@ function mm_catalogo_item(array $produtos, array $in): array
         if (count($modelos) > 1 || $m['name'] !== 'Modelo principal') $partes[] = $m['name'];
         if ($tam !== 'Único') $partes[] = $tam;
         if ($cb && $cb['label'] !== '') $partes[] = $cb['label'];
+        $chaves = [$m['id'] . '::' . $tam . '::' . ($cb['id'] ?? '')];
+        $versoes = count($modelos) * max(1, count($c['sizes'])) * ($c['mode'] === 'fixed' ? 1 : max(1, $c['totalCombos']));
     } else {
         $preco = $p['price'];
         if ($p['sizeOptions']) {
@@ -180,9 +184,12 @@ function mm_catalogo_item(array $produtos, array $in): array
             if (!$f) throw new LojaErro('A cor escolhida para ' . $p['name'] . ' acabou. Tire-o do carrinho e escolha outra.');
             $partes[] = $f['color'] . ' ' . $f['material'];
         }
+        $t = $p['sizeOptions'] ? $v('tamanho') : 'Único';
+        $chaves = $p['filamentOptions'] ? array_map(fn($id) => "::{$t}::f{$id}", $f['ids']) : ["::{$t}::"];
+        $versoes = max(1, count($p['sizeOptions'])) * max(1, $p['totalCores']);
     }
     $tamanho = $v('tamanho') !== '' ? $v('tamanho') : 'Único';
-    return ['catalogo' => $p['id'], 'nome' => $p['name'], 'opcoes' => implode(', ', $partes), 'unitario' => round((float)$preco, 2), 'grupo' => ($c['enabled'] ? $m['id'] : '') . '::' . $tamanho, 'embalagens' => $p['embalagens'][$tamanho] ?? []];
+    return ['catalogo' => $p['id'], 'nome' => $p['name'], 'opcoes' => implode(', ', $partes), 'unitario' => round((float)$preco, 2), 'grupo' => ($c['enabled'] ? $m['id'] : '') . '::' . $tamanho, 'chaves' => $chaves, 'unica' => $versoes === 1, 'embalagens' => $p['embalagens'][$tamanho] ?? []];
 }
 
 function mm_e_chaveiro(array $a, string $id, string $nome): bool
