@@ -29,7 +29,7 @@ Os identificadores de lancheira e garrafinha são vendidos só em PETG. PETG sup
 Na aba **Vitrine** do painel da loja:
 
 - **À venda agora**: desmarque o que não dá para produzir no momento. Um kit sai da loja se uma peça dele estiver desmarcada.
-- **Outros produtos**: os do painel da oficina entram no mesmo carrinho. O preço é o do cadastro. Os que só têm "a partir de", sem tamanhos, e os que você desmarcar ficam para orçamento pelo WhatsApp. O estoque de peças prontas não baixa sozinho: ajuste no painel da oficina.
+- **Outros produtos**: os do painel da oficina entram no mesmo carrinho. O preço é o do cadastro. Os que só têm "a partir de", sem tamanhos, e os que você desmarcar ficam para orçamento pelo WhatsApp. O estoque de peças prontas baixa sozinho quando o pagamento é confirmado.
 - **Produtos com argola**: o valor, definido em **Ajustes** do painel da oficina, é somado a cada chaveiro. Vale para as peças com argola da loja, para produtos com "chaveiro" no nome e para os que você marcar. No cadastro do produto dá para usar outro valor ou tirar a argola.
 - **Campanhas**: as ligadas, dentro das datas, aparecem em destaque na página principal. `/volta-as-aulas/` continua no ar mesmo com a campanha desligada, por causa dos QR Codes das papelarias.
 
@@ -49,7 +49,7 @@ Em **Ajustes > Embalagens de entrega**, cadastre nome, tamanho e valor. A **comu
 
 ## Peças prontas e peças teste
 
-**Estoque de produtos**: em peças com cores, tamanhos ou modelos, toque em "Ajustar" e marque o que você tem pronto, com a quantidade. Peças contadas antes da 1.8.0 aparecem como "Sem cor definida": passe a quantidade para a cor certa e desmarque essa linha. A venda pelo site não baixa esse estoque sozinha.
+**Estoque de produtos**: em peças com cores, tamanhos ou modelos, toque em "Ajustar" e marque o que você tem pronto, com a quantidade. Peças contadas antes da 1.8.0 aparecem como "Sem cor definida": passe a quantidade para a cor certa e desmarque essa linha. Quando um pedido do site é pago, a peça pronta daquela cor e tamanho sai do estoque, e o pedido mostra o que já está pronto e o que falta imprimir. Cancelar, desfazer o pagamento ou excluir devolve a peça, menos em pedidos entregues. Peças "Sem cor definida" não saem sozinhas em produtos com cores. Pedidos anotados à mão não mexem no estoque: ajuste você.
 
 **Peça teste**: em Pedidos, "Registrar peça teste" baixa o filamento e guarda o registro, sem valor e fora da receita. Serve para testes, amostras, uso próprio e impressões que falharam, do catálogo ou não. Excluir o registro não devolve o filamento ao rolo.
 

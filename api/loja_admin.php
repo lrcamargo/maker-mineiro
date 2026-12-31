@@ -57,6 +57,7 @@ function la_itens(array $r, array $prod): array
         $l = array_map(fn($i) => ['catalogo' => 'manual', 'nome' => (string)($i['name'] ?? ''), 'opcoes' => '', 'qtd' => (int)($i['qty'] ?? 1), 'unitario' => (float)($i['price'] ?? 0)], json_decode((string)$r['items'], true) ?: []);
     } else {
         $l = json_decode((string)$r['itens'], true) ?: [];
+        foreach (json_decode((string)($r['prontas'] ?? ''), true) ?: [] as $x) if (isset($l[$x['item']])) $l[$x['item']]['prontas'] = ($l[$x['item']]['prontas'] ?? 0) + $x['qtd'];
     }
     return array_map(function ($i) use ($prod) {
         if (empty($i['catalogo'])) return $i;
@@ -208,6 +209,7 @@ try {
             if (isset($in['status'])) {
                 if (!in_array($in['status'], ['novo', 'producao', 'pronto', 'entregue', 'cancelado'], true)) throw new LojaErro('Situação inválida.');
                 db()->prepare('UPDATE orders SET status = :s WHERE id = :id')->execute([':s' => $in['status'], ':id' => $p['order_id']]);
+                loja_estoque((int)$p['order_id']);
             }
             if (array_key_exists('prazo', $in)) {
                 $d = (string)$in['prazo'];
