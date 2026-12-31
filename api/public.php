@@ -19,7 +19,7 @@ header('Cache-Control: public, max-age=60');
 
 try {
     if (!mm_is_installed()) {
-        mm_json(['ok' => false, 'error' => 'Banco ainda não instalado. Rode /api/install.php.']);
+        mm_json(['ok' => false, 'error' => 'O catálogo ainda não está pronto.']);
     }
 
     $settings = mm_settings_all();
@@ -41,6 +41,6 @@ try {
     mm_json([
         'ok'    => false,
         'error' => 'Falha ao ler o catálogo.',
-        'dica'  => DEBUG ? $e->getMessage() : 'Verifique api/config.php e rode /api/install.php.',
+        'dica'  => DEBUG ? $e->getMessage() : 'Tente de novo em instantes.',
     ], 500);
 }

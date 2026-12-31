@@ -84,8 +84,10 @@ def inline_images(text):
 def build():
     html = read("index.html")
     css = read("css/styles.css")
-    products_js = read("js/products.js")
-    app_js = read("js/app.js")
+    products_js = read("js/products.js") + "\n" + read("admin/produtos-exemplo.js")
+    app_js = read("js/rodape.js") + "\n" + read("js/app.js")
+
+    html = re.sub(r'\s*<script[^>]*src="js/rodape\.js[^"]*"[^>]*></script>', "", html)  # já vai junto do app.js
 
     # 1. CSS inline (remove o <link> do stylesheet e da fonte externa)
     html = re.sub(r'\s*<link[^>]*fonts\.googleapis[^>]*>\s*', "\n  ", html)

@@ -508,4 +508,4 @@ Feito para quem faz. Bom trabalho! 🧡
 
 ## Loja de personalizados
 
-Geradores 3D, pedidos e papelarias parceiras: veja [LOJA.md](../LOJA.md).
+Geradores 3D, pedidos e papelarias parceiras: veja [LOJA.md](LOJA.md).
