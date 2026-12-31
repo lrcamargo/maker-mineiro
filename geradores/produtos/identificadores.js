@@ -12,9 +12,10 @@ function gerarMochila(k, cfg, txt) {
   const L = limitar(cfg.tamanho, 62, 90), A = L * 0.56, T = camadas(2.6), P = new Pecas(k);
   let cs, area, furo;
   if (cfg.formato === 'nuvem') {
-    cs = k.uniao([k.circ(-L * 0.3, -A * 0.12, A * 0.36), k.circ(L * 0.31, -A * 0.12, A * 0.36), k.circ(-L * 0.1, A * 0.1, A * 0.42), k.circ(L * 0.16, A * 0.06, A * 0.4), k.ret(L * 0.62, A * 0.6, 3, 0, -A * 0.18)]);
+    cs = k.uniao([k.circ(-L * 0.3, -A * 0.12, A * 0.36), k.circ(L * 0.31, -A * 0.12, A * 0.36), k.circ(-L * 0.1, A * 0.1, A * 0.42), k.circ(L * 0.16, A * 0.06, A * 0.4), k.ret(L * 0.62, A * 0.6, 3, 0, -A * 0.18),
+      k.circ(0, A * 0.31, 7 + 4.2)]); // gomo de cima: deixa pelo menos 4,2 mm em volta da passagem de 14 mm, em qualquer tamanho
     cs = k.crescer(k.crescer(cs, 1.5), -1.5);
-    area = { x: 0, y: -A * 0.13, w: L * 0.8, h: A * 0.5 }; furo = k.ret(14, 4.4, 2.2, -L * 0.02, A * 0.35);
+    area = { x: 0, y: -A * 0.13, w: L * 0.8, h: A * 0.5 }; furo = k.ret(14, 4.4, 2.2, 0, A * 0.31);
   } else if (cfg.formato === 'escudo') {
     const w = L * 0.78, h = L * 0.86;
     const lado = []; // escudo: topo reto com cantos suaves e ponta arredondada

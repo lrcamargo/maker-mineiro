@@ -33,6 +33,7 @@ function la_painel(): array
     $pedidos = array_map(fn($r) => [
         'id' => (int)$r['id'], 'manual' => $r['token'] === null, 'canal' => $r['channel'], 'codigo' => $r['code'] ?: 'PED-' . str_pad((string)$r['id'], 3, '0', STR_PAD_LEFT), 'criado' => $r['criado_em'] ?? $r['date'], 'cliente' => $r['customer'], 'telefone' => $r['phone'], 'email' => (string)$r['email'],
         'entrega' => str_replace('_combinar', '', (string)$r['entrega']), 'freteCombinar' => loja_frete_pendente($r), 'endereco' => $r['endereco'], 'observacao' => $r['notes'], 'status' => $r['status'], 'pago' => (bool)$r['paid'], 'teste' => (bool)$r['teste'], 'sugestao' => $r['channel'] === 'Peça teste' || $r['baixa_em'] || $r['filamento_em'] ? [] : la_sugestao($r, $prod), 'meio' => $r['payment'], 'pagoEm' => $r['pago_em'], 'avisadoEm' => $r['avisado_em'],
+        'linhas' => json_decode((string)$r['items'], true) ?: [],
         'total' => (float)$r['total'], 'subtotal' => (float)($r['subtotal'] ?? $r['total'] + $r['discount'] - $r['shipping']), 'desconto' => $r['token'] === null ? (float)$r['discount'] : round((float)$r['subtotal'] + (float)$r['shipping'] - (float)$r['total'], 2), 'frete' => (float)$r['shipping'], 'cupom' => (string)$r['cupom'], 'prazo' => (string)$r['prazo'] < '2020' ? null : $r['prazo'],
         'parceiro' => $r['parceiro_id'] ? ['id' => (int)$r['parceiro_id'], 'nome' => $r['parceiro_nome'], 'codigo' => $r['parceiro_codigo'], 'pct' => (float)$r['comissao_pct'], 'comissao' => (float)$r['comissao'], 'pagaEm' => $r['comissao_paga_em']] : null,
         'itens' => la_itens($r, $prod), 'baixaEm' => $r['baixa_em'] ?? $r['filamento_em'], 'anonimo' => (bool)$r['anonimo_em'], 'arquivos' => $arq[(int)$r['order_id']] ?? [], 'token' => $r['token'],
@@ -218,7 +219,7 @@ try {
         case 'arquivo': // ZIP enviado em partes, para caber no limite de upload da hospedagem
             $id = (int)($_GET['id'] ?? 0);
             $p = la_pedido($id);
-            if (!(int)$p['paid'] && !(int)$p['teste']) throw new LojaErro('Os arquivos só são gerados depois do pagamento.');
+            if ($p['status'] === 'cancelado' && !(int)$p['paid'] && !(int)$p['teste']) throw new LojaErro('Este pedido foi cancelado.');
             $env = preg_match('/^[a-f0-9]{16}$/', (string)($_GET['envio'] ?? '')) ? $_GET['envio'] : throw new LojaErro('Envio inválido.');
             if (!is_dir(loja_pasta()) && !mkdir(loja_pasta(), 0750, true)) throw new LojaErro('Não consegui criar a pasta api/privado/pedidos.');
             $tmp = loja_pasta() . "/{$env}.parte";

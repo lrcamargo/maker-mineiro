@@ -78,7 +78,7 @@ Em **Ajustes** do painel da loja. A retirada na oficina é sempre grátis.
 
 1. Todos os pedidos ficam em **Pedidos**: os do site e os que você anotar à mão. O nome do arquivo de impressão, preenchido no cadastro do produto, aparece no pedido e nunca para o cliente.
 2. **Pagamento**: com Mercado Pago ligado, a confirmação é automática. No Pix com a sua chave, confira o extrato e toque em "Confirmar pagamento".
-3. **Arquivos**: com o painel da loja aberto, os arquivos dos pedidos pagos são gerados sozinhos, no seu navegador. Se ele estiver fechado, são gerados quando você abrir. Saem dois e-mails de aviso: quando o pedido chega e quando ele é pago.
+3. **Arquivos**: com o painel da loja aberto, os arquivos dos pedidos pagos são gerados sozinhos, no seu navegador. Antes do pagamento, "Gerar arquivos" no pedido faz o mesmo ZIP para conversar com o cliente: o pedido continua aguardando pagamento, fora da produção e sem mexer no estoque, e os arquivos saem de novo quando ele for pago. Se ele estiver fechado, são gerados quando você abrir. Saem dois e-mails de aviso: quando o pedido chega e quando ele é pago.
 4. Baixe o ZIP: `ficha.html` (imprima), `pedido.json` e uma pasta por peça com 3MF, STL e imagem.
 5. No fatiador, abra o **3MF** e associe os filamentos na ordem da ficha. O STL é a peça inteira em uma cor só.
 6. **NFC**: crie a pausa na altura da ficha, coloque a etiqueta na cavidade e continue. Depois grave o endereço que está na ficha. No Chrome do Android, o pedido mostra o botão "Gravar etiqueta"; nos outros celulares, leia o QR Code da ficha e use um aplicativo de NFC. Teste em um iPhone e em um Android.
