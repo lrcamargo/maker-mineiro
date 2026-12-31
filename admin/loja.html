@@ -22,6 +22,15 @@
   <main class="content" id="tela"><p>Abrindo…</p></main>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="loja.js?v=20261230-2"></script>
+<script>
+/* Se um módulo não carregar, o loja.js nem começa: sem isto a tela ficaria em "Abrindo…". */
+addEventListener('error', function (e) {
+  var t = document.getElementById('tela');
+  if (!t || t.children.length !== 1 || t.textContent !== 'Abrindo…') return;
+  t.innerHTML = '<div class="pl-aviso"><h1>O painel da loja não abriu</h1><p>Recarregue com Ctrl+Shift+R (no Mac, Cmd+Shift+R). Se continuar, copie a mensagem abaixo.</p><p><code></code></p></div>';
+  t.querySelector('code').textContent = e.message || 'Falha ao baixar ' + ((e.target && e.target.src) || 'um arquivo');
+}, true);
+</script>
+<script type="module" src="loja.js?v=20261231-1"></script>
 </body>
 </html>

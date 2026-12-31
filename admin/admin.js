@@ -1418,7 +1418,7 @@ function renderTestUseManualRows() {
   host.innerHTML = filaments.map(f => {
     const id = Number(f.dbId ?? f.id), left = weightLeft(f);
     const old = previous.get(String(id)) || {};
-    return `<label class="ptu-manual-row" data-filament-id="${id}"><input type="checkbox" ${old.checked?'checked':''} ${left<=0?'disabled':''}><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><input type="number" data-ptu-grams min="0.1" step="0.1" value="${escapeHtml(old.grams || '')}" placeholder="g/peça" ${left<=0?'disabled':''}><small>${left.toFixed(0)} g disponíveis</small></label>`;
+    return `<label class="ptu-manual-row" data-filament-id="${id}"><input type="checkbox" ${old.checked?'checked':''} ${left<=0?'disabled':''}><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><input type="number" data-ptu-grams min="0" step="any" value="${escapeHtml(old.grams || '')}" placeholder="g/peça" ${left<=0?'disabled':''}><small>${left.toFixed(0)} g disponíveis</small></label>`;
   }).join('') || '<p class="hint">Cadastre primeiro os rolos de filamento.</p>';
   host.querySelectorAll('input').forEach(input => input.addEventListener('input', renderTestUsePreview));
 }
@@ -2922,7 +2922,7 @@ function refreshProductRecipes() {
       const spoolRows = combo.filamentIds.map(fid => {
         const f = filaments.find(x => Number(x.dbId ?? x.id) === Number(fid));
         if (!f) return '';
-        return `<label class="recipe-filament-row"><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><span><input type="number" min="0.1" step="0.1" inputmode="decimal" data-recipe-filament="${fid}" value="${grams[fid] ?? ''}" placeholder="g"> g</span></label>`;
+        return `<label class="recipe-filament-row"><span>${escapeHtml(f.color)} · ${escapeHtml(f.material)}</span><span><input type="number" min="0" step="any" inputmode="decimal" data-recipe-filament="${fid}" value="${grams[fid] ?? ''}" placeholder="g"> g</span></label>`;
       }).join('');
       const totalSeconds = Math.round(Number(old.hours || 0) * 3600);
       const hh = Math.floor(totalSeconds / 3600);
@@ -2937,13 +2937,13 @@ function refreshProductRecipes() {
           <div class="recipe-time-field"><span>Tempo de impressão</span>
             <div class="time-inputs small">
               <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-h value="${hasHours ? hh : ''}" placeholder="0"><span>h</span></label>
-              <label><input type="number" min="0" max="59" step="1" inputmode="numeric" data-recipe-hours-m value="${hasHours ? mm : ''}" placeholder="0"><span>min</span></label>
-              <label><input type="number" min="0" max="59" step="1" inputmode="numeric" data-recipe-hours-s value="${hasHours ? ss : ''}" placeholder="0"><span>seg</span></label>
+              <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-m value="${hasHours ? mm : ''}" placeholder="0"><span>min</span></label>
+              <label><input type="number" min="0" step="1" inputmode="numeric" data-recipe-hours-s value="${hasHours ? ss : ''}" placeholder="0"><span>seg</span></label>
             </div>
           </div>
-          <label class="recipe-labor-field">Acabamento por peça (min)<input type="number" min="0" step="1" inputmode="numeric" data-recipe-labor value="${old.laborMinutes ?? 0}" placeholder="0"></label>
+          <label class="recipe-labor-field">Acabamento por peça (min)<input type="number" min="0" step="any" inputmode="decimal" data-recipe-labor value="${old.laborMinutes ?? 0}" placeholder="0"></label>
           <label class="recipe-labor-field">Peças nesta impressão<input type="number" min="1" step="1" inputmode="numeric" data-recipe-pieces value="${old.pieces || 1}"></label>
-          <label class="recipe-labor-field">Outros materiais por peça (R$)<input type="number" min="0" step="0.01" inputmode="decimal" data-recipe-extra value="${old.extra || 0}"></label>
+          <label class="recipe-labor-field">Outros materiais por peça (R$)<input type="number" min="0" step="any" inputmode="decimal" data-recipe-extra value="${old.extra || 0}"></label>
         </div>
         <div class="recipe-price" data-recipe-price aria-live="polite"></div>
       </div>`;
@@ -3138,6 +3138,12 @@ async function deleteProduct(id) {
 }
 window.deleteProduct = deleteProduct;
 
+// o navegador só leva o foco ao campo recusado; aqui a pessoa também lê o motivo
+$('#productForm')?.addEventListener('invalid', e => {
+  if ($('#productForm').querySelector(':invalid') !== e.target) return; // só o primeiro
+  const nome = (e.target.closest('label')?.textContent || 'campo').trim().replace(/\s+/g, ' ');
+  showStatus(`O produto não foi salvo. Confira “${nome}”: ${e.target.validationMessage}`, 'warn');
+}, true);
 $('#productForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const specs = {};
